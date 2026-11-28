@@ -39,7 +39,7 @@ test('budget sectors reconcile to income without including income as a sector', 
   const app = setup();
   const parts = app.parts('h-ring');
   assert.deepEqual(parts.map(p => [p.label, p.value]), [
-    ['Обязательные платежи', 300], ['Потрачено', 120], ['Отложено', 200], ['Осталось', 380],
+    ['Обязательные платежи', 300], ['Потрачено', 120], ['Отложено', 200], ['Остаток по факту', 380],
   ]);
   assert.equal(parts.reduce((sum, p) => sum + p.value, 0), 1000);
   assert.match(app.fields['h-income'].textContent, /1\s*000/);
@@ -48,7 +48,7 @@ test('budget sectors reconcile to income without including income as a sector', 
 test('spending sectors count overspending once and retain unspent allocations', () => {
   const app = setup();
   assert.deepEqual(app.parts('h-spending-ring').map(p => [p.label, p.value]), [
-    ['Потрачено', 120], ['Осталось без перерасходов', 100],
+    ['Потрачено', 120], ['Остаток выделенных средств', 100],
   ]);
   assert.match(app.fields['h-left'].textContent, /100/);
 });

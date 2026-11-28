@@ -100,6 +100,8 @@
   .cat-row { flex-wrap: wrap; }
   .swatches { max-width: none; order: 3; width: 100%; }
 }
+.free-expense-jump{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;margin:8px 0 14px;text-decoration:none}
+#free-expenses{scroll-margin-top:72px}
 </style>
 </head>
 <body class="free-app">
@@ -196,6 +198,16 @@
 <main>
 
   <div id="banner" class="banner hidden"></div>
+  <!-- Empty state -->
+  <div id="empty-state" class="empty-state hidden">
+    <h2 id="empty-title"></h2>
+    <p>Данных пока нет — создай бюджет для этого периода</p>
+    <label class="copy-option" id="copy-option" style="display:none">
+      <input type="checkbox" id="copy-cb"> Скопировать план из предыдущего периода
+    </label>
+    <button class="btn-primary" onclick="runSaveAction(() => createCurrentMonth())">Создать бюджет</button>
+  </div>
+
   <section id="guide" class="banner info hidden" aria-labelledby="guide-title">
     <div class="banner-text">
       <h2 id="guide-title" tabindex="-1">Бюджет от выплаты до выплаты</h2>
@@ -217,16 +229,6 @@
     </div>
     <button class="btn-secondary btn-sm" onclick="runSaveAction(() => dismissGuide())">Понятно</button>
   </section>
-
-  <!-- Empty state -->
-  <div id="empty-state" class="empty-state hidden">
-    <h2 id="empty-title"></h2>
-    <p>Данных пока нет — создай бюджет для этого периода</p>
-    <label class="copy-option" id="copy-option" style="display:none">
-      <input type="checkbox" id="copy-cb"> Скопировать план из предыдущего периода
-    </label>
-    <button class="btn-primary" onclick="runSaveAction(() => createCurrentMonth())">Создать бюджет</button>
-  </div>
 
   <!-- Budget view -->
   <div id="budget-view" class="hidden">
@@ -258,6 +260,8 @@
         <div class="s-card-val" id="s-remain">0 ₽</div>
       </div>
     </div>
+
+    <a class="free-expense-jump btn-secondary" href="#free-expenses">К тратам</a>
 
     <!-- Income & Savings -->
     <div class="section">
@@ -328,7 +332,7 @@
     <!-- Planned -->
     <div class="section">
       <div class="section-header">
-        <h2>Планируемые траты</h2>
+        <h2 id="free-expenses" tabindex="-1">Планируемые траты</h2>
         <span class="section-total" id="planned-total"></span>
       </div>
       <div class="cat-tabs" id="cat-tabs"></div>

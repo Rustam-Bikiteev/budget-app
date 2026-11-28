@@ -188,15 +188,14 @@
 [data-theme=lilac] .lilac-chart-tabs{display:flex;gap:5px;margin-bottom:14px;align-items:center}
 [data-theme=lilac] .lilac-chart-tabs>button{background:#eee;border:0;border-radius:30px;padding:11px 17px;font-size:11px;cursor:pointer}
 [data-theme=lilac] .lilac-chart-tabs>button[aria-pressed=true]{background:#ccdc83}
-[data-theme=lilac] .lilac-bars{display:grid;grid-template-columns:repeat(var(--bar-count),minmax(40px,1fr));gap:8px;min-height:270px;align-items:start;overflow-x:auto}
-[data-theme=lilac] .lilac-bar{min-width:0;background:transparent;border:0;display:flex;flex-direction:column;padding:0;cursor:pointer;color:#252525;align-items:center;font-family:inherit}
-[data-theme=lilac] .lilac-bar-track{width:100%;height:220px;border-radius:13px;background:#eee;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
-[data-theme=lilac] .lilac-bar-track>i{display:block;border-radius:0;min-height:0;flex-shrink:0;box-shadow:inset 0 2px #fff}
+[data-theme=lilac] .lilac-bars{display:grid;gap:8px}
+[data-theme=lilac] .lilac-bar{display:grid;gap:4px;width:100%;padding:10px 12px;border:0;border-radius:12px;background:#eee;color:#252525;text-align:left;cursor:pointer;font:inherit}
+[data-theme=lilac] .lilac-bar-name{font-weight:600;overflow-wrap:anywhere}
+[data-theme=lilac] .lilac-bar-values{font-size:var(--text-small)}
+[data-theme=lilac] .lilac-bar-track{display:flex;height:8px;overflow:hidden;border-radius:8px;background:#ddd}
 [data-theme=lilac] .lilac-bar-actual{background:var(--viz-actual)}
 [data-theme=lilac] .lilac-bar-over{background:var(--viz-over-pattern)}
 [data-theme=lilac] .lilac-bar-left{background:var(--viz-left)}
-[data-theme=lilac] .lilac-bar-name{font-size:10px;display:block;line-height:1.35;margin-top:9px;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-[data-theme=lilac] .lilac-bar>b{font-size:9px;font-weight:400;white-space:nowrap;margin-top:8px;background:#eee;border-radius:30px;min-height:27px;padding:8px 5px;min-width:100%}
 [data-theme=lilac] .lilac-chart-legend{display:flex;flex-wrap:wrap;gap:11px;margin:12px 0 8px;color:#666;font-size:10px}
 [data-theme=lilac] .lilac-chart-legend>span{display:flex;align-items:center;gap:4px}
 [data-theme=lilac] .lilac-chart-legend i{width:10px;height:10px;background:var(--viz-actual);border-radius:2px}
@@ -276,3 +275,34 @@
  [data-theme=lilac] .lilac-stat-pills>div{padding:8px;font-size:10px}
  [data-theme=lilac] .lilac-money-grid :is(.edit-num,b){font-size:13px}
 }
+
+[data-theme=lilac] .lilac-top-heading{min-width:0}
+[data-theme=lilac] #active-household{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:none;color:inherit;text-align:left;padding:0;min-height:28px;cursor:pointer}
+[data-theme=lilac] #active-household.hidden{display:none}
+[data-theme=lilac] #h-legend dd{display:block}
+[data-theme=lilac] #h-legend .chart-share{display:none}
+[data-theme=lilac][data-lilac-page=analytics] .expense-fab{display:none}
+[data-theme=lilac] #lilac-free{font-weight:700;font-size:1.2rem}
+@media(max-width:430px){
+ [data-theme=lilac] .row.r-plan{grid-template-columns:24px repeat(3,minmax(0,1fr)) 24px 24px;grid-template-rows:auto auto}
+ [data-theme=lilac] .row.r-plan>.cloud-category{grid-column:1;grid-row:1}
+ [data-theme=lilac] .row.r-plan>.name-cell{grid-column:2/5;grid-row:1}
+ [data-theme=lilac] .row.r-plan>.mini-btn{grid-row:1}
+ [data-theme=lilac] .row.r-plan>[data-f=planned]{grid-column:1/3;grid-row:2}
+ [data-theme=lilac] .row.r-plan>[data-f=actual]{grid-column:3/5;grid-row:2}
+ [data-theme=lilac] .row.r-plan>.rem{grid-column:5/-1;grid-row:2;text-align:right;font-size:11px}
+ [data-theme=lilac] .row.r-plan>.ci:is([data-f=planned],[data-f=actual]){width:100%;min-width:0;field-sizing:fixed}
+ [data-theme=lilac] .lilac-bottom-nav button{font-size:11px}
+}
+
+[data-theme=lilac] .lilac-analytics #h-legend dd{display:block;margin:2px 0 0 15px;font-weight:600}
+[data-theme=lilac] .lilac-analytics #h-legend dt{max-width:none}
+[data-theme=lilac] #active-household{min-height:44px;text-decoration:underline;text-underline-offset:3px}
+[data-theme=lilac] #family-join button{background:transparent;color:#262726;border:1px solid #aaa}
+[data-theme=lilac] .r-plan>.rem:not(:disabled){text-decoration:underline;text-underline-offset:3px}
+@media(max-width:430px){
+ [data-theme=lilac] .r-back{grid-template-columns:20px minmax(0,1fr) 72px 32px 32px}
+ [data-theme=lilac] .r-back [data-f=name]{text-overflow:ellipsis}
+}
+
+[data-theme=lilac] .cover-action-label{display:block;font-size:10px}

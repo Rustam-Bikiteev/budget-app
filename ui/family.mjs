@@ -199,6 +199,13 @@ export function installFamily({ client: sb, storage }) {
       clear(); const stamp = epoch;
       list(false).catch(error => { if (stamp === epoch) { $('family-error').textContent = message(error); onboarding(); } });
     };
+    const householdButton = $('active-household');
+    if (householdButton) {
+      householdButton.textContent = selected.name;
+      householdButton.setAttribute('aria-label', `Сменить семейный бюджет. Сейчас: ${selected.name}`);
+      householdButton.classList.remove('hidden');
+      householdButton.onclick = $('family-switch').onclick;
+    }
     if (selected.role !== 'owner') return;
     $('family-owner').innerHTML = `<form id="family-settings" class="family-card"><label>Название семьи<input id="family-edit-name" required maxlength="120" value="${esc(selected.name)}"></label>
       <fieldset><legend>Категории</legend><div id="family-categories"></div>

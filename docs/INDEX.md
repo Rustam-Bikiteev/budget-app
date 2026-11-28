@@ -86,7 +86,7 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 - UX: demo-план/выделено/остатки, правка дохода и накоплений на главной и в аналитике,
   накопительный итог между спринтами, подписи навигации, три шага
   первого запуска; нижние отступы облачной главной и `/free/`; pending/reject/retry inline handlers обоих режимов, screenshots
-  desktop и mobile (320/390 px) в `test-results/`. Общие компоненты: фокус,
+  фильтр из аналитики и возврат браузером; desktop и mobile (320/390 px) в `test-results/`. Общие компоненты: фокус,
   числовой ввод, размеры кнопок, диалоги, состояния записи и отсутствие
   горизонтальной прокрутки.
 - `tests/e2e/cloud-bootstrap.spec.cjs` + `tests/e2e/cloud-fixture.cjs`: native `/`

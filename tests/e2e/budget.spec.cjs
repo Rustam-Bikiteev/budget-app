@@ -187,7 +187,7 @@ test('cloud: clear plan labels, discoverable editor and failed entry save can re
   await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Аналитика', exact: true }).click();
   await expect(page.locator('#budget-disclosure')).toBeVisible();
   await expect(page.locator('#h-legend')).toBeVisible();
-  await expect(page.getByText('Общий остаток', { exact: true })).toBeVisible();
+  await expect(page.locator('#lilac-stat-pills').getByText('Остаток по факту', { exact: true })).toBeVisible();
   await expect(page.locator('#lilac-total-remaining')).toHaveText(/77\s*050/);
   await expect(page.locator('#h-free')).toHaveText(/77\s*050/);
   await expect(page.locator('#lilac-stat-pills #income-inp')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -248,8 +248,8 @@ test('cloud: clear plan labels, discoverable editor and failed entry save can re
     });
     expect(widths.short.slice(1)).toMatchObject([{ fits: true, align: 'left' }, { fits: true, align: 'left' }]);
     expect(widths.long.slice(1)).toMatchObject([{ fits: true }, { fits: true }]);
-    widths.long.slice(1).forEach((field, i) => expect(field.width).toBeGreaterThan(widths.short[i + 1].width));
-    expect(widths.long[0].width).toBeLessThan(widths.short[0].width);
+    widths.long.slice(1).forEach((field, i) => expect(field.width).toBe(widths.short[i + 1].width));
+    expect(widths.long[0].width).toBe(widths.short[0].width);
     expect(widths.long[0].fits).toBe(false);
     expect(widths.contained).toBe(true);
   }
@@ -346,3 +346,18 @@ async function controlNextWrite(page, method) {
     };
   }, method);
 }
+
+
+test('analytics opens the matching expense category and browser Back returns to analytics', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto('/design/preview.html?theme=lilac');
+  await page.getByRole('button', { name: 'Аналитика', exact: true }).click();
+  await page.getByRole('button', { name: 'По категориям' }).click();
+  const category = page.locator('.lilac-bar').first();
+  await expect(category).toContainText(/План .*Факт/);
+  const name = await category.locator('.lilac-bar-name').textContent();
+  await category.click();
+  await expect(page.locator('#cat-tabs .cat-tab.active')).toHaveText(name);
+  await page.goBack();
+  await expect(page.locator('.lilac-page-title')).toHaveText('Аналитика');
+});

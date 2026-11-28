@@ -1,5 +1,5 @@
-import { showBacklog, state, cats, configureViewHooks, $, esc, flash, fmtAbs, runSaveAction, saveMonthAmounts } from '../shared/core.js';
-import { sumBy, used, money, calc, initPullToRefresh } from '../app.js?v=6';
+import { inlineHandlers, showBacklog, state, cats, configureViewHooks, $, esc, flash, fmtAbs, runSaveAction, saveMonthAmounts } from '../shared/core.js';
+import { sumBy, used, money, calc, initPullToRefresh } from '../app.js?v=p2';
 import { plannedTotalsFor, savingsThroughPeriod } from '../shared/domain.mjs';
 
 export function installLilacView() {
@@ -24,7 +24,7 @@ if(lilacLogin&&!lilacLogin.querySelector('.login-brand')){
 }
 const lilacTop=document.createElement('div');
 lilacTop.className='lilac-only lilac-topbar';
-lilacTop.innerHTML=`<button class="lilac-profile" onclick="lilacBack()" aria-label="Главная"><span>Р</span>${lilacSVG('back')}</button><h1 class="lilac-page-title"></h1><div class="lilac-top-actions"></div>`;
+lilacTop.innerHTML=`<button class="lilac-profile" onclick="lilacBack()" aria-label="Главная"><span>Р</span>${lilacSVG('back')}</button><div class="lilac-top-heading"><h1 class="lilac-page-title" tabindex="-1"></h1><button id="active-household" class="hidden" type="button"></button></div><div class="lilac-top-actions"></div>`;
 $('app').prepend(lilacTop);
 const lilacMonthNav=document.querySelector('.month-nav');
 const lilacCalendar=document.querySelector('.cal-wrapper');
@@ -47,7 +47,7 @@ lilacOverview.innerHTML=`
       <span>Бюджет спринта</span>
       <button class="lilac-round-link" aria-label="Распределение бюджета" onclick="lilacRoute('analytics')">${lilacSVG('arrow')}</button>
     </div>
-    <div class="lilac-money-grid lilac-balance-values"><div><span>Свободно</span><b id="lilac-free"></b></div></div>
+    <div class="lilac-money-grid lilac-balance-values"><div><span>Свободно от плана</span><b id="lilac-free"></b></div></div><details class="lilac-balance-help"><summary>Как считается</summary><p>Из дохода вычитаются накопления за спринт, обязательства и выделенные на траты суммы с учётом перерасхода.</p></details>
   </div>
   <button class="lilac-asset lilac-mandatory lilac-notch" onclick="lilacRoute('payments')">
     <span class="lilac-asset-head"><i>${lilacSVG('wallet')}</i><span>Обязательные платежи <small id="lilac-mand-count"></small></span><span class="lilac-asset-arrow">${lilacSVG('arrow')}</span></span>
@@ -66,7 +66,7 @@ const totalSavingsInput=$('lilac-saved');
 totalSavingsInput.addEventListener('blur',()=>runSaveAction(saveTotalSavings));
 totalSavingsInput.addEventListener('keydown',event=>{if(event.key==='Enter')totalSavingsInput.blur();});
 const lilacAnalytics=document.createElement('section');lilacAnalytics.className='lilac-only lilac-analytics';
-lilacAnalytics.innerHTML=`<div class="lilac-money-grid lilac-stat-pills" id="lilac-stat-pills"><div><span>Общий остаток</span><b id="lilac-total-remaining"></b></div></div><div class="lilac-plan-tiles" id="lilac-plan-tiles"></div><div class="lilac-chart-tabs"><button data-chart="entries" onclick="lilacSetChart('entries')" aria-pressed="true">По тратам</button><button data-chart="categories" onclick="lilacSetChart('categories')" aria-pressed="false">По категориям</button></div><div class="lilac-bars" id="lilac-bars" role="group" aria-label="План и факт трат"></div><div class="lilac-chart-legend"><span><i></i>В плане</span><span><i></i>Перерасход</span><span><i></i>Осталось</span></div>`;
+lilacAnalytics.innerHTML=`<div class="lilac-money-grid lilac-stat-pills" id="lilac-stat-pills"><div><span>Остаток по факту</span><b id="lilac-total-remaining"></b></div></div><div class="lilac-plan-tiles" id="lilac-plan-tiles"></div><div class="lilac-chart-tabs"><button data-chart="entries" onclick="lilacSetChart('entries')" aria-pressed="true">По тратам</button><button data-chart="categories" onclick="lilacSetChart('categories')" aria-pressed="false">По категориям</button></div><div class="lilac-bars" id="lilac-bars" role="group" aria-label="План и факт трат"></div><div class="lilac-chart-legend"><span><i></i>В плане</span><span><i></i>Перерасход</span><span><i></i>Осталось</span></div>`;
 lilacMain.append(lilacAnalytics);
 const lilacBudgetStats=$('lilac-stat-pills');
 const lilacAccount=document.createElement('section');lilacAccount.className='lilac-only lilac-account';
@@ -76,7 +76,7 @@ const lilacOriginalHeaderActions=document.querySelector('.header-actions');
 const lilacHeaderButtons=[...lilacOriginalHeaderActions.children];
 for(const row of lilacAccount.querySelectorAll('.lilac-account-action'))row.addEventListener('click',event=>{if(!event.target.closest('button'))row.querySelector('button')?.click();});
 const lilacNav=document.createElement('nav');lilacNav.className='lilac-only lilac-bottom-nav';lilacNav.setAttribute('aria-label','Разделы бюджета');
-lilacNav.innerHTML=[['home','home','Главная'],['payments','check','Обязательные платежи'],['planned','swap','Траты'],['backlog','grid','Будущие покупки'],['analytics','chart','Аналитика']].map(([route,icon,title])=>`<button data-page="${route}" title="${title}" aria-label="${title}" onclick="lilacRoute('${route}')">${lilacSVG(icon)}<span>${title}</span></button>`).join('');
+lilacNav.innerHTML=[['home','home','Главная'],['payments','check','Обязательные платежи','Платежи'],['planned','swap','Траты'],['backlog','grid','Будущие покупки','Покупки'],['analytics','chart','Аналитика']].map(([route,icon,title,short=title])=>`<button data-page="${route}" title="${title}" aria-label="${title}" onclick="lilacRoute('${route}')">${lilacSVG(icon)}<span>${short}</span></button>`).join('');
 $('app').append(lilacNav);
 document.querySelector('#budget-view>.section:nth-child(2)').dataset.lilacPanel='payments';
 document.querySelector('#budget-view>.section:nth-child(4)').dataset.lilacPanel='planned';
@@ -88,7 +88,8 @@ const lilacSpendingHome=lilacSpendingChart.parentElement;
 const lilacSpendingSummary=lilacSpendingChart.querySelector('summary');
 const lilacSpendingTitle=lilacSpendingSummary.textContent;
 
-function lilacRoute(page){
+const scrollPositions = new Map();
+function lilacRoute(page, fromHistory=false){
   if(!['home','payments','planned','analytics','backlog','account'].includes(page))page='home';
   if(document.documentElement.dataset.theme==='lilac'){
     const target=page==='analytics'?lilacBudgetStats:lilacBalanceValues;
@@ -97,6 +98,9 @@ function lilacRoute(page){
       target.prepend(...editableFields);
     }
   }
+  const changed=page!==lilacPage;
+  if(changed)scrollPositions.set(lilacPage,window.scrollY);
+  if(changed&&!fromHistory&&document.documentElement.dataset.theme==='lilac')history.pushState({...history.state,budgetPage:page},'');
   lilacPage=page;document.documentElement.dataset.lilacPage=page;
   const titles={home:'Бюджет',payments:'Обязательные платежи',planned:'Траты',analytics:'Аналитика',backlog:'Будущие покупки',account:'Аккаунт'};
   document.querySelector('.lilac-page-title').textContent=titles[page];
@@ -106,7 +110,10 @@ function lilacRoute(page){
     button.setAttribute('aria-current',active?'page':'false');
   });
   if(page==='backlog')showBacklog();
-  window.scrollTo(0,0);
+  if(changed){
+    lilacTop.querySelector('.lilac-page-title').focus({preventScroll:true});
+    window.scrollTo(0,scrollPositions.get(page)||0);
+  }
 }
 function lilacBack(){lilacRoute(lilacPage==='home'?'account':'home');}
 function lilacTheme(theme){
@@ -161,7 +168,7 @@ function lilacRender(){
   set('lilac-spent-share',`${lilacPercent(totActual,totPlan)}%`);
   set('lilac-mand-count',`${state.entries.filter(e=>e.type==='mandatory').length}`);
   set('lilac-plan-count',`${state.entries.filter(e=>e.type==='planned').length}`);
-  set('lilac-home-left-label',totRem<0?'Перерасход':'Осталось');
+  set('lilac-home-left-label',totRem<0?'Перерасход':'Осталось по плану');
   set('lilac-home-left',money(Math.abs(totRem)));
   set('lilac-total-remaining',money(k.remaining));
   lilacRenderPlan(k,{totPlan,totActual,totRem});
@@ -175,7 +182,7 @@ function lilacRenderPlan(k,{totPlan,totActual,totRem}){
   ].map(row=>{
     const fill=row.total>0?Math.min(100,Math.max(0,lilacPercent(row.done,row.total))):row.done>0?100:0;
     const bar=`<span class="lilac-plan-track" aria-hidden="true"><i style="width:${fill}%;background:${row.color}"></i></span>`;
-    return {...row,bar,leftLabel:row.left<0?'Перерасход':'Осталось',leftValue:money(Math.abs(row.left))};
+    return {...row,bar,leftLabel:row.left<0?'Перерасход':'Осталось по плану',leftValue:money(Math.abs(row.left))};
   });
   $('lilac-plan-tiles').innerHTML=rows.map(row=>`<div class="lilac-plan-tile"><div class="lilac-plan-total"><strong>${row.title}</strong><b>${money(row.total)}</b></div>${row.bar}<div class="lilac-plan-values"><span>${row.doneLabel} <b>${money(row.done)}</b></span><span>${row.leftLabel} <b>${row.leftValue}</b></span></div></div>`).join('');
 }
@@ -185,21 +192,34 @@ function lilacRenderBars(){
   const points=entries.map(row=>({...row,total:used(row),within:Math.min(row.actual,row.planned),over:Math.max(0,row.actual-row.planned),left:Math.max(0,row.planned-row.actual)}));
   const bars=lilacChartMode==='categories'?cats.map(category=>{
     const rows=points.filter(row=>row.category===category.id);
-    const bar={name:category.name};
+    const bar={name:category.name,category:category.id};
     for(const field of ['planned','actual','total','within','over','left'])bar[field]=sumBy(rows,row=>row[field]);
     return bar;
   }):points;
   const maximum=Math.max(1,...bars.map(row=>row.total));
-  $('lilac-bars').style.setProperty('--bar-count',Math.max(bars.length,1));
-  $('lilac-bars').innerHTML=bars.length?bars.map(row=>{
-    return `<button class="lilac-bar" title="${esc(row.name)}: план ${money(row.planned)}, факт ${money(row.actual)}" aria-label="${esc(row.name)}: план ${money(row.planned)}, факт ${money(row.actual)}. Открыть траты" onclick="lilacRoute('planned')"><span class="lilac-bar-track"><i class="lilac-bar-left" style="height:${row.left/maximum*100}%"></i><i class="lilac-bar-over" style="height:${row.over/maximum*100}%"></i><i class="lilac-bar-actual" style="height:${row.within/maximum*100}%"></i></span><span class="lilac-bar-name">${esc(row.name)}</span><b>${money(row.total)}</b></button>`;
+  const chart=$('lilac-bars');
+  chart.innerHTML=bars.length?bars.map(row=>{
+    const segments=['actual','over','left'].map((segment,index)=>{
+      const value=[row.within,row.over,row.left][index];
+      return `<i class="lilac-bar-${segment}" style="width:${value/maximum*100}%"></i>`;
+    }).join('');
+    return `<button class="lilac-bar" type="button" data-category="${esc(row.category||'all')}"><span class="lilac-bar-name">${esc(row.name||'Без названия')}</span><span class="lilac-bar-values">План ${money(row.planned)} · Факт ${money(row.actual)}</span><span class="lilac-bar-track" aria-hidden="true">${segments}</span></button>`;
   }).join(''):'<p class="lilac-chart-empty">Добавьте траты, чтобы увидеть график</p>';
+  chart.onclick=event=>{
+    const bar=event.target.closest('button[data-category]');
+    if(!bar)return;
+    inlineHandlers.filterCat(bar.dataset.category);
+    lilacRoute('planned');
+  };
   document.querySelectorAll('[data-chart]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.chart===lilacChartMode)));
 }
 
 configureViewHooks({ summary: lilacRender, loaded: lilacRender, modal: active => {
   lilacTop.inert=active; lilacNav.inert=active; $('expense-fab').inert=active;
 } });
+window.addEventListener('popstate',event=>{
+  if(document.documentElement.dataset.theme==='lilac')lilacRoute(event.state?.budgetPage||'home',true);
+});
 lilacRoute('home');
 lilacTheme(document.documentElement.dataset.theme);
 initPullToRefresh();

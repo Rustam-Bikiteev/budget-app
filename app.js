@@ -85,7 +85,7 @@ function budgetBreakdown(k) {
     { label: 'Обязательные платежи', value: k.mandActual, color: 'var(--viz-mandatory)' },
     { label: 'Потрачено', value: k.spent, color: 'var(--viz-actual)' },
     { label: 'Отложено', value: state.saved, color: 'var(--viz-saved)' },
-    { label: 'Осталось', value: k.remaining, color: 'var(--viz-left)' },
+    { label: 'Остаток по факту', value: k.remaining, color: 'var(--viz-left)' },
   ];
 }
 
@@ -97,7 +97,7 @@ function cloudRenderSummary() {
   $('h-income').textContent = money(state.income);
   $('h-free').textContent = money(remaining);
   $('h-free').classList.toggle('neg', remaining < 0);
-  $('h-free-label').textContent = remaining < 0 ? 'Дефицит' : 'Осталось';
+  $('h-free-label').textContent = remaining < 0 ? 'Дефицит' : 'Остаток по факту';
   $('h-left').textContent = money(k.allocated - k.spent);
   $('h-forecast').textContent = money(state.saved + Math.max(k.free, 0));
 
@@ -106,7 +106,7 @@ function cloudRenderSummary() {
 
   renderBudgetChart('h-spending-ring', 'h-spending-legend', [
     { label: 'Потрачено', value: k.spent, color: 'var(--viz-actual)' },
-    { label: 'Осталось без перерасходов', value: k.allocated - k.spent, color: 'var(--viz-left)' },
+    { label: 'Остаток выделенных средств', value: k.allocated - k.spent, color: 'var(--viz-left)' },
   ], 'Выделено на траты с учётом перерасхода');
 }
 
@@ -228,7 +228,7 @@ function entryProgress(e) {
 
 function remainingText(e) {
   const r = remInfo(e);
-  return `<span class="remaining-full">${r.text}</span><span class="remaining-short">${e.planned || e.actual ? fmtK(e.planned - e.actual) : '—'}</span>`;
+  return `<span class="remaining-full">${r.text}</span><span class="remaining-short">${e.planned || e.actual ? fmtK(e.planned - e.actual) : '—'}</span>${e.actual > e.planned ? '<span class="cover-action-label">Покрыть</span>' : ''}`;
 }
 
 function cloudRenderPlannedTotals() {

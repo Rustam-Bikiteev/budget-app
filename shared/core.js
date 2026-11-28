@@ -516,7 +516,7 @@ function renderCalendar() {
     const has = h => state.allMonths.some(x => x.year === calYear && x.month === m && x.half === h);
     const cur = h => state.year === calYear && state.month === m && state.half === h;
     const btn = h => `<button class="cal-half ${has(h) ? 'has-data' : ''} ${cur(h) ? 'is-current' : ''}"
-          aria-label="${MN[m-1]} ${calYear}, период ${h}" onclick="pickPeriod(${calYear},${m},${h})">${h}</button>`;
+          aria-label="${MN[m-1]} ${calYear}, период ${h}" aria-pressed="${cur(h)}" onclick="pickPeriod(${calYear},${m},${h})">${h}</button>`;
     return `<div class="cal-month">
       <div class="cal-month-name">${mn}</div>
       <div class="cal-halves">${btn(1)}${btn(2)}</div>
