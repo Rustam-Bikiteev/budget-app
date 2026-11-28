@@ -32,11 +32,4 @@ async function guardContext(context, baseURL) {
   };
 }
 
-async function openFree(page) {
-  await page.goto('/free/');
-  await expect(page.locator('#empty-state')).toBeVisible();
-  const guide = page.locator('#guide');
-  if (await guide.isVisible()) await guide.getByRole('button', { name: 'Понятно' }).click();
-}
-
-module.exports = { test, expect, openFree, guardContext };
+module.exports = { test, expect, guardContext };

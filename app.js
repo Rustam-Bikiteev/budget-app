@@ -228,7 +228,7 @@ function entryProgress(e) {
 
 function remainingText(e) {
   const r = remInfo(e);
-  return `<span class="remaining-full">${r.text}</span><span class="remaining-short">${e.planned || e.actual ? fmtK(e.planned - e.actual) : '—'}</span>${e.actual > e.planned ? '<span class="cover-action-label">Покрыть</span>' : ''}`;
+  return `<span class="remaining-full">${r.text}</span><span class="remaining-short">${e.planned || e.actual ? fmtK(e.planned - e.actual) : '—'}</span>`;
 }
 
 function cloudRenderPlannedTotals() {

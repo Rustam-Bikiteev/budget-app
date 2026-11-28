@@ -1,5 +1,5 @@
 import { inlineHandlers, showBacklog, state, cats, configureViewHooks, $, esc, flash, fmtAbs, runSaveAction, saveMonthAmounts } from '../shared/core.js';
-import { sumBy, used, money, calc, initPullToRefresh } from '../app.js?v=p2';
+import { sumBy, used, money, calc, initPullToRefresh } from '../app.js?v=7';
 import { plannedTotalsFor, savingsThroughPeriod } from '../shared/domain.mjs';
 
 export function installLilacView() {
@@ -47,7 +47,7 @@ lilacOverview.innerHTML=`
       <span>Бюджет спринта</span>
       <button class="lilac-round-link" aria-label="Распределение бюджета" onclick="lilacRoute('analytics')">${lilacSVG('arrow')}</button>
     </div>
-    <div class="lilac-money-grid lilac-balance-values"><div><span>Свободно от плана</span><b id="lilac-free"></b></div></div><details class="lilac-balance-help"><summary>Как считается</summary><p>Из дохода вычитаются накопления за спринт, обязательства и выделенные на траты суммы с учётом перерасхода.</p></details>
+    <div class="lilac-money-grid lilac-balance-values"><div><span>Свободно от плана</span><b id="lilac-free"></b></div></div>
   </div>
   <button class="lilac-asset lilac-mandatory lilac-notch" onclick="lilacRoute('payments')">
     <span class="lilac-asset-head"><i>${lilacSVG('wallet')}</i><span>Обязательные платежи <small id="lilac-mand-count"></small></span><span class="lilac-asset-arrow">${lilacSVG('arrow')}</span></span>

@@ -1,7 +1,7 @@
 const { test, expect } = require('./fixtures.cjs');
 
 test('IndexedDB adapter: shared contract, rollback and version-1 reserve migration', async ({ page }) => {
-  await page.goto('/free/');
+  await page.goto('/design/preview.html');
   const result = await page.evaluate(async () => {
     const { createIndexedDBAdapter } = await import('/storage/indexeddb.mjs');
     const { storageContract } = await import('/tests/storage-contract.mjs');

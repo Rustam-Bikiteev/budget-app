@@ -18,7 +18,7 @@ module.exports = defineConfig({
   } }],
   webServer: {
     command: 'node tests/e2e/server.cjs',
-    url: 'http://127.0.0.1:8138/free/',
+    url: 'http://127.0.0.1:8138/design/preview.html',
     reuseExistingServer: false,
   },
 });
