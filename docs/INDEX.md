@@ -27,9 +27,9 @@
 | Задача / keywords | Файлы | Символы |
 |---|---|---|
 | Период, спринт, календарь, копия плана | `shared/domain.mjs`, `shared/core.js`, `app.js`; storage adapter | `initialPeriod`, `shiftPeriod`, `periodDaysLeft`, `shiftMonth`, `loadCurrentMonth`, `createCurrentMonth`, `findPrev`, `pickPeriod`, `periodRange` |
-| Доход, накопления, баланс, формулы | `shared/domain.mjs`, `shared/core.js`, `app.js` | `localSummary`, `cloudSummary`, `plannedTotalsFor`, `saveMonthFields`, `renderSummary`, `calc` |
+| Доход, накопления, баланс, формулы | `shared/domain.mjs`, `shared/core.js`, `app.js`, `ui/lilac.js` | `localSummary`, `cloudSummary`, `savingsThroughPeriod`, `plannedTotalsFor`, `saveMonthFields`, `saveMonthAmounts`, `saveTotalSavings`, `renderSummary`, `calc`, `lilacRender` |
 | Статус записи, ошибки, конкурентные операции | `shared/core.js`; HTML handlers обоих режимов, `app.js` | `runSaveAction`, `renderSaveStatus`, `execConfirm`, `saveQuick`; `#save-status` |
-| Графики, проценты, аналитика | `app.js`, `ui/lilac.js` | `renderBudgetChart`, `chartShare`, `lilacRender`, `lilacRenderBars` |
+| Графики, проценты, аналитика | `app.js`, `ui/lilac.js` | `budgetBreakdown`, `renderBudgetChart`, `chartShare`, `lilacRenderPlan`, `lilacRenderBars` |
 | Траты, план/факт, CRUD и ширина сумм | `shared/core.js`, `app.js`, `ui/lilac.css` | `renderPlanned`, `saveEntry`, `addEntry`, `deleteEntry`, `patchPlannedRow`; `.r-plan`, `field-sizing` |
 | Платежи, оплачено, резерв | `shared/domain.mjs`, `app.js`, `shared/core.js`; `storage/` | `normalizeEntry`, `isReserve`, `isPaid`, `reserveControl`, `setReserve`, `setPaid` |
 | Расход вне плана, источники, перерасход | `app.js`, `index.html` | `openQuick`, `saveQuick`, `quickSources`, `openCover`, `coverFrom` |
@@ -83,7 +83,8 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 - Cloud preview: создание периода, расход/правка суммы, покрытие, бэклог туда/обратно;
   `shared/core.js` + `app.js` + `ui/lilac.js`, `design/demo.js` в памяти.
 - `/free/`: настоящая IndexedDB, reload, JSON download/import в чистое хранилище.
-- UX: demo-план/выделено/остатки, раскрытие дохода, подписи навигации, три шага
+- UX: demo-план/выделено/остатки, правка дохода и накоплений на главной и в аналитике,
+  накопительный итог между спринтами, подписи навигации, три шага
   первого запуска; нижние отступы облачной главной и `/free/`; pending/reject/retry inline handlers обоих режимов, screenshots
   desktop и mobile (320/390 px) в `test-results/`. Общие компоненты: фокус,
   числовой ввод, размеры кнопок, диалоги, состояния записи и отсутствие

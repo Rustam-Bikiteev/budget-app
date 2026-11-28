@@ -80,22 +80,29 @@ function calc() {
 
 // ── круговая сводка ──────────────────────────────────────────────────────────
 
+function budgetBreakdown(k) {
+  return [
+    { label: 'Обязательные платежи', value: k.mandActual, color: 'var(--viz-mandatory)' },
+    { label: 'Потрачено', value: k.spent, color: 'var(--viz-actual)' },
+    { label: 'Отложено', value: state.saved, color: 'var(--viz-saved)' },
+    { label: 'Осталось', value: k.remaining, color: 'var(--viz-left)' },
+  ];
+}
+
 function cloudRenderSummary() {
   const k = calc();
+  const parts = budgetBreakdown(k);
+  const { remaining } = k;
 
   $('h-income').textContent = money(state.income);
-  $('h-free').textContent = money(k.free);
-  $('h-free').classList.toggle('neg', k.free < 0);
-  $('h-free-label').textContent = k.free < 0 ? 'Дефицит' : 'Свободно';
+  $('h-free').textContent = money(remaining);
+  $('h-free').classList.toggle('neg', remaining < 0);
+  $('h-free-label').textContent = remaining < 0 ? 'Дефицит' : 'Осталось';
   $('h-left').textContent = money(k.allocated - k.spent);
   $('h-forecast').textContent = money(state.saved + Math.max(k.free, 0));
 
-  renderBudgetChart('h-ring', 'h-legend', [
-    { label: 'Обязательные', value: k.mand, color: 'var(--viz-mandatory)' },
-    { label: 'Отложено', value: state.saved, color: 'var(--viz-saved)' },
-    { label: 'Выделено на траты', value: k.allocated, color: 'var(--viz-plan)' },
-    { label: k.free < 0 ? 'Дефицит' : 'Свободно', value: k.free, color: k.free < 0 ? 'var(--viz-over)' : 'var(--viz-left)' },
-  ], `Распределение бюджета${k.free < 0 ? `. Дефицит: ${money(-k.free)}` : ''}`);
+  renderBudgetChart('h-ring', 'h-legend', parts,
+    `Распределение бюджета${remaining < 0 ? `. Дефицит: ${money(-remaining)}` : ''}`);
 
   renderBudgetChart('h-spending-ring', 'h-spending-legend', [
     { label: 'Потрачено', value: k.spent, color: 'var(--viz-actual)' },
@@ -115,18 +122,26 @@ function renderBudgetChart(ringId, legendId, parts, label) {
   const total = sumBy(parts, p => Math.max(0, p.value));
   const showShares = ringId === 'h-ring';
   let angle = 0;
+  const ringShares = [];
   const visible = parts.filter(p => p.value > 0);
   const stops = visible.map(p => {
     const start = angle;
     angle += p.value / total * 360;
     const gap = visible.length > 1 ? Math.min(1.5, (angle - start) / 4) : 0;
+    if (showShares && angle - start >= 30) {
+      const midpoint = (start + (angle - start - gap) / 2) * Math.PI / 180;
+      const x = 50 + 42 * Math.sin(midpoint);
+      const y = 50 - 42 * Math.cos(midpoint);
+      ringShares.push(`<span class="budget-ring-share" aria-hidden="true" style="left:${x}%;top:${y}%;background:${p.color}">${chartShare(p.value, state.income)}</span>`);
+    }
     return `${p.color} ${start}deg ${angle - gap}deg, var(--surface) ${angle - gap}deg ${angle}deg`;
   });
   const ring = $(ringId);
+  if (showShares) ring.innerHTML = ringShares.join('');
   ring.style.background = total > 0 ? `conic-gradient(${stops.join(',')})` : 'var(--border)';
-  ring.setAttribute('aria-label', `${label}. ${parts.map(p => `${p.label}: ${money(p.value)}${showShares ? `, ${chartShare(p.value, total)}` : ''}`).join('. ')}`);
+  ring.setAttribute('aria-label', `${label}. ${parts.map(p => `${p.label}: ${money(p.value)}${showShares ? `, ${chartShare(p.value, state.income)}` : ''}`).join('. ')}`);
   $(legendId).innerHTML =
-    parts.map(p => `<div><dt><i aria-hidden="true" style="background:${p.color}"></i>${p.label}</dt><dd>${money(p.value)}${showShares ? `<small class="chart-share">${chartShare(p.value, total)}</small>` : ''}</dd></div>`).join('');
+    parts.map(p => `<div><dt><i aria-hidden="true" style="background:${p.color}"></i>${p.label}</dt><dd>${money(p.value)}${showShares ? `<small class="chart-share">${chartShare(p.value, state.income)}</small>` : ''}</dd></div>`).join('');
 }
 
 // ── обязательные ─────────────────────────────────────────────────────────────
@@ -796,4 +811,4 @@ document.addEventListener('keydown', e => {
 function installCloudView() { setView({ renderSummary: cloudRenderSummary, renderMandatoryTotal: cloudRenderMandatoryTotal, renderMandatory: cloudRenderMandatory, renderTabs: cloudRenderTabs, plannedTotals: cloudPlannedTotals, remInfo: cloudRemInfo, renderPlannedTotals: cloudRenderPlannedTotals, renderPlanned: cloudRenderPlanned, patchPlannedRow: cloudPatchPlannedRow, saveEntry: cloudSaveEntry, addEntry: cloudAddEntry, renderBacklog: cloudRenderBacklog, saveBacklogEntry: cloudSaveBacklogEntry, addBacklogEntry: cloudAddBacklogEntry, entryToBacklog: cloudEntryToBacklog, periodChanged: setPeriodLabel, contextChanged: resetCloudContext }); }
 const cloudInlineHandlers = { setPaid, cycleEntryCat, cycleBacklogCat, openCover, closeCover, coverFrom, openQuick, closeQuick, updateQuickSource, saveQuick, confirmLogout, openPad, closePad, padKey, padDone, padChip, pickQuickCategory };
 
-export { cloudInlineHandlers, setChartPalette, sumBy, used, installCloudView, money, calc, chartShare, openCover, closeCover, openQuick, closeQuick, initPullToRefresh, renderWho, onEscape, openPad, closePad };
+export { cloudInlineHandlers, setChartPalette, sumBy, used, installCloudView, money, calc, budgetBreakdown, chartShare, openCover, closeCover, openQuick, closeQuick, initPullToRefresh, renderWho, onEscape, openPad, closePad };

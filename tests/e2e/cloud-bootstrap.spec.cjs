@@ -57,7 +57,7 @@ test('root Auth errors, email confirmation, family creation and explicit reserve
   const month = { id: 1, household_id: A, revision: 1, income: 0, saved: 0, ...period };
   await page.evaluate(month => cloudTest.replies.push({ name: 'budget_mutate', operation: 'create_month', data: { row: month, month }, tables: { months: [month] } }), month);
   await page.getByRole('button', { name: 'Создать бюджет', exact: true }).click();
-  await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Платежи', exact: true }).click();
+  await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Обязательные платежи', exact: true }).click();
   const entry = { id: 2, household_id: A, month_id: 1, revision: 1, type: 'mandatory', category: 'general', name: '', planned: 0, actual: 0, is_reserve: false };
   await page.evaluate(({ entry, month }) => cloudTest.replies.push({ name: 'budget_mutate', operation: 'create_entry', data: { row: entry, month: { ...month, revision: 2 } }, tables: { entries: [entry] } }), { entry, month });
   await page.getByRole('button', { name: '+ Добавить платёж', exact: true }).click();

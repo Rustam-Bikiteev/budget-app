@@ -42,6 +42,7 @@ header { height: 60px; }
 .budget-donut { position: relative; width: 220px; max-width: 100%; aspect-ratio: 1; }
 .budget-ring { position: absolute; inset: 0; border-radius: 50%; background: var(--border); }
 .budget-ring::after { content: ''; position: absolute; inset: 22px; border-radius: 50%; background: var(--surface); }
+.budget-ring-share { display: none; }
 .donut-center { position: absolute; inset: 26px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; pointer-events: none; }
 .donut-label { font-size: 14px; color: var(--muted2); }
 .hero-val { font-size: clamp(18px, 3vw, 28px); font-weight: 800; letter-spacing: -.7px; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }

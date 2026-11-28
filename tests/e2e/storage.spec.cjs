@@ -59,7 +59,7 @@ test('IndexedDB adapter: shared contract, rollback and version-1 reserve migrati
 
 test('cloud view: explicit reserve control survives rename without guessing ordinary names', async ({ page }) => {
   await page.goto('/design/preview.html?theme=lilac');
-  await page.getByRole('button', { name: 'Платежи', exact: true }).click();
+  await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Обязательные платежи', exact: true }).click();
   const row = page.locator('[data-eid="12"]');
   await row.getByRole('checkbox', { name: 'Резерв: Коммунальные услуги', exact: true }).check();
   const name = row.locator('[data-f=name]');

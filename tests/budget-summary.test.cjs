@@ -39,7 +39,7 @@ test('budget sectors reconcile to income without including income as a sector', 
   const app = setup();
   const parts = app.parts('h-ring');
   assert.deepEqual(parts.map(p => [p.label, p.value]), [
-    ['Обязательные', 380], ['Отложено', 200], ['Выделено на траты', 220], ['Свободно', 200],
+    ['Обязательные платежи', 300], ['Потрачено', 120], ['Отложено', 200], ['Осталось', 380],
   ]);
   assert.equal(parts.reduce((sum, p) => sum + p.value, 0), 1000);
   assert.match(app.fields['h-income'].textContent, /1\s*000/);
@@ -53,24 +53,24 @@ test('spending sectors count overspending once and retain unspent allocations', 
   assert.match(app.fields['h-left'].textContent, /100/);
 });
 
-test('only the budget infographic shows percentages of its whole circle', () => {
+test('only the budget infographic shows percentages of income', () => {
   const app = setup();
   const shares = () => [...app.fields['h-legend'].innerHTML.matchAll(/class="chart-share">([^<]+)/g)].map(match => match[1]);
-  assert.deepEqual(shares(), ['38%', '20%', '22%', '20%']);
-  assert.match(app.fields['h-ring']['aria-label'], /Обязательные:.*38%/);
+  assert.deepEqual(shares(), ['30%', '12%', '20%', '38%']);
+  assert.match(app.fields['h-ring']['aria-label'], /Обязательные платежи:.*30%/);
   assert.doesNotMatch(app.fields['h-spending-legend'].innerHTML, /%/);
   assert.doesNotMatch(app.fields['h-spending-ring']['aria-label'], /%/);
 
-  app.run('state.income = 700; renderSummary()');
-  assert.deepEqual(shares(), ['47,5%', '25%', '27,5%', '-12,5%']);
+  app.run('state.income = 500; renderSummary()');
+  assert.deepEqual(shares(), ['60%', '24%', '40%', '-24%']);
   app.run('state.income = state.saved = 0; state.entries = []; renderSummary()');
   assert.deepEqual(shares(), ['0%', '0%', '0%', '0%']);
 });
 
 test('deficit remains explicit and empty charts have no invalid gradient', () => {
-  const app = setup(700);
-  assert.deepEqual(app.parts('h-ring').at(-1).value, -100);
-  assert.equal(app.parts('h-ring').reduce((sum, p) => sum + p.value, 0), 700);
+  const app = setup(500);
+  assert.deepEqual(app.parts('h-ring').at(-1).value, -120);
+  assert.equal(app.parts('h-ring').reduce((sum, p) => sum + p.value, 0), 500);
   assert.match(app.fields['h-ring']['aria-label'], /Дефицит/);
   app.run('state.entries = []; state.income = state.saved = 0; renderSummary()');
   for (const id of ['h-ring', 'h-spending-ring']) {

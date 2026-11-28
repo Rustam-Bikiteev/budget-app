@@ -186,6 +186,7 @@ async function loadCurrentMonth() {
   state.income  = data.month.income;
   state.saved   = data.month.saved;
   state.entries = data.entries;
+  upsert(state.allMonths, { ...found, income: state.income, saved: state.saved });
 
   $('income-inp').value = state.income || '';
   $('saved-inp').value  = state.saved  || '';
@@ -215,15 +216,26 @@ async function createCurrentMonth() {
 
 async function saveMonthFields() {
   if (!state.monthId) return;
-  const monthId = state.monthId;
-  const income = num($('income-inp').value);
-  const saved  = num($('saved-inp').value);
-  if (income === state.income && saved === state.saved) return;
-  await api.updateMonth(monthId, { income, saved });
-  if (state.monthId !== monthId) return;
-  state.income = income; state.saved = saved;
-  renderSummary();
+  return saveMonthAmounts({ income: num($('income-inp').value), saved: num($('saved-inp').value) });
 }
+
+async function saveMonthAmounts(patch) {
+  if (!state.monthId) return;
+  const context = contextToken;
+  const monthId = state.monthId;
+  if (Object.entries(patch).every(([key, value]) => state[key] === value)) return;
+  await api.updateMonth(monthId, patch);
+  if (context !== contextToken) return;
+  const row = state.allMonths.find(item => item.id === monthId);
+  if (row) upsert(state.allMonths, { ...row, ...patch });
+  if (state.monthId === monthId) {
+    Object.assign(state, patch);
+  }
+  if (state.monthId) renderSummary();
+  return state.monthId === monthId;
+}
+
+export { saveMonthAmounts };
 
 // ── categories ────────────────────────────────────────────────────────────────
 

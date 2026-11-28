@@ -15,7 +15,7 @@ test('local and cloud summaries intentionally use different reserve/allocation r
     { type: 'planned', planned: 100, actual: 130 },
   ] };
   assert.deepEqual(domain.localSummary(input), { mandatory: 200, spent: 130, allowed: 700, remain: 570 });
-  assert.deepEqual(domain.cloudSummary(input), { mand: 150, mandPaid: 0, life: 750, allocated: 130, spent: 130, free: 620 });
+  assert.deepEqual(domain.cloudSummary(input), { mand: 150, mandPaid: 0, mandActual: 0, life: 750, allocated: 130, spent: 130, free: 620, remaining: 770 });
 });
 
 test('periods keep local/current-month and cloud/previous-sprint boundary rules', () => {
@@ -25,6 +25,17 @@ test('periods keep local/current-month and cloud/previous-sprint boundary rules'
   assert.deepEqual(domain.shiftPeriod({ year: 2026, month: 12, half: 2 }, 1), { year: 2027, month: 1, half: 1 });
   assert.equal(domain.periodDaysLeft({ year: 2026, month: 11, half: 1 }, new Date(2026, 10, 24)), 1);
   assert.equal(domain.periodDaysLeft({ year: 2026, month: 11, half: 1 }, new Date(2026, 10, 25)), null);
+});
+
+test('savings through a sprint include earlier years and exclude later sprints', () => {
+  const period = { year: 2027, month: 1, half: 1 };
+  const months = [
+    { ...period, half: 2, saved: 90, income: 900 },
+    { ...period, saved: 25, income: 200 },
+    { year: 2026, month: 12, half: 2, saved: 10, income: 100 },
+  ];
+  assert.equal(domain.savingsThroughPeriod(months, period), 35);
+  assert.equal(domain.savingsThroughPeriod(months, { ...period, year: 2025 }), 0);
 });
 
 test('category order uses supplied family categories, including unknown categories', () => {
