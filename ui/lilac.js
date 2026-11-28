@@ -66,7 +66,7 @@ const totalSavingsInput=$('lilac-saved');
 totalSavingsInput.addEventListener('blur',()=>runSaveAction(saveTotalSavings));
 totalSavingsInput.addEventListener('keydown',event=>{if(event.key==='Enter')totalSavingsInput.blur();});
 const lilacAnalytics=document.createElement('section');lilacAnalytics.className='lilac-only lilac-analytics';
-lilacAnalytics.innerHTML=`<div class="lilac-money-grid lilac-stat-pills" id="lilac-stat-pills"><div><span>Остаток по факту</span><b id="lilac-total-remaining"></b></div></div><div class="lilac-plan-tiles" id="lilac-plan-tiles"></div><div class="lilac-chart-tabs"><button data-chart="entries" onclick="lilacSetChart('entries')" aria-pressed="true">По тратам</button><button data-chart="categories" onclick="lilacSetChart('categories')" aria-pressed="false">По категориям</button></div><div class="lilac-bars" id="lilac-bars" role="group" aria-label="План и факт трат"></div><div class="lilac-chart-legend"><span><i></i>В плане</span><span><i></i>Перерасход</span><span><i></i>Осталось</span></div>`;
+lilacAnalytics.innerHTML=`<div class="lilac-money-grid lilac-stat-pills" id="lilac-stat-pills"><div><span>Остаток по факту</span><b id="lilac-total-remaining"></b></div><div><span>Свободно от плана</span><b id="lilac-analytics-free"></b></div></div><div class="lilac-plan-tiles" id="lilac-plan-tiles"></div><div class="lilac-chart-tabs"><button data-chart="entries" onclick="lilacSetChart('entries')" aria-pressed="true">По тратам</button><button data-chart="categories" onclick="lilacSetChart('categories')" aria-pressed="false">По категориям</button></div><div class="lilac-bars" id="lilac-bars" role="group" aria-label="План и факт трат"></div><div class="lilac-chart-legend"><span><i></i>В плане</span><span><i></i>Перерасход</span><span><i></i>Осталось</span></div>`;
 lilacMain.append(lilacAnalytics);
 const lilacBudgetStats=$('lilac-stat-pills');
 const lilacAccount=document.createElement('section');lilacAccount.className='lilac-only lilac-account';
@@ -162,6 +162,7 @@ function lilacRender(){
   $('expense-fab').title=state.monthId?'Добавить трату':'Сначала создайте бюджет спринта';
   const set=(id,value)=>$(id).textContent=value;
   set('lilac-free',money(k.free));
+  set('lilac-analytics-free',money(k.free));
   if(document.activeElement!==totalSavingsInput)totalSavingsInput.value=String(Math.round(savingsThroughPeriod(state.allMonths,state)*100)/100);
   set('lilac-mand',money(k.mand));set('lilac-paid',money(k.mandPaid));set('lilac-mand-left',money(k.mand-k.mandPaid));
   set('lilac-home-plan',money(totPlan));set('lilac-spent',money(totActual));

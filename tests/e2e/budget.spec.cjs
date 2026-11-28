@@ -98,6 +98,7 @@ function readStore(page, name) {
 test('cloud: clear plan labels, discoverable editor and failed entry save can retry', async ({ page }, testInfo) => {
   await page.goto('/design/preview.html?theme=lilac');
   await expect(page.getByText('Как считается', { exact: true })).toHaveCount(0);
+  const homeFree = await page.locator('#lilac-free').textContent();
   await expect(page.locator('#lilac-home-plan')).toHaveText(/46\s*500/);
   await expect(page.locator('#lilac-home-left')).toHaveText(/23\s*350/);
   await expect(page.locator('#lilac-mand-left')).toHaveText(/12\s*500/);
@@ -129,6 +130,7 @@ test('cloud: clear plan labels, discoverable editor and failed entry save can re
   await expect(page.locator('#budget-disclosure')).toBeVisible();
   await expect(page.locator('#h-legend')).toBeVisible();
   await expect(page.locator('#lilac-stat-pills').getByText('Остаток по факту', { exact: true })).toBeVisible();
+  await expect(page.locator('#lilac-analytics-free')).toHaveText(homeFree);
   await expect(page.locator('#lilac-total-remaining')).toHaveText(/77\s*050/);
   await expect(page.locator('#h-free')).toHaveText(/77\s*050/);
   await expect(page.locator('#lilac-stat-pills #income-inp')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -137,14 +139,14 @@ test('cloud: clear plan labels, discoverable editor and failed entry save can re
     const { y, height } = node.getBoundingClientRect();
     return { y, height };
   }));
-  expect(amounts).toEqual([amounts[0], amounts[0], amounts[0]]);
+  expect(amounts).toEqual([amounts[0], amounts[0], amounts[0], amounts[0]]);
   await expect(page.locator('#budget-disclosure + #lilac-stat-pills')).toBeVisible();
   const metricStyles = await page.locator('#lilac-stat-pills :is(input,b)').evaluateAll(amounts =>
     amounts.map(amount => {
       const style = getComputedStyle(amount);
       return [style.fontFamily, style.fontSize, style.fontWeight, style.color, style.fontVariantNumeric];
     }));
-  expect(metricStyles).toHaveLength(3);
+  expect(metricStyles).toHaveLength(4);
   expect(metricStyles.every(style => JSON.stringify(style) === JSON.stringify(metricStyles[0]))).toBe(true);
   const tiles = page.locator('.lilac-plan-tile');
   await expect(tiles.first()).toContainText(/42\s*800.*30\s*300.*12\s*500/);
