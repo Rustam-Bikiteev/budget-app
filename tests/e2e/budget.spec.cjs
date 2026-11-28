@@ -152,6 +152,19 @@ test('cloud: clear plan labels, discoverable editor and failed entry save can re
   const widths = await page.locator('.lilac-analytics .lilac-plan-track i').evaluateAll(elements => elements.map(element => element.style.width));
   expect(widths).toEqual(['71%', '50%']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const chartGeometry = await page.locator('.lilac-analytics .budget-chart').evaluate(chart => {
+    const ring = chart.querySelector('.budget-donut').getBoundingClientRect();
+    const legend = chart.querySelector('#h-legend').getBoundingClientRect();
+    const value = chart.querySelector('.hero-val').getBoundingClientRect();
+    return {
+      square: Math.abs(ring.width - ring.height) < 1,
+      separated: ring.left >= legend.right,
+      valueInside: value.left >= ring.left && value.right <= ring.right,
+      width: ring.width,
+    };
+  });
+  expect(chartGeometry).toEqual({ square: true, separated: true, valueInside: true, width: expect.any(Number) });
+  expect(chartGeometry.width).toBeGreaterThanOrEqual(130);
   await page.screenshot({ path: testInfo.outputPath('cloud-analytics-mobile.png'), fullPage: true });
   await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Траты', exact: true }).click();
   await expect(page.getByText('Как вводить суммы', { exact: true })).toHaveCount(0);
@@ -194,7 +207,9 @@ test('cloud: clear plan labels, discoverable editor and failed entry save can re
       const long = fields.map(measure);
       const contained = row.lastElementChild.getBoundingClientRect().right <= row.getBoundingClientRect().right;
       fields.forEach((field, index) => { field.value = original[index]; });
-      return { short, long, contained };
+      const [nameBox, planBox, actualBox] = fields.map(field => field.getBoundingClientRect());
+      const oneLine = Math.abs(nameBox.top - planBox.top) < 1 && Math.abs(planBox.top - actualBox.top) < 1;
+      return { short, long, contained, oneLine };
     });
     expect(widths.short.slice(1)).toMatchObject([{ fits: true, align: 'left' }, { fits: true, align: 'left' }]);
     expect(widths.long.slice(1)).toMatchObject([{ fits: true }, { fits: true }]);
@@ -202,6 +217,8 @@ test('cloud: clear plan labels, discoverable editor and failed entry save can re
     expect(widths.long[0].width).toBe(widths.short[0].width);
     expect(widths.long[0].fits).toBe(false);
     expect(widths.contained).toBe(true);
+    expect(widths.oneLine).toBe(true);
+    expect(widths.short[1].width).toBe(widths.short[2].width);
   }
   await page.setViewportSize({ width: 320, height: 760 });
   const remove = page.getByRole('button', { name: 'Удалить: Продукты', exact: true });
