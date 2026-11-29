@@ -36,6 +36,9 @@ test('savings through a sprint include earlier years and exclude later sprints',
   ];
   assert.equal(domain.savingsThroughPeriod(months, period), 35);
   assert.equal(domain.savingsThroughPeriod(months, { ...period, year: 2025 }), 0);
+  months[1].savings_opening_balance = -20;
+  assert.equal(domain.savingsThroughPeriod(months, period), 5);
+  assert.equal(domain.savingsThroughPeriod(months, { ...period, half: 2 }), 95);
 });
 
 test('category order uses supplied family categories, including unknown categories', () => {

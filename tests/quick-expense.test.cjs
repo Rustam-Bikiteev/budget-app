@@ -73,7 +73,7 @@ test('normal records accept separate fact and zero plan without debiting sources
   assert.equal(app.calls.length, 1);
 });
 
-for (const source of ['free', 'saved', 'reserve']) {
+for (const source of ['free', 'saved']) {
   test(`new expense uses ${source} without double-counting`, async () => {
     const app = setup();
     app.fields['q-source'].value = source;
@@ -85,7 +85,7 @@ for (const source of ['free', 'saved', 'reserve']) {
     assert.equal(expense.planned, 20);
     assert.equal(state.saved, source === 'saved' ? 30 : 50);
     assert.equal(state.allMonths[0].saved, state.saved);
-    assert.equal(state.entries[0].actual, source === 'reserve' ? 25 : 5);
+    assert.equal(state.entries[0].actual, 5);
     assert.equal(app.run('calc().free'), before - (source === 'free' ? 20 : 0));
     assert.equal(app.fields['q-save'].disabled, false);
   });
@@ -157,9 +157,9 @@ test('failed source debit does not create an expense and permits retry', async (
 
 test('failed expense write refunds the selected source', async () => {
   const app = setup({ createEntry: async () => { throw Error('Offline'); } });
-  app.fields['q-source'].value = 'reserve';
+  app.fields['q-source'].value = 'saved';
   await app.save();
-  assert.deepEqual(app.calls.filter(c => c.method === 'updateEntry').map(c => c.args[1].actual), [25, 5]);
+  assert.deepEqual(app.calls.filter(c => c.method === 'updateMonth').map(c => c.args[1].saved), [30, 50]);
   assert.equal(app.state().entries.length, 1);
   assert.equal(app.state().entries[0].actual, 5);
   assert.equal(app.run('quickBlocked'), false);
@@ -208,8 +208,8 @@ test('cloud pending quick expense cannot block or close the next family form', a
   assert.equal(app.fields['q-error'].textContent, '');
 });
 
-test('cloud reserve picker matches the SQL first reserve by id', () => {
+test('existing reserves are excluded from both source pickers', () => {
   const app = setup();
-  app.run("state.entries.push({id:1,type:'mandatory',is_reserve:true,planned:12,actual:0})");
-  assert.equal(app.run("quickSources().find(source => source.id === 'reserve').avail"), 12);
+  assert.deepEqual(Array.from(app.run('quickSources()'), source => source.id), ['free', 'saved']);
+  assert.deepEqual(Array.from(app.run('coverSources()'), source => source.id), ['saved']);
 });

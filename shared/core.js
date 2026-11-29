@@ -186,7 +186,7 @@ async function loadCurrentMonth() {
   state.income  = data.month.income;
   state.saved   = data.month.saved;
   state.entries = data.entries;
-  upsert(state.allMonths, { ...found, income: state.income, saved: state.saved });
+  upsert(state.allMonths, { ...found, ...data.month });
 
   $('income-inp').value = state.income || '';
   $('saved-inp').value  = state.saved  || '';
@@ -219,19 +219,21 @@ async function saveMonthFields() {
   return saveMonthAmounts({ income: num($('income-inp').value), saved: num($('saved-inp').value) });
 }
 
-async function saveMonthAmounts(patch) {
-  if (!state.monthId) return;
+async function saveMonthAmounts(patch, monthId = state.monthId) {
+  if (!monthId) return;
   const context = contextToken;
-  const monthId = state.monthId;
-  if (Object.entries(patch).every(([key, value]) => state[key] === value)) return;
+  const cached = state.allMonths.find(row => row.id === monthId);
+  const existing = monthId === state.monthId ? { ...cached, income: state.income, saved: state.saved } : cached;
+  if (!existing || Object.entries(patch).every(([key, value]) => existing[key] === value)) return;
   await api.updateMonth(monthId, patch);
   if (context !== contextToken) return;
   const row = state.allMonths.find(item => item.id === monthId);
   if (row) upsert(state.allMonths, { ...row, ...patch });
   if (state.monthId === monthId) {
-    Object.assign(state, patch);
+    state.income = patch.income ?? state.income;
+    state.saved = patch.saved ?? state.saved;
   }
-  if (state.monthId) renderSummary();
+  if (state.monthId || row) renderSummary();
   return state.monthId === monthId;
 }
 
@@ -306,22 +308,6 @@ function localRenderMandatory() {
       <td role="cell" class="col-del"><button class="del-btn" aria-label="Удалить запись" onclick="deleteEntry(${id})">×</button></td>
     </tr>`;
   }).join('');
-}
-
-function reserveControl(entry) {
-  const unavailable = api.capabilities?.reserveColumn === false;
-  return `<label><input type="checkbox" aria-label="Резерв: ${esc(entry.name || 'Без названия')}" ${entry.is_reserve ? 'checked' : ''}
-    ${unavailable ? 'disabled title="Сохранение признака резерва требует обновления облачной БД"' : ''}
-    onchange="runSaveAction(() => setReserve(${idArg(entry.id)},this.checked))"> Резерв</label>`;
-}
-
-async function setReserve(id, value) {
-  if (api.capabilities?.reserveColumn === false) throw new Error('Требуется обновление облачной БД');
-  const row = state.entries.find(entry => entry.id === id);
-  if (!row || row.type !== 'mandatory') return;
-  await api.updateEntry(id, { is_reserve: value });
-  row.is_reserve = value;
-  renderMandatory(); renderSummary();
 }
 
 function localPlannedTotals() {
@@ -718,6 +704,6 @@ function saveBacklogEntry(...args) { return view.saveBacklogEntry(...args); }
 function addBacklogEntry(...args) { return view.addBacklogEntry(...args); }
 function entryToBacklog(...args) { return view.entryToBacklog(...args); }
 
-const inlineHandlers = { runSaveAction, shiftMonth, createCurrentMonth, saveMonthFields, filterCat, enterBlur, cellKeydown, onCatChange, deleteEntry, saveEntry, addEntry, toggleCalendar, calPickYear, pickPeriod, closeConfirm, execConfirm, toggleBacklog, onBacklogCatChange, saveBacklogEntry, addBacklogEntry, deleteBacklogEntry, entryToBacklog, moveBacklogEntry, setReserve };
+const inlineHandlers = { runSaveAction, shiftMonth, createCurrentMonth, saveMonthFields, filterCat, enterBlur, cellKeydown, onCatChange, deleteEntry, saveEntry, addEntry, toggleCalendar, calPickYear, pickPeriod, closeConfirm, execConfirm, toggleBacklog, onBacklogCatChange, saveBacklogEntry, addBacklogEntry, deleteBacklogEntry, entryToBacklog, moveBacklogEntry };
 
-export { resetContext, isCalendarOpen, inlineHandlers, closeCalendar, showBacklog, reserveControl, refreshData, doLogout, localEntryToBacklog, state, cats, api, configureViewHooks, setCategories, configureCore, $, fmtAbs, esc, isMobile, num, fmtK, upsert, idArg, isEditing, enterBlur, flash, runSaveAction, loadAll, loadCurrentMonth, catById, catColor, defaultCat, renderAll, deleteEntry, renderCalendar, activeModal, openModal, closeModal, openConfirm, closeConfirm, renderBacklogTotal, setView, renderSummary, renderMandatoryTotal, renderMandatory, renderTabs, plannedTotals, remInfo, renderPlannedTotals, renderPlanned, patchPlannedRow, saveEntry, renderBacklog, saveBacklogEntry, entryToBacklog };
+export { resetContext, isCalendarOpen, inlineHandlers, closeCalendar, showBacklog, refreshData, doLogout, localEntryToBacklog, state, cats, api, configureViewHooks, setCategories, configureCore, $, fmtAbs, esc, isMobile, num, fmtK, upsert, idArg, isEditing, enterBlur, flash, runSaveAction, loadAll, loadCurrentMonth, catById, catColor, defaultCat, renderAll, deleteEntry, renderCalendar, activeModal, openModal, closeModal, openConfirm, closeConfirm, renderBacklogTotal, setView, renderSummary, renderMandatoryTotal, renderMandatory, renderTabs, plannedTotals, remInfo, renderPlannedTotals, renderPlanned, patchPlannedRow, saveEntry, renderBacklog, saveBacklogEntry, entryToBacklog };

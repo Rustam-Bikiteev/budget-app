@@ -26,7 +26,7 @@ async function account(page) {
   await profile.click();
 }
 
-test('root Auth errors, email confirmation, family creation and explicit reserve RPC', async ({ page }) => {
+test('root Auth errors, email confirmation, family creation and mandatory payment RPC', async ({ page }) => {
   await openCloud(page);
   await expect(page.locator('#login-overlay')).toBeVisible();
   await page.screenshot({ path: 'test-results/cloud-login.png', fullPage: true });
@@ -61,14 +61,11 @@ test('root Auth errors, email confirmation, family creation and explicit reserve
   const entry = { id: 2, household_id: A, month_id: 1, revision: 1, type: 'mandatory', category: 'general', name: '', planned: 0, actual: 0, is_reserve: false };
   await page.evaluate(({ entry, month }) => cloudTest.replies.push({ name: 'budget_mutate', operation: 'create_entry', data: { row: entry, month: { ...month, revision: 2 } }, tables: { entries: [entry] } }), { entry, month });
   await page.getByRole('button', { name: '+ Добавить платёж', exact: true }).click();
-  const reserve = page.getByRole('checkbox', { name: 'Резерв: Без названия', exact: true });
-  await expect(reserve).toBeEnabled();
-  await page.evaluate(({ entry, month }) => cloudTest.replies.push({ name: 'budget_mutate', operation: 'update_entry', data: { row: { ...entry, revision: 2, is_reserve: true }, month: { ...month, revision: 3 } } }), { entry, month });
-  await reserve.check();
+  await expect(page.getByRole('checkbox', { name: 'Оплачено: Без названия', exact: true })).toBeEnabled();
+  await expect(page.getByRole('checkbox', { name: /Резерв/ })).toHaveCount(0);
   await expect(page.locator('#save-status')).toHaveAttribute('data-state', 'saved');
   expect(await page.evaluate(() => cloudTest.fixture.calls.filter(c => c.rpc === 'budget_mutate').map(c => c.args.payload))).toEqual([
     period, { month_id: 1, expected_revision: 1, is_reserve: false, type: 'mandatory', category: 'general', name: '', planned: 0, actual: 0 },
-    { id: 2, expected_revision: 1, is_reserve: true },
   ]);
   await account(page);
   await expect(page.locator('#family-account')).toContainText(family.name);
@@ -239,7 +236,10 @@ test('conflict refresh preserves edited fields; quick and cover use one atomic R
   expect(edits[1].payload).toEqual({ id: 2, expected_revision: 2, name: 'Мой черновик', planned: 90, actual: 120 });
   await page.getByRole('button', { name: 'Добавить трату', exact: true }).click();
   await page.locator('#q-offplan').check(); await page.locator('#q-source').selectOption('saved');
-  await page.locator('#q-name').fill('Лекарства'); await page.locator('#q-sum').fill('20');
+  await page.locator('#q-name').fill('Лекарства');
+  await page.locator('#q-sum').click();
+  await page.keyboard.type('20');
+  await page.getByRole('button', { name: 'Сохранить сумму' }).click();
   await page.evaluate(() => cloudTest.replies.push({ name: 'budget_mutate', operation: 'quick_expense', error: { code: 'P0001', message: 'insufficient_funds' } }));
   await page.getByRole('button', { name: 'Записать', exact: true }).click();
   await expect(page.locator('#q-error')).toContainText('не хватает денег');
@@ -259,4 +259,25 @@ test('conflict refresh preserves edited fields; quick and cover use one atomic R
   expect(mutations[3].payload.expected_revision).toBe(5);
   expect(mutations[4].payload.expected_revision).toBe(6);
   expect(await page.evaluate(() => cloudTest.fixture.calls.filter(c => c.table).every(c => c.operation === 'select' && c.filters.some(([k,v]) => k === 'household_id' && v === api.getContext().householdId)))).toBe(true);
+});
+
+test('legacy reserve displays the unspent amount as a regular payment', async ({ page }) => {
+  const family = household();
+  const month = { id: 1, household_id: A, revision: 1, income: 1000, saved: 0, ...initialPeriod(new Date(), 'cloud') };
+  const entry = { id: 2, household_id: A, month_id: 1, revision: 1, type: 'mandatory', category: 'general', name: 'Старый платёж', planned: 100, actual: 40, is_reserve: true };
+  await openCloud(page, { session: { user }, households: [family], details: { [A]: family }, tables: { months: [month], entries: [entry] } });
+  await page.getByRole('button', { name: 'Обязательные платежи', exact: true }).click();
+  const row = page.locator('[data-eid="2"]');
+  const paid = row.getByRole('checkbox', { name: 'Оплачено: Старый платёж' });
+  await expect(paid).not.toBeChecked();
+  await expect(row.locator('[data-f=planned]')).toHaveValue('60');
+  await expect(row.getByText('резерв', { exact: true })).toHaveCount(0);
+  await page.evaluate(({ entry, month }) => cloudTest.replies.push({
+    name: 'budget_mutate', operation: 'update_entry',
+    data: { row: { ...entry, revision: 2, planned: 60, actual: 60, is_reserve: false }, month: { ...month, revision: 2 } },
+  }), { entry, month });
+  await paid.check();
+  await expect(page.locator('#save-status')).toHaveAttribute('data-state', 'saved');
+  expect(await page.evaluate(() => cloudTest.fixture.calls.find(call => call.rpc === 'budget_mutate').args.payload))
+    .toEqual({ id: 2, expected_revision: 1, planned: 60, actual: 60, is_reserve: false });
 });

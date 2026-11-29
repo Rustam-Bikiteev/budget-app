@@ -1,9 +1,9 @@
 import * as finance from '../shared/domain.mjs';
 import * as core from '../shared/core.js';
 import { closeCalendar, showBacklog, state, configureCore, $, flash, loadAll, loadCurrentMonth, renderAll, deleteEntry, closeConfirm, renderBacklog, entryToBacklog } from '../shared/core.js';
-import * as cloudView from '../app.js?v=7';
-import { openCover, closeCover, openQuick, closeQuick, renderWho, openPad, closePad } from '../app.js?v=7';
-import { installLilacView } from '../ui/lilac.js?v=15';
+import * as cloudView from '../app.js?v=11';
+import { openCover, closeCover, openQuick, closeQuick, renderWho, openPad, closePad } from '../app.js?v=11';
+import { installLilacView } from '../ui/lilac.js?v=19';
 import { registerInlineHandlers } from '../shared/inline-bridge.mjs';
 /* In-memory implementation of the existing storage contract. No production API. */
 const initialCategories = [
@@ -14,12 +14,12 @@ const initialCategories = [
 const demoPeriod = finance.initialPeriod(new Date(), 'cloud');
 const demoCopy = value => structuredClone(value);
 let demoID=100;
-const demoMonths=[{id:1,...demoPeriod,income:165000,saved:34500,transferred:null}];
+const demoMonths=[{id:1,...demoPeriod,income:165000,saved:34500,transferred:null,savings_opening_balance:null}];
 const demoEntries=[
   {id:11,month_id:1,type:'mandatory',category:'shared',name:'Ипотека',planned:28500,actual:28500},
   {id:12,month_id:1,type:'mandatory',category:'shared',name:'Коммунальные услуги',planned:4500,actual:0},
   {id:13,month_id:1,type:'mandatory',category:'me',name:'Подписки',planned:1800,actual:1800},
-  {id:14,month_id:1,type:'mandatory',category:'shared',name:'Непредвиденные',planned:8000,actual:0,is_reserve:true},
+  {id:14,month_id:1,type:'mandatory',category:'shared',name:'Интернет и связь',planned:8000,actual:0},
   {id:21,month_id:1,type:'planned',category:'shared',name:'Продукты',planned:18000,actual:12450},
   {id:22,month_id:1,type:'planned',category:'me',name:'Кафе и рестораны',planned:6000,actual:2400},
   {id:23,month_id:1,type:'planned',category:'nastya',name:'Личные покупки',planned:12000,actual:4200},
@@ -40,7 +40,7 @@ const api={
   getMonth:async id=>({month:demoCopy(demoFind(demoMonths,id)),entries:demoCopy(demoEntries.filter(row=>row.month_id===id))}),
   createMonth:async(year,month,half,copyFromId)=>{
     if(demoMonths.some(row=>row.year===year&&row.month===month&&row.half===half))return {error:'exists'};
-    const created=demoInsert(demoMonths,{year,month,half,income:0,saved:0,transferred:null});
+    const created=demoInsert(demoMonths,{year,month,half,income:0,saved:0,transferred:null,savings_opening_balance:null});
     if(copyFromId)demoEntries.filter(row=>row.month_id===copyFromId).forEach(row=>{
       demoInsert(demoEntries,{month_id:created.id,type:row.type,category:row.category,name:row.name,planned:row.planned,actual:0,is_reserve:row.is_reserve});
     });
@@ -92,8 +92,8 @@ async function demoScreen(screen){
   demoCloseScreens();
   if(!state.monthId&&!['empty','login'].includes(screen)){Object.assign(state,demoPeriod);await loadCurrentMonth();}
   if(document.documentElement.dataset.theme==='lilac'){
-    lilacHandlers.lilacRoute(['payments','planned','analytics','backlog'].includes(screen)?screen:'home');
-    if(['payments','planned','analytics'].includes(screen))return;
+    lilacHandlers.lilacRoute(['payments','planned','savings','backlog'].includes(screen)?screen:'home');
+    if(['payments','planned','analytics','savings'].includes(screen))return;
     if(screen==='parameters'){$('lilac-budget-editor').open=true;return;}
   }
   if(screen==='login'){doLogout();return;}

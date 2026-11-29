@@ -67,6 +67,7 @@ export function cloudSummary({ income, saved, entries }) {
 export function savingsThroughPeriod(months, period) {
   const periodKey = ({ year, month, half }) => (year * 12 + month) * 2 + half;
   const end = periodKey(period);
-  const included = months.filter(row => periodKey(row) <= end);
-  return sumBy(included, row => row.saved);
+  return months.filter(row => periodKey(row) <= end)
+    .sort((a, b) => periodKey(a) - periodKey(b))
+    .reduce((total, row) => (row.savings_opening_balance ?? total) + row.saved, 0);
 }

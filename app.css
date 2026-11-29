@@ -233,7 +233,6 @@ button.rem:disabled { opacity: 1; cursor: default; }
 .entry-progress { display: flex; height: 6px; background: #e2e8f0; border-radius: 3px; overflow: hidden; margin: 0 8px 5px; }
 .entry-progress i { display: block; height: 100%; }
 .entry-progress i + i { box-shadow: inset 1px 0 #fff; }
-.progress-plan { background: var(--viz-plan); }
 .progress-actual { background: var(--viz-actual); }
 .progress-left { background: var(--viz-left); }
 .progress-over { background: var(--viz-over-pattern); }

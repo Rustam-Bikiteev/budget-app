@@ -57,16 +57,17 @@ test('IndexedDB adapter: shared contract, rollback and version-1 reserve migrati
   expect(result.restoredEntries).toEqual(result.after);
 });
 
-test('cloud view: explicit reserve control survives rename without guessing ordinary names', async ({ page }) => {
+test('cloud view: ordinary payment keeps its type after rename', async ({ page }) => {
   await page.goto('/design/preview.html?theme=lilac');
   await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Обязательные платежи', exact: true }).click();
   const row = page.locator('[data-eid="12"]');
-  await row.getByRole('checkbox', { name: 'Резерв: Коммунальные услуги', exact: true }).check();
   const name = row.locator('[data-f=name]');
-  await name.fill('Подушка'); await name.press('Tab');
-  await expect(row.getByRole('checkbox', { name: 'Резерв: Подушка', exact: true })).toBeChecked();
-  expect(await page.evaluate(() => state.entries.find(row => row.id === 12).is_reserve)).toBe(true);
-  await row.getByRole('checkbox', { name: 'Резерв: Подушка', exact: true }).uncheck();
-  await row.locator('[data-f=name]').fill('Непредвиденные'); await row.locator('[data-f=name]').press('Tab');
-  expect(await page.evaluate(() => state.entries.find(row => row.id === 12).is_reserve)).toBe(false);
+  await name.fill('Непредвиденные');
+  await name.press('Tab');
+  await expect(row.getByRole('checkbox', { name: /^Оплачено:/ })).toBeEnabled();
+  await expect(row.getByRole('checkbox', { name: /Резерв/ })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => {
+    const entry = state.entries.find(row => row.id === 12);
+    return { name: entry.name, reserve: entry.is_reserve === true };
+  })).toEqual({ name: 'Непредвиденные', reserve: false });
 });

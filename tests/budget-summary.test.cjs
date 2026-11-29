@@ -78,20 +78,20 @@ test('deficit remains explicit and empty charts have no invalid gradient', () =>
   }
 });
 
-test('row bars show plan, fact and remaining in order, preserving overspent rows', () => {
+test('row bars highlight only the overspent part of actual amounts', () => {
   const app = setup();
   const widths = code => [...app.run(code).matchAll(/width:([\d.]+)%/g)].map(match => Number(match[1]));
-  assert.deepEqual(widths('entryProgress({planned:6000,actual:2400})'), [50, 20, 0, 30]);
-  assert.deepEqual(widths('entryProgress({planned:100,actual:25})'), [50, 12.5, 0, 37.5]);
-  const over = widths('entryProgress({planned:100,actual:150})');
-  assert.equal(over[0], 0);
-  assert.ok(Math.abs(over[1] - 200 / 3) < 1e-9);
-  assert.ok(Math.abs(over[2] - 100 / 3) < 1e-9);
-  assert.equal(over[3], 0);
-  assert.deepEqual(widths('entryProgress({planned:100,actual:100})'), [0, 100, 0, 0]);
-  assert.deepEqual(widths('entryProgress({planned:100,actual:0})'), [50, 0, 0, 50]);
-  assert.deepEqual(widths('entryProgress({planned:0,actual:50})'), [0, 0, 100, 0]);
-  assert.deepEqual(widths('entryProgress({planned:0,actual:0})'), [0, 0, 0, 0]);
+  assert.deepEqual(widths('entryProgress({planned:6000,actual:2400})'), [40, 0, 60]);
+  assert.deepEqual(widths('entryProgress({planned:100,actual:25})'), [25, 0, 75]);
+  const [within, over, left] = widths('entryProgress({planned:100,actual:150})');
+  assert.ok(Math.abs(within - 200 / 3) < 1e-9);
+  assert.ok(Math.abs(over - 100 / 3) < 1e-9);
+  assert.equal(left, 0);
+  assert.match(app.run('entryProgress({planned:100,actual:150})'), /class="progress-over"/);
+  assert.deepEqual(widths('entryProgress({planned:100,actual:100})'), [100, 0, 0]);
+  assert.deepEqual(widths('entryProgress({planned:100,actual:0})'), [0, 0, 100]);
+  assert.deepEqual(widths('entryProgress({planned:0,actual:50})'), [0, 100, 0]);
+  assert.deepEqual(widths('entryProgress({planned:0,actual:0})'), [0, 0, 0]);
 });
 
 

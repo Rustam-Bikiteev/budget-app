@@ -7,6 +7,7 @@ const { PGlite } = require('@electric-sql/pglite');
 const read = path => readFileSync(resolve(__dirname, '..', path), 'utf8');
 const migration = read('supabase/migrations/001_households.sql');
 const categoryMigration = read('supabase/migrations/002_category_removal.sql');
+const savingsMigration = read('supabase/migrations/003_savings_adjustment.sql');
 const prepare = read('supabase/legacy/prepare.sql');
 const importer = read('supabase/legacy/import.sql');
 const users = [1,2,3,4].map(n => `00000000-0000-0000-0000-${String(n).padStart(12,'0')}`);
@@ -32,6 +33,29 @@ const mutate = (db,u,h,op,p,id=randomUUID()) => rpc(db,u,'budget_mutate',[h,id,o
 const createFamily = (db,u,name) => rpc(db,u,'budget_create_household',[name,randomUUID()]);
 const month = async (db,u,id) => (await as(db,u,'SELECT * FROM months WHERE id=$1',[id]))[0];
 const rev = row => Number(row.revision);
+
+test('PostgreSQL: savings correction persists separately from sprint savings', async t => {
+  const db=await fixture(); t.after(()=>db.close());
+  await db.exec(migration);
+  await db.exec(categoryMigration);
+  const user=users[0];
+  const family=await createFamily(db,user,'Накопления');
+  const created=(await mutate(db,user,family.id,'create_month',{year:2026,month:11,half:1})).row;
+  const initial=(await mutate(db,user,family.id,'update_month',{month_id:created.id,expected_revision:created.revision,saved:100})).row;
+  await db.exec(savingsMigration);
+  assert.equal((await month(db,user,created.id)).savings_opening_balance,null);
+  const request=randomUUID();
+  const patch={month_id:initial.id,expected_revision:initial.revision,savings_opening_balance:-75.25};
+  const corrected=await mutate(db,user,family.id,'update_month',patch,request);
+  assert.equal(corrected.row.saved,100);
+  assert.equal(corrected.row.savings_opening_balance,-75.25);
+  assert.deepEqual(await mutate(db,user,family.id,'update_month',patch,request),corrected);
+  await assert.rejects(mutate(db,user,family.id,'update_month',patch),/revision_conflict/);
+  await mutate(db,user,family.id,'update_month',{month_id:initial.id,expected_revision:corrected.row.revision,saved:110});
+  const persisted=await month(db,user,initial.id);
+  assert.equal(Number(persisted.saved),110);
+  assert.equal(Number(persisted.savings_opening_balance),-75.25);
+});
 
 test('PostgreSQL: independent families, restricted RLS/privileges, sharing and invites', async t => {
   const db=await fixture(); t.after(()=>db.close());

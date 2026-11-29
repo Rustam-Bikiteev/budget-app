@@ -1,8 +1,17 @@
 const { test, expect } = require('./fixtures.cjs');
 
+async function setAmount(page, field, expression) {
+  await expect(field).toHaveAttribute('inputmode', 'none');
+  await field.click();
+  await expect(page.locator('#pad-overlay')).toBeVisible();
+  await page.keyboard.type(expression);
+  await page.getByRole('button', { name: 'Сохранить сумму' }).click();
+  await expect(page.locator('#pad-overlay')).toBeHidden();
+}
+
 test('cloud UI: new period, expense edit, cover overspend, move purchase', async ({ page }) => {
   await page.goto('/design/preview.html?theme=lilac');
-  await expect(page.locator('#lilac-free')).not.toBeEmpty();
+  await expect(page.locator('#lilac-analytics-free')).not.toBeEmpty();
   await page.locator('#month-label').click();
   await page.getByRole('button', { name: 'Следующий спринт', exact: true }).click();
   await expect(page.locator('#empty-state')).toBeVisible();
@@ -10,45 +19,43 @@ test('cloud UI: new period, expense edit, cover overspend, move purchase', async
   await page.getByRole('button', { name: 'Создать бюджет', exact: true }).click();
   await expect(page.locator('#empty-state')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Добавить трату', exact: true })).toBeEnabled();
-  const homeBudget=page.locator('.lilac-balance-values');
-  await homeBudget.getByRole('spinbutton', { name: 'Доход', exact: true }).fill('9000');
-  await homeBudget.getByRole('spinbutton', { name: 'Доход', exact: true }).press('Enter');
-  await homeBudget.getByRole('spinbutton', { name: 'Отложено', exact: true }).fill('1000');
-  await homeBudget.getByRole('spinbutton', { name: 'Отложено', exact: true }).press('Enter');
-  await expect(homeBudget.locator('#lilac-free')).toHaveText(/8\s*000/);
-  await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Аналитика', exact: true }).click();
-  const stats=page.locator('#lilac-stat-pills');
-  const income=stats.getByRole('spinbutton', { name: 'Доход', exact: true });
-  const saved=stats.getByRole('spinbutton', { name: 'Отложено', exact: true });
-  await expect(page.locator('#lilac-budget-editor')).toHaveCount(0);
-  await income.click();
-  await expect(income).toBeFocused();
-  await income.fill('10000');
-  await income.press('Tab');
-  await saved.fill('2000');
-  await saved.press('Tab');
+  const nav = page.locator('.lilac-bottom-nav');
+  const stats = page.locator('#lilac-stat-pills');
+  const income = stats.getByRole('textbox', { name: 'Доход', exact: true });
+  const saved = stats.getByRole('textbox', { name: 'Отложено', exact: true });
+  await setAmount(page, income, '10000');
+  await setAmount(page, saved, '2000');
   await expect(stats.locator('#lilac-total-remaining')).toHaveText(/8\s*000/);
   await expect(page.locator('#h-ring')).toHaveAttribute('aria-label', /Отложено: 2\s*000/);
-  await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Главная', exact: true }).click();
-  const totalSavings=page.getByRole('spinbutton', { name: 'Накоплено', exact: true });
-  await expect(totalSavings).toHaveValue('36500');
-  await totalSavings.fill('37000');
-  await totalSavings.press('Enter');
-  await expect(page.locator('#saved-inp')).toHaveValue('2500');
-  await totalSavings.fill('34000');
-  await totalSavings.press('Enter');
-  await expect(totalSavings).toHaveValue('37000');
-  await expect(page.locator('#saved-inp')).toHaveValue('2500');
-  await totalSavings.fill('36500');
-  await totalSavings.press('Enter');
-  await expect(page.locator('#saved-inp')).toHaveValue('2000');
-  await expect(page.locator('.lilac-savings')).not.toContainText('%');
+
+  // The family total and newest-first history are independent of the selected sprint.
+  await page.locator('#month-label').click();
+  await page.getByRole('button', { name: 'Предыдущий спринт', exact: true }).click();
+  await expect(income).toHaveValue('165000');
+  await page.keyboard.press('Escape');
+  await nav.getByRole('button', { name: 'Накопления', exact: true }).click();
+  const totalSavings = page.getByRole('textbox', { name: 'Всего накоплено', exact: true });
+  const history = page.locator('#lilac-savings-history li');
+  await expect(totalSavings).toHaveValue(/36\s500/);
+  await expect(history).toHaveCount(2);
+  await expect(history.first()).toContainText(/2\s*000 ₽/);
+  await expect(history.last()).toContainText(/34\s*500 ₽/);
+  await setAmount(page, totalSavings, '34000');
+  await expect(totalSavings).toHaveValue(/34\s000/);
+  await expect(history.first()).toContainText(/2\s*000 ₽/);
+  await setAmount(page, totalSavings, '+2500');
+  await expect(totalSavings).toHaveValue(/36\s500/);
+  await nav.getByRole('button', { name: 'Главная', exact: true }).click();
+  await page.locator('#month-label').click();
+  await page.getByRole('button', { name: 'Следующий спринт', exact: true }).click();
+  await expect(saved).toHaveValue('2000');
+  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Добавить трату', exact: true }).click();
   await page.locator('#q-who').getByRole('button', { name: 'Настя', exact: true }).click();
   await page.locator('#q-name').fill('Тестовая покупка');
-  await page.locator('#q-sum').fill('1000');
-  await page.locator('#q-actual').fill('800');
+  await setAmount(page, page.locator('#q-sum'), '1000');
+  await setAmount(page, page.locator('#q-actual'), '800');
   await page.getByRole('button', { name: 'Записать', exact: true }).click();
   await expect(page.locator('#sheet-overlay')).toBeHidden();
   await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Траты', exact: true }).click();
@@ -56,8 +63,7 @@ test('cloud UI: new period, expense edit, cover overspend, move purchase', async
   await expect(row.locator('.cloud-category')).toHaveValue('nastya');
   await expect(row.locator('[data-f=planned]')).toHaveValue('1000');
   await expect(row.locator('[data-f=actual]')).toHaveValue('800');
-  await row.locator('[data-f=actual]').fill('1500');
-  await row.locator('[data-f=actual]').press('Enter');
+  await setAmount(page, row.locator('[data-f=actual]'), '1500');
   await expect(row.locator('.rem')).toBeEnabled();
   await row.locator('.rem').click();
   await page.getByRole('button', { name: /Из отложенных/ }).click();
@@ -77,8 +83,8 @@ test('cloud UI: new period, expense edit, cover overspend, move purchase', async
   await expect(row.locator('[data-f=planned]')).toHaveValue('1500');
   // The confirmation explains that backlog has no actual amount.
   await expect(row.locator('[data-f=actual]')).toHaveValue('');
-  await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Главная', exact: true }).click();
-  await expect(totalSavings).toHaveValue('36000');
+  await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Накопления', exact: true }).click();
+  await expect(totalSavings).toHaveValue(/36\s000/);
 });
 
 function readStore(page, name) {
@@ -97,21 +103,14 @@ function readStore(page, name) {
 
 test('cloud: clear plan labels, discoverable editor and failed entry save can retry', async ({ page }, testInfo) => {
   await page.goto('/design/preview.html?theme=lilac');
-  await expect(page.getByText('Как считается', { exact: true })).toHaveCount(0);
-  const homeFree = await page.locator('#lilac-free').textContent();
-  await expect(page.locator('#lilac-home-plan')).toHaveText(/46\s*500/);
-  await expect(page.locator('#lilac-home-left')).toHaveText(/23\s*350/);
-  await expect(page.locator('#lilac-mand-left')).toHaveText(/12\s*500/);
-  await expect(page.locator('.budget-explanation')).toHaveCount(0);
-  await expect(page.getByText('Изменить доход и накопления', { exact: false })).toHaveCount(0);
-  await expect(page.locator('.lilac-overview > :first-child')).toHaveClass(/lilac-savings/);
-  await expect(page.getByRole('spinbutton', { name: 'Накоплено', exact: true })).toHaveValue('34500');
-  await expect(page.locator('.lilac-savings-amount .edit-num')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(page.locator('.lilac-balance-values #income-inp')).toBeVisible();
+  await expect(page.locator('.lilac-overview')).toHaveCount(0);
+  await expect(page.locator('#budget-disclosure')).toBeVisible();
+  await expect(page.locator('#lilac-stat-pills #income-inp')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Аналитика', exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('cloud-home-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 320, height: 760 });
   await expect(page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Будущие покупки', exact: true })).toBeVisible();
-  await expect(page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Аналитика', exact: true })).toBeVisible();
+  await expect(page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Накопления', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const homeEnd = await page.locator('main').evaluate(main => ({
@@ -126,11 +125,10 @@ test('cloud: clear plan labels, discoverable editor and failed entry save can re
   await expect(page.locator('.lilac-page-title')).toHaveText('Будущие покупки');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('cloud-future-purchases-mobile.png'), fullPage: true });
-  await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Аналитика', exact: true }).click();
+  await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Главная', exact: true }).click();
   await expect(page.locator('#budget-disclosure')).toBeVisible();
   await expect(page.locator('#h-legend')).toBeVisible();
   await expect(page.locator('#lilac-stat-pills').getByText('Остаток по факту', { exact: true })).toBeVisible();
-  await expect(page.locator('#lilac-analytics-free')).toHaveText(homeFree);
   await expect(page.locator('#lilac-total-remaining')).toHaveText(/77\s*050/);
   await expect(page.locator('#h-free')).toHaveText(/77\s*050/);
   await expect(page.locator('#lilac-stat-pills #income-inp')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -148,7 +146,7 @@ test('cloud: clear plan labels, discoverable editor and failed entry save can re
     }));
   expect(metricStyles).toHaveLength(4);
   expect(metricStyles.every(style => JSON.stringify(style) === JSON.stringify(metricStyles[0]))).toBe(true);
-  const tiles = page.locator('.lilac-plan-tile');
+  const tiles = page.locator('#lilac-plan-tiles .lilac-plan-tile');
   await expect(tiles.first()).toContainText(/42\s*800.*30\s*300.*12\s*500/);
   await expect(tiles.last()).toContainText(/46\s*500.*23\s*150.*23\s*350/);
   const widths = await page.locator('.lilac-analytics .lilac-plan-track i').evaluateAll(elements => elements.map(element => element.style.width));
@@ -268,10 +266,14 @@ async function controlNextWrite(page, method) {
 }
 
 
-test('analytics opens the matching expense category and browser Back returns to analytics', async ({ page }) => {
+test('home opens the matching expense category and browser Back returns home', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   await page.goto('/design/preview.html?theme=lilac');
-  await page.getByRole('button', { name: 'Аналитика', exact: true }).click();
+  const cafe = page.getByRole('button', { name: /Кафе и рестораны.*План/ });
+  await expect(cafe).toContainText(/План 6\s*000 ₽ · Факт 2\s*400 ₽ · Осталось 3\s*600 ₽/);
+  await expect(page.locator('.lilac-chart-legend + #lilac-bars')).toBeVisible();
+  await expect(cafe.locator('.lilac-bar-actual')).toHaveAttribute('style', 'width:40%');
+  await expect(cafe.locator('.lilac-bar-left')).toHaveAttribute('style', 'width:60%');
   await page.getByRole('button', { name: 'По категориям' }).click();
   const category = page.locator('.lilac-bar').first();
   await expect(category).toContainText(/План .*Факт/);
@@ -279,5 +281,43 @@ test('analytics opens the matching expense category and browser Back returns to 
   await category.click();
   await expect(page.locator('#cat-tabs .cat-tab.active')).toHaveText(name);
   await page.goBack();
-  await expect(page.locator('.lilac-page-title')).toHaveText('Аналитика');
+  await expect(page.locator('.lilac-page-title')).toHaveText('Бюджет');
+});
+
+test('the same calculator opens for amounts on narrow screens', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto('/design/preview.html?theme=lilac');
+  await expect(page.locator('input[type=number],input[inputmode=decimal],input[inputmode=tel]')).toHaveCount(0);
+  const nav = page.locator('.lilac-bottom-nav');
+  for (const [tab, selector] of [
+    ['Обязательные платежи', '#mandatory-body [data-f=planned]'],
+    ['Траты', '#planned-body [data-f=planned]'],
+    ['Будущие покупки', '#backlog-body [data-f=planned]'],
+  ]) {
+    await nav.getByRole('button', { name: tab, exact: true }).click();
+    const field = page.locator(selector).first();
+    await field.focus();
+    await field.press('Enter');
+    await expect(page.locator('#pad-overlay')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(field).toBeFocused();
+  }
+  await nav.getByRole('button', { name: 'Накопления', exact: true }).click();
+  await expect(page.locator('#lilac-savings-history li')).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const savingsLabel = nav.getByRole('button', { name: 'Накопления' });
+  expect(await savingsLabel.evaluate(button => {
+    const { left, right } = button.querySelector('span').getBoundingClientRect();
+    const bounds = button.getBoundingClientRect();
+    return left >= bounds.left && right <= bounds.right;
+  })).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('cloud-savings-mobile.png'), fullPage: true });
+  await page.getByRole('textbox', { name: 'Всего накоплено' }).click();
+  const pad = page.locator('#pad-overlay');
+  for (const name of ['+', '1', 'Десятичная запятая', '5']) {
+    await pad.getByRole('button', { name, exact: true }).click();
+  }
+  await pad.getByRole('button', { name: 'Сохранить сумму' }).click();
+  await expect(page.locator('#lilac-saved')).toHaveValue(/34\s501,5/);
+  await expect(page.locator('#lilac-savings-history li')).toContainText(/34\s*500 ₽/);
 });

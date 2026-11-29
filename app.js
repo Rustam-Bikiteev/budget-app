@@ -1,5 +1,5 @@
 import * as finance from './shared/domain.mjs';
-import { showBacklog, reserveControl, refreshData, doLogout, state, cats, api, $, fmtAbs, esc, isMobile, num, fmtK, upsert, idArg, isEditing, flash, catById, catColor, defaultCat, renderAll, activeModal, openModal, closeModal, openConfirm, renderBacklogTotal, setView, renderSummary, renderMandatoryTotal, renderMandatory, renderTabs, plannedTotals, remInfo, renderPlannedTotals, renderPlanned, patchPlannedRow, saveEntry, renderBacklog, saveBacklogEntry, localEntryToBacklog } from './shared/core.js';
+import { showBacklog, refreshData, doLogout, state, cats, api, $, fmtAbs, esc, isMobile, num, fmtK, upsert, idArg, isEditing, flash, catById, catColor, defaultCat, renderAll, activeModal, openModal, closeModal, openConfirm, renderBacklogTotal, setView, renderSummary, renderMandatoryTotal, renderMandatory, renderTabs, plannedTotals, remInfo, renderPlannedTotals, renderPlanned, patchPlannedRow, saveEntry, renderBacklog, saveBacklogEntry, localEntryToBacklog, saveMonthAmounts } from './shared/core.js';
 
 // Cloud view: explicit implementation of the shared controller view port.
 const MON_GEN = ['января','февраля','марта','апреля','мая','июня',
@@ -34,7 +34,6 @@ function setPeriodLabel() {
 
 const { sumBy, used, isReserve, reserveLeft, isPaid, periodRange } = finance;
 const money = n => (n < 0 ? '−' : '') + fmtAbs(Math.round(n));
-const reserveRow = () => state.entries.filter(isReserve).sort((a, b) => a.id - b.id)[0] || null;
 const curMonthRow = () => state.allMonths.find(m => m.id === state.monthId) || null;
 
 function catSort(list) {
@@ -154,24 +153,22 @@ function cloudRenderMandatoryTotal() {
   return rows;
 }
 
+function paymentPlan(entry) { return isReserve(entry) ? reserveLeft(entry) : entry.planned; }
+
 function cloudRenderMandatory() {
   const rows = catSort(renderMandatoryTotal());
   $('mandatory-body').innerHTML = rows.map(e => {
     const id = idArg(e.id);
-    const res = isReserve(e);
     return `
     <div class="row-wrap">
       <div class="row r-mand ${isPaid(e) ? 'is-paid' : ''}" data-eid="${e.id}">
-        ${res ? '<div></div>' : `<label class="paid" title="Оплачено"><input aria-label="Оплачено: ${esc(e.name || 'Без названия')}" type="checkbox" ${isPaid(e) ? 'checked' : ''} onchange="runSaveAction(() => setPaid(${id},this.checked))"></label>`}
+        <label class="paid" title="Оплачено"><input aria-label="Оплачено: ${esc(e.name || 'Без названия')}" type="checkbox" ${isPaid(e) ? 'checked' : ''} onchange="runSaveAction(() => setPaid(${id},this.checked))"></label>
         ${catDot(e.category, `cycleEntryCat(${id},this.value)`, e.name)}
         <div class="name-cell">
           <input class="ci" aria-label="Название: ${esc(e.name || 'Без названия')}" data-f="name" value="${esc(e.name)}" placeholder="Название"
             onblur="runSaveAction(() => saveEntry(${id}))" onkeydown="enterBlur(event)">
-          ${reserveControl(e)}
-          ${res ? `<span class="badge reserve" title="Резерв на перерасход">${e.actual ? 'осталось ' + money(reserveLeft(e)) : 'резерв'}</span>` : ''}
         </div>
-        <input class="ci r" ${padAttrs()} aria-label="План: ${esc(e.name || 'Без названия')}" data-f="planned" inputmode="decimal" value="${e.planned || ''}" placeholder="0"
-          onblur="runSaveAction(() => saveEntry(${id}))" onkeydown="enterBlur(event)">
+        <input class="ci r" ${padAttrs()} aria-label="План: ${esc(e.name || 'Без названия')}" data-f="planned" value="${paymentPlan(e) || ''}" placeholder="0">
         <button class="mini-btn del" aria-label="Удалить: ${esc(e.name || 'Без названия')}" onclick="deleteEntry(${id})">×</button>
       </div>
     </div>`;
@@ -182,9 +179,11 @@ async function setPaid(eid, paid) {
   const idx = state.entries.findIndex(e => e.id === eid);
   if (idx === -1) return;
   const cur = state.entries[idx];
-  const actual = paid ? cur.planned : 0;
-  await api.updateEntry(eid, { actual });
-  state.entries[idx] = { ...cur, actual };
+  const planned = paymentPlan(cur);
+  const actual = paid ? planned : 0;
+  const patch = isReserve(cur) ? { planned, actual, is_reserve: false } : { actual };
+  await api.updateEntry(eid, patch);
+  state.entries[idx] = { ...cur, ...patch };
   renderSummary();
   renderMandatory();
   flash(paid ? 'Оплачено' : 'Отметка снята');
@@ -216,13 +215,12 @@ const offPlan = e => e.planned === 0 && e.actual > 0;
 
 function entryProgress(e) {
   const remaining = Math.max(0, e.planned - e.actual);
-  const total = remaining > 0 ? e.planned + e.actual + remaining : Math.max(e.planned, e.actual, 1);
-  const plan = remaining > 0 ? e.planned / total * 100 : 0;
-  const within = Math.max(0, Math.min(e.planned, e.actual)) / total * 100;
+  const total = used(e) || 1;
+  const within = Math.min(e.planned, e.actual) / total * 100;
   const over = Math.max(0, e.actual - e.planned) / total * 100;
   const left = remaining / total * 100;
   return `<div class="entry-progress" role="img" aria-label="План: ${money(e.planned)}. Факт: ${money(e.actual)}. Осталось: ${money(e.planned - e.actual)}" title="${esc(e.name || 'Трата')}: ${money(e.actual)} из ${money(e.planned)}">
-    <i class="progress-plan" style="width:${plan}%"></i><i class="progress-actual" style="width:${within}%"></i><i class="progress-over" style="width:${over}%"></i><i class="progress-left" style="width:${left}%"></i>
+    <i class="progress-actual" style="width:${within}%"></i><i class="progress-over" style="width:${over}%"></i><i class="progress-left" style="width:${left}%"></i>
   </div>`;
 }
 
@@ -256,10 +254,8 @@ function cloudRenderPlanned() {
             onblur="runSaveAction(() => saveEntry(${id}))" onkeydown="enterBlur(event)">
           <span class="badge ${offPlan(e) ? '' : 'hidden'}">вне плана</span>
         </div>
-        <input class="ci r" ${padAttrs()} aria-label="План: ${esc(e.name || 'Без названия')}" data-f="planned" inputmode="decimal" value="${e.planned || ''}" placeholder="0"
-          onblur="runSaveAction(() => saveEntry(${id}))" onkeydown="enterBlur(event)">
-        <input class="ci r" ${padAttrs()} aria-label="Факт: ${esc(e.name || 'Без названия')}" data-f="actual" inputmode="tel" value="${e.actual || ''}" placeholder="0"
-          onblur="runSaveAction(() => saveEntry(${id}))" onkeydown="enterBlur(event)">
+        <input class="ci r" ${padAttrs()} aria-label="План: ${esc(e.name || 'Без названия')}" data-f="planned" value="${e.planned || ''}" placeholder="0">
+        <input class="ci r" ${padAttrs()} aria-label="Факт: ${esc(e.name || 'Без названия')}" data-f="actual" value="${e.actual || ''}" placeholder="0">
         <button type="button" class="rem ${r.cls}" title="Осталось: ${r.text}" aria-label="Остаток: ${esc(e.name || 'Без названия')}. ${esc(r.text)}${e.actual > e.planned ? '. Покрыть перерасход' : ''}" ${e.actual > e.planned ? '' : 'disabled'} onclick="openCover(${id})">${remainingText(e)}</button>
         ${rowActions(id, false, e.name)}
       </div>
@@ -301,6 +297,9 @@ async function cloudSaveEntry(eid) {
     if (v === null) { factInp.classList.add('bad'); flash('Не понял сумму: ' + raw, true); return; }
     factInp.classList.remove('bad');
     patch.actual = v;
+  } else if (isReserve(cur)) {
+    if (patch.name === cur.name && patch.planned === paymentPlan(cur)) return;
+    Object.assign(patch, { actual: 0, is_reserve: false });
   } else if (isPaid(cur)) {
     patch.actual = patch.planned;   // оплаченный платёж остаётся оплаченным при правке суммы
   }
@@ -318,7 +317,7 @@ async function cloudSaveEntry(eid) {
   }
   renderSummary();
   if (cur.type !== 'mandatory') patchPlannedRow(eid);
-  else if (isReserve(cur) !== isReserve(state.entries[idx]) || isReserve(cur)) renderMandatory();
+  else if (isReserve(cur)) renderMandatory();
   else renderMandatoryTotal();
 }
 
@@ -359,7 +358,7 @@ function cloudEntryToBacklog(eid) {
     'Перенести', () => localEntryToBacklog(eid));
 };
 
-// ── перерасход: покрыть из отложенных или непредвиденных ─────────────────────
+// ── перерасход: покрыть из отложенных ─────────────────────
 // План строки растёт до факта, источник уменьшается на ту же сумму. Перерасход до этого
 // съедал «Свободно», теперь его оплачивает источник, и «Свободно» возвращается.
 // Если в источнике меньше перерасхода, берём сколько есть.
@@ -367,12 +366,9 @@ function cloudEntryToBacklog(eid) {
 let coverId = null;
 
 function coverSources() {
-  const r = reserveRow();
   return [
     { id: 'saved', title: 'Из отложенных', avail: state.saved,
       empty: 'отложенных нет' },
-    { id: 'reserve', title: 'Из непредвиденных', avail: r ? reserveLeft(r) : 0,
-      empty: r ? 'резерв исчерпан' : 'нет строки «Непредвиденные» в обязательных' },
   ];
 }
 
@@ -398,6 +394,7 @@ function openCover(eid) {
 function closeCover() { closeModal($('cover-overlay')); coverId = null; }
 
 async function coverFrom(src) {
+  if (src !== 'saved') return;
   const e = state.entries.find(x => x.id === coverId);
   if (!e) return;
   if (api.coverOverrun) {
@@ -415,21 +412,14 @@ async function coverFrom(src) {
   await api.updateEntry(e.id, { planned });
   e.planned = planned;
 
-  if (src === 'saved') {
-    const saved = state.saved - amt;
-    await api.updateMonth(state.monthId, { saved });
-    state.saved = saved;
-    const row = curMonthRow();
-    if (row) upsert(state.allMonths, { ...row, saved });
-    $('saved-inp').value = saved || '';
-  } else {
-    const r = reserveRow();
-    const actual = r.actual + amt;
-    await api.updateEntry(r.id, { actual });
-    r.actual = actual;
-  }
+  const saved = state.saved - amt;
+  await api.updateMonth(state.monthId, { saved });
+  state.saved = saved;
+  const row = curMonthRow();
+  if (row) upsert(state.allMonths, { ...row, saved });
+  $('saved-inp').value = saved || '';
   renderAll();
-  flash(`${e.name || 'Строка'}: +${money(amt)} к плану ${src === 'saved' ? 'из отложенных' : 'из непредвиденных'}`);
+  flash(`${e.name || 'Строка'}: +${money(amt)} к плану из отложенных`);
 }
 
 // ── потратил вне плана ───────────────────────────────────────────────────────
@@ -575,20 +565,13 @@ async function saveQuick(ev) {
     } catch (error) { if (context === cloudContext) $('q-error').textContent = error.message || 'Не удалось записать расход. Повторите попытку.'; return false; }
     finally { if (context === cloudContext) { quickSaving = false; updateQuickSource(); } }
   }
-  const reserve = source.id === 'reserve' ? reserveRow() : null;
-  const before = source.id === 'saved' ? state.saved : reserve ? reserve.actual : 0;
-  const after = source.id === 'saved' ? before - v : before + v;
-  const writeSource = value => source.id === 'saved'
-    ? api.updateMonth(monthId, { saved: value }) : api.updateEntry(reserve.id, { actual: value });
+  const before = state.saved;
+  const after = before - v;
+  const writeSource = value => api.updateMonth(monthId, { saved: value });
   const applySource = (value = after) => {
-    if (source.id === 'saved') {
-      const row = state.allMonths.find(m => m.id === monthId);
-      if (row) upsert(state.allMonths, { ...row, saved: value });
-      if (state.monthId === monthId) { state.saved = value; $('saved-inp').value = value || ''; }
-    } else if (reserve && state.monthId === monthId) {
-      const row = state.entries.find(e => e.id === reserve.id);
-      if (row) row.actual = value;
-    }
+    const row = state.allMonths.find(m => m.id === monthId);
+    if (row) upsert(state.allMonths, { ...row, saved: value });
+    if (state.monthId === monthId) { state.saved = value; $('saved-inp').value = value || ''; }
   };
   const controls = [...$('sheet-overlay').querySelectorAll('input, select, button')];
   quickSaving = true;
@@ -625,7 +608,7 @@ async function saveQuick(ev) {
   }
   if (!saved) return false;
   if (saved) {
-    applySource();
+    if (debited) applySource();
     if (state.monthId === monthId) { upsert(state.entries, entry); renderAll(); }
     closeQuick();
     flash(outsidePlan ? `${name}: ${money(v)} · ${source.title.toLowerCase()}` : `${name}: добавлено в траты`);
@@ -652,8 +635,7 @@ function cloudRenderBacklog() {
         ${catDot(b.category, `cycleBacklogCat(${id},this.value)`, b.name)}
         <input class="ci" aria-label="Название: ${esc(b.name || 'Без названия')}" data-f="name" value="${esc(b.name)}" placeholder="Название"
           onblur="runSaveAction(() => saveBacklogEntry(${id}))" onkeydown="enterBlur(event)">
-        <input class="ci r" ${padAttrs()} aria-label="План: ${esc(b.name || 'Без названия')}" data-f="planned" inputmode="decimal" value="${b.planned || ''}" placeholder="0"
-          onblur="runSaveAction(() => saveBacklogEntry(${id}))" onkeydown="enterBlur(event)">
+        <input class="ci r" ${padAttrs()} aria-label="План: ${esc(b.name || 'Без названия')}" data-f="planned" value="${b.planned || ''}" placeholder="0">
         ${rowActions(id, true, b.name, dis)}
       </div>
     </div>`;
@@ -698,20 +680,60 @@ function confirmLogout() {
   openConfirm('Выйти из аккаунта?', 'Чтобы зайти снова, понадобятся почта и пароль.', 'Выйти', doLogout);
 }
 
-// ── цифровая панель для сумм на телефоне ────────────────────────────────────
-// Всплывающая панель редактирует нажатую сумму. На компьютере поля печатаются как обычно.
+// ── калькулятор для сумм ───────────────────────────────────────────────────
 
-const touchUI = () => window.matchMedia('(pointer: coarse)').matches;
-function padAttrs() { return touchUI() ? `readonly onclick="openPad(this)" onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openPad(this); }"` : 'inputmode="decimal"'; }
+function padAttrs() {
+  return 'readonly inputmode="none" aria-haspopup="dialog" onclick="openPad(this)" onkeydown="if(event.key === &quot;Enter&quot; || event.key === &quot; &quot;) { event.preventDefault(); openPad(this); }"';
+}
 
-let pad = null;   // { kind: 'entry'|'backlog', id, field, expr }
+let pad = null;
+
+function bindAmountPad(input, title, getLabel, commit) {
+  const open = () => openPad(input, { title, label: getLabel(), commit });
+  input.addEventListener('click', open);
+  input.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    open();
+  });
+}
+
+function installAmountPads() {
+  for (const [key, title] of [['income', 'Доход'], ['saved', 'Отложено']]) {
+    const input = $(key + '-inp');
+    bindAmountPad(input, title, () => 'Сумма спринта', async value => {
+      input.value = value || '';
+      await saveMonthAmounts({ [key]: value });
+    });
+  }
+  for (const [id, labelId] of [['q-sum', 'q-sum-label'], ['q-actual', 'q-actual-label']]) {
+    const input = $(id);
+    bindAmountPad(input, 'Новая трата', () => $(labelId).textContent, value => {
+      input.value = value || '';
+      updateQuickSource();
+    });
+  }
+}
 
 const padItem = () => pad.kind === 'entry'
   ? state.entries.find(e => e.id === pad.id)
   : state.backlog.find(b => b.id === pad.id);
-const padOld = () => { const it = padItem(); return it ? it[pad.field] : 0; };
+function padOld() {
+  if (pad.editor) return pad.old;
+  const item = padItem();
+  if (item?.type === 'mandatory') return paymentPlan(item);
+  return item?.[pad.field] ?? 0;
+}
 
-function openPad(inp) {
+function openPad(inp, editor) {
+  if (inp.disabled) return;
+  if (editor) {
+    inp.focus();
+    pad = { editor, old: parseSum(inp.value, 0) ?? 0, expr: '' };
+    renderPad();
+    openModal($('pad-overlay'));
+    return;
+  }
   const row = inp.closest('.row');
   if (!row) return;
   inp.focus();
@@ -736,8 +758,9 @@ function quarterSteps(total) {
 }
 
 function padChips() {
+  if (pad.kind !== 'entry') return [];
   const it = padItem();
-  if (!it || pad.kind !== 'entry') return [];
+  if (!it) return [];
   const chips = [];
   if (pad.field === 'actual') {
     if (it.planned > it.actual) chips.push({ label: `Закрыть всё · ${money(it.planned)}`, expr: String(it.planned) });
@@ -751,21 +774,21 @@ function padChips() {
 }
 
 function renderPad() {
-  const it = padItem();
-  if (!it) { closePad(); return; }
+  const it = pad.editor ? null : padItem();
+  if (!pad.editor && !it) { closePad(); return; }
   const old = padOld();
   const isPlan = pad.kind === 'entry' && it.type === 'planned';
-  $('pad-title').textContent = it.name || 'Без названия';
-  const fieldLabel = isPlan ? (pad.field === 'planned' ? 'План' : 'Факт')
-    : pad.kind === 'backlog' ? 'Сумма' : 'Сумма платежа';
+  $('pad-title').textContent = pad.editor?.title || it?.name || 'Без названия';
+  const fieldLabel = pad.editor?.label ?? (isPlan ? (pad.field === 'planned' ? 'План' : 'Факт')
+    : pad.kind === 'backlog' ? 'Сумма' : 'Сумма платежа');
   $('pad-tabs').innerHTML = `<span class="pad-tab active">${fieldLabel}</span>`;
   const v = pad.expr === '' ? null : parseSum(pad.expr, old);
   $('pad-display').innerHTML = pad.expr === ''
     ? `<span class="pad-ph">${old ? fmtAbs(old) : '0 ₽'}</span>`
     : esc(pad.expr.replace(/([+\-])/g, ' $1 ').trim());
   $('pad-preview').textContent = pad.expr === '' || v === null ? ''
-    : v < 0 ? `было ${money(old)} → меньше нуля нельзя`
-    : `было ${money(old)} → станет ${money(v)}`;
+    : v < 0 ? `было ${fmtAbs(old)} → меньше нуля нельзя`
+    : `было ${fmtAbs(old)} → станет ${fmtAbs(v)}`;
   $('pad-chips').innerHTML = padChips().map(c =>
     `<button type="button" class="pad-chip" onclick="padChip('${c.expr}')">${c.label}</button>`).join('');
   $('pad-ok').disabled = pad.expr !== '' && (v === null || v < 0);
@@ -785,30 +808,37 @@ function padKey(k) {
   renderPad();
 }
 
-async function padDone() {
+function padDone() {
   if (!pad) return;
   if (pad.expr === '') { closePad(); return; }
   const old = padOld();
   const v = parseSum(pad.expr, old);
   if (v === null || v < 0) return;
-  const { kind, id, field } = pad;
+  const { kind, id, field, editor } = pad;
+  if (editor) {
+    closePad();
+    return editor.commit(v);
+  }
   const it = padItem();
   const row = document.querySelector(`.row[data-${kind === 'entry' ? 'eid' : 'bid'}="${id}"]`);
   closePad();
-  if (!row || v === old) return;
+  if (!row) return;
   row.querySelector(`[data-f=${field}]`).value = v;
-  if (kind === 'entry') await saveEntry(id); else await saveBacklogEntry(id);
-  flash(`${it.name || 'Строка'}: ${money(old)} → ${money(v)}`);
+  const write = kind === 'entry' ? saveEntry(id) : saveBacklogEntry(id);
+  return write.then(() => flash(`${it.name || 'Строка'}: ${fmtAbs(old)} → ${fmtAbs(v)}`));
 }
 
 document.addEventListener('keydown', e => {
-  if (!pad) return;
-  if (/^\d$/.test(e.key) || e.key === '+' || e.key === '-') padKey(e.key);
-  else if (e.key === 'Backspace') padKey('back');
+  if (!pad || e.defaultPrevented || activeModal() !== $('pad-overlay')) return;
+  if (/^[0-9+.,-]$/.test(e.key) || e.key === 'Backspace') {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    padKey(e.key === 'Backspace' ? 'back' : e.key);
+  }
   else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); runSaveAction(() => padDone()); }
 });
 
 function installCloudView() { setView({ renderSummary: cloudRenderSummary, renderMandatoryTotal: cloudRenderMandatoryTotal, renderMandatory: cloudRenderMandatory, renderTabs: cloudRenderTabs, plannedTotals: cloudPlannedTotals, remInfo: cloudRemInfo, renderPlannedTotals: cloudRenderPlannedTotals, renderPlanned: cloudRenderPlanned, patchPlannedRow: cloudPatchPlannedRow, saveEntry: cloudSaveEntry, addEntry: cloudAddEntry, renderBacklog: cloudRenderBacklog, saveBacklogEntry: cloudSaveBacklogEntry, addBacklogEntry: cloudAddBacklogEntry, entryToBacklog: cloudEntryToBacklog, periodChanged: setPeriodLabel, contextChanged: resetCloudContext }); }
 const cloudInlineHandlers = { setPaid, cycleEntryCat, cycleBacklogCat, openCover, closeCover, coverFrom, openQuick, closeQuick, updateQuickSource, saveQuick, confirmLogout, openPad, closePad, padKey, padDone, padChip, pickQuickCategory };
 
-export { cloudInlineHandlers, setChartPalette, sumBy, used, installCloudView, money, calc, budgetBreakdown, chartShare, openCover, closeCover, openQuick, closeQuick, initPullToRefresh, renderWho, onEscape, openPad, closePad };
+export { cloudInlineHandlers, setChartPalette, sumBy, used, installCloudView, money, calc, budgetBreakdown, chartShare, openCover, closeCover, openQuick, closeQuick, initPullToRefresh, renderWho, onEscape, openPad, closePad, bindAmountPad, installAmountPads };

@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="shared/core.css?v=8">
-<link rel="stylesheet" href="app.css?v=21">
+<link rel="stylesheet" href="app.css?v=22">
 <style>
 /* своё у версии с Supabase; общий интерфейс в shared/core.css */
 .logout-btn, .refresh-btn {
@@ -55,7 +55,7 @@
 .login-err { color: var(--red); font-size: 13px; text-align: center; min-height: 18px; }
 </style>
 <link rel="stylesheet" href="ui/base.css?v=3">
-<link rel="stylesheet" href="ui/lilac.css?v=23">
+<link rel="stylesheet" href="ui/lilac.css?v=25">
 </head>
 <body>
 
@@ -114,9 +114,45 @@
   </div>
 </div>
 
-<!-- Цифровая панель для сумм (телефон) -->
+<!-- Новая трата -->
+<div id="sheet-overlay" class="modal-overlay hidden" onclick="if (event.target === this) closeQuick()">
+  <form class="sheet dialog-surface" role="dialog" aria-modal="true" aria-labelledby="quick-title" onsubmit="event.preventDefault();runSaveAction(() => saveQuick(event))">
+    <h3 id="quick-title">Новая трата</h3>
+    <div class="quick-amounts">
+      <div><label id="q-sum-label" for="q-sum">План, ₽</label><input id="q-sum" readonly inputmode="none" aria-haspopup="dialog" placeholder="0" autocomplete="off"></div>
+      <div id="q-actual-field"><label id="q-actual-label" for="q-actual">Факт, ₽</label><input id="q-actual" readonly inputmode="none" aria-haspopup="dialog" placeholder="0" autocomplete="off"></div>
+    </div>
+    <input id="q-name" aria-label="Название расхода" type="text" placeholder="На что (например, Аптека)" autocomplete="off">
+    <div class="who" id="q-who"></div>
+    <label class="quick-offplan"><input type="checkbox" id="q-offplan" onchange="updateQuickSource()">Вне плана</label>
+    <div id="q-source-fields" class="quick-source hidden">
+      <label for="q-source">Откуда взял</label>
+      <select id="q-source" aria-describedby="q-source-note" onchange="updateQuickSource()"></select>
+      <p id="q-source-note" aria-live="polite"></p>
+    </div>
+    <p id="q-error" role="alert"></p>
+    <div class="confirm-btns">
+      <button type="button" class="confirm-cancel" onclick="closeQuick()">Отмена</button>
+      <button type="submit" class="confirm-ok" id="q-save">Записать</button>
+    </div>
+  </form>
+</div>
+
+<!-- Перерасход: покрыть из отложенных -->
+<div id="cover-overlay" class="modal-overlay hidden" onclick="if (event.target === this) closeCover()">
+  <div class="sheet dialog-surface" role="dialog" aria-modal="true" aria-labelledby="cover-title" aria-describedby="cover-text">
+    <h3 id="cover-title"></h3>
+    <p id="cover-text"></p>
+    <div class="cover-opts" id="cover-opts"></div>
+    <div class="confirm-btns">
+      <button type="button" class="confirm-cancel" onclick="closeCover()">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- Калькулятор суммы -->
 <div id="pad-overlay" class="modal-overlay pad-overlay hidden" onclick="if (event.target === this) closePad()">
-  <div class="pad dialog-surface" role="dialog" aria-modal="true" aria-labelledby="pad-title">
+  <div class="pad dialog-surface" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="pad-title">
     <div class="pad-head">
       <b id="pad-title"></b>
       <div class="pad-tabs" id="pad-tabs"></div>
@@ -140,45 +176,9 @@
       <button type="button" class="k-op" onclick="padKey('-')">−</button>
       <button type="button" onclick="padKey('00')">00</button>
       <button type="button" onclick="padKey('0')">0</button>
-      <button type="button" onclick="padKey('000')">000</button>
+      <button type="button" onclick="padKey(',')" aria-label="Десятичная запятая">,</button>
       <button type="button" class="k-fn" onclick="padKey('clear')" aria-label="Очистить сумму">C</button>
       <button type="button" class="k-ok" id="pad-ok" onclick="runSaveAction(() => padDone())">Сохранить сумму</button>
-    </div>
-  </div>
-</div>
-
-<!-- Новая трата -->
-<div id="sheet-overlay" class="modal-overlay hidden" onclick="if (event.target === this) closeQuick()">
-  <form class="sheet dialog-surface" role="dialog" aria-modal="true" aria-labelledby="quick-title" onsubmit="event.preventDefault();runSaveAction(() => saveQuick(event))">
-    <h3 id="quick-title">Новая трата</h3>
-    <div class="quick-amounts">
-      <div><label id="q-sum-label" for="q-sum">План, ₽</label><input id="q-sum" aria-label="Сумма расхода, ₽" inputmode="decimal" placeholder="0" autocomplete="off" oninput="updateQuickSource()"></div>
-      <div id="q-actual-field"><label for="q-actual">Факт, ₽</label><input id="q-actual" inputmode="decimal" placeholder="0" autocomplete="off"></div>
-    </div>
-    <input id="q-name" aria-label="Название расхода" type="text" placeholder="На что (например, Аптека)" autocomplete="off">
-    <div class="who" id="q-who"></div>
-    <label class="quick-offplan"><input type="checkbox" id="q-offplan" onchange="updateQuickSource()">Вне плана</label>
-    <div id="q-source-fields" class="quick-source hidden">
-      <label for="q-source">Откуда взял</label>
-      <select id="q-source" aria-describedby="q-source-note" onchange="updateQuickSource()"></select>
-      <p id="q-source-note" aria-live="polite"></p>
-    </div>
-    <p id="q-error" role="alert"></p>
-    <div class="confirm-btns">
-      <button type="button" class="confirm-cancel" onclick="closeQuick()">Отмена</button>
-      <button type="submit" class="confirm-ok" id="q-save">Записать</button>
-    </div>
-  </form>
-</div>
-
-<!-- Перерасход: покрыть из отложенных или непредвиденных -->
-<div id="cover-overlay" class="modal-overlay hidden" onclick="if (event.target === this) closeCover()">
-  <div class="sheet dialog-surface" role="dialog" aria-modal="true" aria-labelledby="cover-title" aria-describedby="cover-text">
-    <h3 id="cover-title"></h3>
-    <p id="cover-text"></p>
-    <div class="cover-opts" id="cover-opts"></div>
-    <div class="confirm-btns">
-      <button type="button" class="confirm-cancel" onclick="closeCover()">Отмена</button>
     </div>
   </div>
 </div>
@@ -216,11 +216,9 @@
       </details>
       <div class="budget-fields" role="group" aria-label="Параметры бюджета">
         <div class="budget-field"><label for="income-inp">Доход</label>
-          <input class="edit-num" type="number" inputmode="decimal" id="income-inp" placeholder="0"
-            onblur="runSaveAction(() => saveMonthFields())" onkeydown="enterBlur(event)"></div>
+          <input class="edit-num" readonly inputmode="none" aria-haspopup="dialog" id="income-inp" placeholder="0"></div>
         <div class="budget-field"><label for="saved-inp">Отложено</label>
-          <input class="edit-num" type="number" inputmode="decimal" id="saved-inp" placeholder="0"
-            onblur="runSaveAction(() => saveMonthFields())" onkeydown="enterBlur(event)"></div>
+          <input class="edit-num" readonly inputmode="none" aria-haspopup="dialog" id="saved-inp" placeholder="0"></div>
         <div class="budget-field forecast"><span>Прогноз накоплений</span><b id="h-forecast"></b></div>
       </div>
     </div>
@@ -299,8 +297,8 @@
 <script type="module">
 import * as core from './shared/core.js';
 import { registerInlineHandlers } from './shared/inline-bridge.mjs';
-import * as cloudView from './app.js?v=7';
-import { installLilacView } from './ui/lilac.js?v=15';
+import * as cloudView from './app.js?v=11';
+import { installLilacView } from './ui/lilac.js?v=19';
 import { createSupabaseAdapter } from './storage/supabase.mjs';
 import { installFamily } from './ui/family.mjs?v=p2';
 const sb = window.supabase.createClient('https://szegeqfiitlonzlpeohx.supabase.co', 'sb_publishable_DW_bjZP12NIX2HJA8IVy2w__lffl5yi', {
