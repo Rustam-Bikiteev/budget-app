@@ -64,6 +64,8 @@ test('cloud UI: new period, expense edit, cover overspend, move purchase', async
   await expect(row.locator('[data-f=planned]')).toHaveValue('1000');
   await expect(row.locator('[data-f=actual]')).toHaveValue('800');
   await setAmount(page, row.locator('[data-f=actual]'), '1500');
+  const card = row.locator('..');
+  await expect(card).not.toHaveClass(/is-fully-spent/);
   await expect(row.locator('.rem')).toBeEnabled();
   await row.locator('.rem').click();
   await page.getByRole('button', { name: /Из отложенных/ }).click();
@@ -71,6 +73,16 @@ test('cloud UI: new period, expense edit, cover overspend, move purchase', async
   await expect(row.locator('[data-f=actual]')).toHaveValue('1500');
   await expect(page.locator('#saved-inp')).toHaveValue('1500');
   await expect(row.locator('.rem')).toBeDisabled();
+  await expect(card).toHaveClass(/is-fully-spent/);
+  await expect(card).toHaveCSS('background-color', 'rgb(244, 244, 245)');
+  await expect(row.locator('[data-f=name]')).toHaveCSS('color', 'rgb(110, 110, 118)');
+  await expect(row.locator('[data-f=actual]')).toHaveCSS('color', 'rgb(110, 110, 118)');
+
+  await nav.getByRole('button', { name: 'Главная', exact: true }).click();
+  const closedChart = page.getByRole('button', { name: /Тестовая покупка План.*Осталось/ });
+  await expect(closedChart).toHaveClass(/is-fully-spent/);
+  await expect(closedChart.locator('.lilac-bar-values')).toHaveCSS('color', 'rgb(110, 110, 118)');
+  await nav.getByRole('button', { name: 'Траты', exact: true }).click();
 
   await row.getByRole('button', { name: 'В будущие покупки: Тестовая покупка', exact: true }).click();
   await expect(page.locator('#confirm-overlay')).toBeVisible();
@@ -83,6 +95,7 @@ test('cloud UI: new period, expense edit, cover overspend, move purchase', async
   await expect(row.locator('[data-f=planned]')).toHaveValue('1500');
   // The confirmation explains that backlog has no actual amount.
   await expect(row.locator('[data-f=actual]')).toHaveValue('');
+  await expect(card).not.toHaveClass(/is-fully-spent/);
   await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Накопления', exact: true }).click();
   await expect(totalSavings).toHaveValue(/36\s000/);
 });

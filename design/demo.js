@@ -1,9 +1,9 @@
 import * as finance from '../shared/domain.mjs';
 import * as core from '../shared/core.js';
 import { closeCalendar, showBacklog, state, configureCore, $, flash, loadAll, loadCurrentMonth, renderAll, deleteEntry, closeConfirm, renderBacklog, entryToBacklog } from '../shared/core.js';
-import * as cloudView from '../app.js?v=11';
-import { openCover, closeCover, openQuick, closeQuick, renderWho, openPad, closePad } from '../app.js?v=11';
-import { installLilacView } from '../ui/lilac.js?v=19';
+import * as cloudView from '../app.js?v=13';
+import { openCover, closeCover, openQuick, closeQuick, renderWho, openPad, closePad } from '../app.js?v=13';
+import { installLilacView } from '../ui/lilac.js?v=21';
 import { registerInlineHandlers } from '../shared/inline-bridge.mjs';
 /* In-memory implementation of the existing storage contract. No production API. */
 const initialCategories = [

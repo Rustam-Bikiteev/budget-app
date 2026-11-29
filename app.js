@@ -211,6 +211,7 @@ function cloudRemInfo(e) {
     text: e.planned > 0 || e.actual > 0 ? money(rem) : '—',
   };
 }
+const isFullySpent = e => e.planned > 0 && e.actual === e.planned;
 const offPlan = e => e.planned === 0 && e.actual > 0;
 
 function entryProgress(e) {
@@ -246,7 +247,7 @@ function cloudRenderPlanned() {
     const r = remInfo(e);
     const id = idArg(e.id);
     return `
-    <div class="row-wrap">
+    <div class="row-wrap${isFullySpent(e) ? ' is-fully-spent' : ''}">
       <div class="row r-plan" data-eid="${e.id}">
         ${catDot(e.category, `cycleEntryCat(${id},this.value)`, e.name)}
         <div class="name-cell">
@@ -277,6 +278,7 @@ function cloudPatchPlannedRow(eid) {
   rem.disabled = e.actual <= e.planned;
   rem.setAttribute('aria-label', `Остаток: ${e.name || 'Без названия'}. ${r.text}${rem.disabled ? '' : '. Покрыть перерасход'}`);
   row.querySelector('.badge').classList.toggle('hidden', !offPlan(e));
+  row.parentElement.classList.toggle('is-fully-spent', isFullySpent(e));
   row.parentElement.querySelector('.entry-progress').outerHTML = entryProgress(e);
   renderPlannedTotals();
 }
@@ -841,4 +843,4 @@ document.addEventListener('keydown', e => {
 function installCloudView() { setView({ renderSummary: cloudRenderSummary, renderMandatoryTotal: cloudRenderMandatoryTotal, renderMandatory: cloudRenderMandatory, renderTabs: cloudRenderTabs, plannedTotals: cloudPlannedTotals, remInfo: cloudRemInfo, renderPlannedTotals: cloudRenderPlannedTotals, renderPlanned: cloudRenderPlanned, patchPlannedRow: cloudPatchPlannedRow, saveEntry: cloudSaveEntry, addEntry: cloudAddEntry, renderBacklog: cloudRenderBacklog, saveBacklogEntry: cloudSaveBacklogEntry, addBacklogEntry: cloudAddBacklogEntry, entryToBacklog: cloudEntryToBacklog, periodChanged: setPeriodLabel, contextChanged: resetCloudContext }); }
 const cloudInlineHandlers = { setPaid, cycleEntryCat, cycleBacklogCat, openCover, closeCover, coverFrom, openQuick, closeQuick, updateQuickSource, saveQuick, confirmLogout, openPad, closePad, padKey, padDone, padChip, pickQuickCategory };
 
-export { cloudInlineHandlers, setChartPalette, sumBy, used, installCloudView, money, calc, budgetBreakdown, chartShare, openCover, closeCover, openQuick, closeQuick, initPullToRefresh, renderWho, onEscape, openPad, closePad, bindAmountPad, installAmountPads };
+export { cloudInlineHandlers, setChartPalette, sumBy, used, installCloudView, money, calc, budgetBreakdown, chartShare, openCover, closeCover, openQuick, closeQuick, initPullToRefresh, renderWho, onEscape, openPad, closePad, bindAmountPad, installAmountPads, isFullySpent };

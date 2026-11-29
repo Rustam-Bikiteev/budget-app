@@ -55,7 +55,7 @@
 .login-err { color: var(--red); font-size: 13px; text-align: center; min-height: 18px; }
 </style>
 <link rel="stylesheet" href="ui/base.css?v=3">
-<link rel="stylesheet" href="ui/lilac.css?v=25">
+<link rel="stylesheet" href="ui/lilac.css?v=28">
 </head>
 <body>
 
@@ -297,8 +297,8 @@
 <script type="module">
 import * as core from './shared/core.js';
 import { registerInlineHandlers } from './shared/inline-bridge.mjs';
-import * as cloudView from './app.js?v=11';
-import { installLilacView } from './ui/lilac.js?v=19';
+import * as cloudView from './app.js?v=13';
+import { installLilacView } from './ui/lilac.js?v=21';
 import { createSupabaseAdapter } from './storage/supabase.mjs';
 import { installFamily } from './ui/family.mjs?v=p2';
 const sb = window.supabase.createClient('https://szegeqfiitlonzlpeohx.supabase.co', 'sb_publishable_DW_bjZP12NIX2HJA8IVy2w__lffl5yi', {
