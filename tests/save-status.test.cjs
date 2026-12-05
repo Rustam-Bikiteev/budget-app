@@ -66,6 +66,8 @@ test('context reset isolates save status from a late failure in the previous fam
   context.current = () => new Promise(resolve => { finishCurrent = resolve; });
   const old = run('runSaveAction(old)');
   run('resetContext()');
+  assert.equal(status.textContent, '');
+  assert.equal(status.dataset.state, 'idle');
   const current = run('runSaveAction(current)');
   finishOld(false); await old;
   assert.equal(status.textContent, 'Сохраняется');

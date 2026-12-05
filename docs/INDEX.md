@@ -30,13 +30,13 @@
 | Доход, накопления, баланс, формулы | `shared/domain.mjs`, `shared/core.js`, `app.js`, `ui/lilac.js` | `localSummary`, `cloudSummary`, `savingsThroughPeriod`, `plannedTotalsFor`, `saveMonthFields`, `saveMonthAmounts`, `saveTotalSavings`, `lilacRenderSavings`, `renderSummary`, `calc`, `lilacRender` |
 | Статус записи, ошибки, конкурентные операции | `shared/core.js`; HTML handlers обоих режимов, `app.js` | `runSaveAction`, `renderSaveStatus`, `execConfirm`, `saveQuick`; `#save-status` |
 | Главная, графики, проценты | `app.js`, `ui/lilac.js` | `budgetBreakdown`, `renderBudgetChart`, `chartShare`, `lilacRenderPlan`, `lilacRenderBars` |
-| Траты, план/факт, CRUD и ширина сумм | `shared/core.js`, `app.js`, `ui/lilac.css` | `renderPlanned`, `saveEntry`, `addEntry`, `deleteEntry`, `patchPlannedRow`; `.r-plan`, `field-sizing` |
+| Траты, план/факт, CRUD и ширина сумм | `shared/core.js`, `app.js`, `ui/lilac.css` | `renderPlanned`, `saveEntry`, `writeEntryPatch`, `addEntry`, `deleteEntry`, `patchPlannedRow`, `expenseCategoryIcon`; `.r-plan` |
 | Платежи, оплачено, резерв | `shared/domain.mjs`, `app.js`, `shared/core.js`; `storage/` | `normalizeEntry`, `isReserve`, `isPaid`, `paymentPlan`, `setPaid` |
 | Расход вне плана, источники, перерасход | `app.js`, `index.html` | `openQuick`, `saveQuick`, `quickSources`, `openCover`, `coverFrom` |
 | Суммы, клавиатура, калькулятор | `app.js`, `ui/lilac.js`, `index.html` | `parseSum`, `installAmountPads`, `bindAmountPad`, `openPad`, `renderPad`, `padKey`, `padDone` |
 | Бэклог, перенос | `shared/core.js`, `app.js`; `api` режима | `entryToBacklog`, `moveBacklogEntry`, `renderBacklog`, `saveBacklogEntry`, `backlogToEntry` (API) |
 | Supabase CRUD/revisions/retry | `storage/supabase.mjs` | `createSupabaseAdapter`, `atomic`, `setContext`, `revision`, `read`, `cloudErrorMessage` |
-| Auth, семьи, onboarding, приглашения, настройки, Realtime | `ui/family.mjs`; `index.html` inline module | `installFamily`, `showSession`, `login`, `logout`, `list`, `select`, `renderAccount`, `captureDraft`, `restoreDraft`; `doLogin`, `doSignup`, `doLogout` |
+| Auth, семьи, onboarding, приглашения, настройки, Realtime | `ui/family.mjs`; `index.html` inline module | `installFamily`, `showSession`, `login`, `logout`, `list`, `select`, `openChooser`, `renderAccount`, `captureDraft`, `restoreDraft`; `doLogin`, `doSignup`, `doLogout` |
 | Смена семьи/аккаунта, поздние ответы, сброс UI | `ui/family.mjs`, `storage/supabase.mjs`, `shared/core.js`, `app.js` | `clear`, `setContext`, `check`, `resetContext`, `contextToken`, `resetCloudContext` |
 | Обновление, pull refresh | `index.html`, `app.js` | `refreshData`, `initPullToRefresh` |
 | Прежняя IndexedDB, контракт | `storage/indexeddb.mjs` | `createIndexedDBAdapter`, `DB_VERSION`, `snapshot`, `restore` |
@@ -87,6 +87,8 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
   owner/member/settings/categories, conflict drafts/refresh,
   atomic quick/cover, filters/revisions, старый резерв как обычный платёж, context/late responses/Realtime callbacks;
   SDK mock с canned responses, без SQL-симулятора и внешних запросов; desktop/mobile screenshots.
+- `tests/e2e/expense-period.spec.cjs`: поздняя правка факта при смене спринта, сохранение из графика в нужную строку.
+- `tests/e2e/lilac-layout.spec.cjs`: однострочные траты при 320/390/1440 px, длинные названия, суммы, иконки категорий из `ui/category-icons/`, фокус и контраст.
 - `tests/e2e/storage.spec.cjs`: общий `tests/storage-contract.mjs` на настоящей IndexedDB,
   rollback, миграция v1→v2, rename/reopen/backup/restore резерва; платёж без галочки резерва.
 - `tests/e2e/offline.spec.cjs`: переход со старого адреса и миграция SW без удаления IndexedDB.

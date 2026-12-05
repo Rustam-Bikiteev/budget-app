@@ -1,5 +1,5 @@
-import { inlineHandlers, showBacklog, state, cats, configureViewHooks, $, esc, flash, saveMonthAmounts } from '../shared/core.js';
-import { sumBy, used, money, calc, initPullToRefresh, bindAmountPad, installAmountPads, isFullySpent } from '../app.js?v=13';
+import { inlineHandlers, showBacklog, state, cats, configureViewHooks, $, esc, flash, saveMonthAmounts, activeModal, closeConfirm } from '../shared/core.js';
+import { sumBy, used, money, calc, initPullToRefresh, bindAmountPad, installAmountPads, isFullySpent, onEscape } from '../app.js?v=16';
 import { plannedTotalsFor, savingsThroughPeriod, periodRange } from '../shared/domain.mjs';
 
 export function installLilacView() {
@@ -51,7 +51,7 @@ bindAmountPad(totalSavingsInput, 'Всего накоплено', () => 'Общ�
 const budgetFields = document.querySelector('.budget-fields');
 const editableFields = [...budgetFields.querySelectorAll('.budget-field:not(.forecast)')];
 const lilacAnalytics=document.createElement('section');lilacAnalytics.className='lilac-only lilac-analytics';
-lilacAnalytics.innerHTML=`<div class="lilac-money-grid lilac-stat-pills" id="lilac-stat-pills"><div><span>Остаток по факту</span><b id="lilac-total-remaining"></b></div><div><span>Свободно от плана</span><b id="lilac-analytics-free"></b></div></div><div class="lilac-plan-tiles" id="lilac-plan-tiles"></div><div class="lilac-chart-tabs"><button data-chart="entries" onclick="lilacSetChart('entries')" aria-pressed="true">По тратам</button><button data-chart="categories" onclick="lilacSetChart('categories')" aria-pressed="false">По категориям</button></div><div class="lilac-chart-legend"><span><i></i>Факт</span><span><i></i>Перерасход</span><span><i></i>Осталось</span></div><div class="lilac-bars" id="lilac-bars" role="group" aria-label="План и факт трат"></div>`;
+lilacAnalytics.innerHTML=`<div class="lilac-available"><span id="lilac-available-label">На новые траты до выплаты</span><b id="lilac-analytics-free"></b><small id="lilac-available-note"></small></div><div class="lilac-money-grid lilac-stat-pills" id="lilac-stat-pills"><div><span>Остаток по факту</span><b id="lilac-total-remaining"></b></div></div><div class="lilac-plan-tiles" id="lilac-plan-tiles"></div><div class="lilac-chart-tabs"><button data-chart="entries" onclick="lilacSetChart('entries')" aria-pressed="true">По тратам</button><button data-chart="categories" onclick="lilacSetChart('categories')" aria-pressed="false">По категориям</button></div><div class="lilac-chart-legend"><span><i></i>Факт</span><span><i></i>Перерасход</span><span><i></i>Осталось</span></div><div class="lilac-bars" id="lilac-bars" role="group" aria-label="План и факт трат"></div>`;
 lilacMain.append(lilacAnalytics);
 const lilacBudgetStats=$('lilac-stat-pills');
 const lilacAccount=document.createElement('section');lilacAccount.className='lilac-only lilac-account';
@@ -103,7 +103,7 @@ function lilacTheme(theme){
     lilacSprintNav.append(lilacSprintButtons[1]);
     lilacRoute(lilacPage);
     lilacBudgetStats.prepend(...editableFields);
-    lilacBudgetStats.before(lilacBudgetChart);
+    $('lilac-plan-tiles').after(lilacBudgetChart);
     lilacBudgetChart.open=true;
     document.querySelector('[data-lilac-panel=planned] .section-header').append(lilacSpendingChart);
     lilacSpendingSummary.textContent='Сводка';
@@ -159,7 +159,9 @@ function lilacRender(){
   $('expense-fab').disabled=!state.monthId;
   $('expense-fab').title=state.monthId?'Добавить трату':'Сначала создайте бюджет спринта';
   const set=(id,value)=>$(id).textContent=value;
-  set('lilac-analytics-free',money(k.free));
+  set('lilac-available-label', k.free < 0 ? 'Не хватает на запланированное' : 'На новые траты до выплаты');
+  set('lilac-analytics-free',money(Math.abs(k.free)));
+  set('lilac-available-note', 'После отложенного, платежей и запланированных трат');
   if (lilacPage === 'savings') lilacRenderSavings();
   set('lilac-total-remaining',money(k.remaining));
   lilacRenderPlan(k,{totPlan,totActual,totRem});
@@ -206,11 +208,31 @@ function lilacRenderBars(){
   document.querySelectorAll('[data-chart]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.chart===lilacChartMode)));
 }
 
+function budgetDialogOpen() {
+  const id = activeModal()?.id;
+  return id === 'confirm-overlay' || id === 'pad-overlay' || id === 'sheet-overlay' || id === 'cover-overlay';
+}
+
 configureViewHooks({ summary: lilacRender, loaded: lilacRender, modal: active => {
   lilacTop.inert=active; lilacNav.inert=active; $('expense-fab').inert=active;
+  if (document.documentElement.dataset.theme !== 'lilac') return;
+  if (budgetDialogOpen() && !history.state?.budgetDialog) {
+    history.pushState({ ...history.state, budgetPage: lilacPage, budgetDialog: true }, '');
+  } else if (!active && history.state?.budgetDialog) {
+    history.back();
+  }
 } });
 window.addEventListener('popstate',event=>{
-  if(document.documentElement.dataset.theme==='lilac')lilacRoute(event.state?.budgetPage||'home',true);
+  if (document.documentElement.dataset.theme !== 'lilac' || event.state?.budgetFamilyChooser) return;
+  if (budgetDialogOpen() && !event.state?.budgetDialog) {
+    if (activeModal().id === 'confirm-overlay') closeConfirm();
+    else onEscape();
+    if (budgetDialogOpen() && !history.state?.budgetDialog) {
+      history.pushState({ ...history.state, budgetPage: lilacPage, budgetDialog: true }, '');
+    }
+    return;
+  }
+  lilacRoute(event.state?.budgetPage||'home',true);
 });
 lilacRoute('home');
 lilacTheme(document.documentElement.dataset.theme);

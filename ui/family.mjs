@@ -1,4 +1,5 @@
-import { state, $, setCategories, loadAll, renderAll, renderBacklog, renderTabs, flash, esc, activeModal, closeModal, resetContext, runSaveAction } from '../shared/core.js';
+import { state, $, setCategories, loadAll, renderAll, renderBacklog, renderTabs, flash, esc, activeModal, openModal, closeModal, resetContext, runSaveAction, saveEntry, saveBacklogEntry } from '../shared/core.js';
+import { isPaid, isReserve, reserveLeft } from '../shared/domain.mjs';
 import { cloudErrorMessage } from '../storage/supabase.mjs';
 
 // Owns Auth, selected household and generation-scoped Realtime lifetime.
@@ -14,15 +15,22 @@ export function installFamily({ client: sb, storage }) {
   }
   const panel = document.createElement('section');
   panel.id = 'family-onboarding'; panel.className = 'login-overlay hidden';
-  panel.innerHTML = `<div class="login-box"><h2>Семейный бюджет</h2><div id="family-choices"></div>
+  panel.innerHTML = `<div class="login-box"><h2 id="family-title" tabindex="-1">Семейный бюджет</h2><div id="family-choices"></div>
+    <p id="family-switch-status" role="status" hidden></p>
+    <button id="family-retry" type="button" class="hidden">Повторить сохранение</button>
+    <button id="family-discard" type="button" class="hidden">Сменить без сохранения</button>
     <form id="family-create"><p>Можно вести бюджет одному и пригласить близких позже.</p><label>Название бюджета<input id="family-name" required maxlength="120" placeholder="Мой бюджет"></label><button class="btn-primary">Создать семейный бюджет</button></form>
     <form id="family-join"><label>Приглашение<input id="family-token" required autocomplete="off" placeholder="Ссылка или код приглашения"></label><button class="btn-primary">Присоединиться по приглашению</button></form>
-    <p id="family-error" role="alert"></p><button id="family-logout" type="button">Выйти</button></div>`;
+    <p id="family-error" role="alert"></p><button id="family-cancel" class="hidden" type="button">Отмена</button>
+    <button id="family-logout" type="button">Выйти</button></div>`;
   document.body.append(panel);
   const account = document.createElement('div'); account.id = 'family-account';
   document.querySelector('.lilac-account').prepend(account);
+  let chooser = null, selecting = false;
+  const saveStatus = () => $('save-status').dataset.state;
   function clear() {
-    epoch++; selected = null;
+    epoch++; selected = null; selecting = false;
+    if (chooser) dismissChooser();
     if (channel) { sb.removeChannel(channel); channel = null; }
     storage.setContext(null); resetContext(); setCategories([]);
     if (activeModal()) closeModal(activeModal());
@@ -55,42 +63,161 @@ export function installFamily({ client: sb, storage }) {
   function submit(form, action) {
     form.addEventListener('submit', event => {
       event.preventDefault();
+      if (selecting || (chooser && switchBlocked())) return;
       const stamp = epoch, button = form.querySelector('button');
       if (button.disabled) return;
       button.disabled = true; $('family-error').textContent = '';
+      const current = chooser;
+      if (current) { current.submitting = true; current.submitFailed = false; }
       runSaveAction(async () => {
         try { await action(); }
-        catch (error) { if (stamp === epoch) $('family-error').textContent = message(error); return false; }
-        finally { button.disabled = false; }
+        catch (error) {
+          if (current) current.submitFailed = true;
+          if (stamp === epoch) $('family-error').textContent = message(error);
+          return false;
+        }
+        finally {
+          button.disabled = false;
+          if (current) current.submitting = false;
+        }
       });
     });
   }
-  function onboarding() {
-    $('app').classList.add('hidden'); panel.classList.remove('hidden');
-    $('family-token').value = sessionStorage.getItem(pendingKey) || '';
+  function renderChoices() {
     $('family-choices').replaceChildren();
     for (const family of families) {
       const button = document.createElement('button'); button.textContent = family.name;
       button.onclick = () => {
+        if (selecting || (chooser && switchBlocked())) return;
+        if (chooser && selected?.id === family.id) { dismissChooser(); return; }
         const task = select(family.id), stamp = epoch;
         task.catch(error => { if (stamp === epoch) $('family-error').textContent = message(error); });
       };
       $('family-choices').append(button);
     }
   }
+  function onboarding() {
+    $('app').classList.add('hidden'); panel.classList.remove('hidden');
+    $('family-token').value = sessionStorage.getItem(pendingKey) || '';
+    renderChoices(); renderChooserStatus();
+  }
+  const failedSourceSave = () => chooser && saveStatus() === 'error' && !chooser.discard && !chooser.submitFailed;
+  const switchBlocked = () => saveStatus() === 'saving' || failedSourceSave();
+  function retryableRow(draft) {
+    const row = draft[0]?.row;
+    return row && draft.every(item => item.row === row) ? row : null;
+  }
+  function renderChooserStatus() {
+    const saving = !!chooser && saveStatus() === 'saving';
+    const failed = !!failedSourceSave();
+    const blocked = saving || failed;
+    const retryRow = failed && retryableRow(captureDraft());
+    const wait = $('family-switch-status');
+    const text = saving ? 'Дождитесь сохранения, чтобы сменить семейный бюджет.'
+      : failed ? 'Не удалось сохранить. Черновик остался в текущем бюджете.'
+      : selecting ? 'Открываем семейный бюджет…'
+      : chooser?.loading ? 'Загружаем семейные бюджеты…' : '';
+    wait.hidden = !text;
+    if (wait.textContent !== text) wait.textContent = text;
+    for (const id of ['family-choices', 'family-create', 'family-join']) $(id).classList.toggle('hidden', selecting || blocked || !!chooser?.loading);
+    $('family-retry').classList.toggle('hidden', !failed);
+    $('family-retry').textContent = retryRow ? 'Повторить сохранение' : 'Вернуться к правке';
+    $('family-discard').classList.toggle('hidden', !failed);
+    $('family-cancel').classList.toggle('hidden', !chooser);
+    $('family-cancel').disabled = !!chooser?.submitting;
+  }
+  async function openChooser(opener, fromHistory = false) {
+    if (chooser || !selected) return;
+    const stamp = epoch;
+    const current = chooser = { opener, loading: true, discard: false };
+    if (!fromHistory) history.pushState({ ...history.state, budgetFamilyChooser: selected.id }, '');
+    panel.classList.add('modal-overlay');
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-labelledby', 'family-title');
+    $('family-title').textContent = 'Выбрать семейный бюджет';
+    $('family-token').value = sessionStorage.getItem(pendingKey) || '';
+    $('family-error').textContent = '';
+    $('app').inert = true;
+    renderChooserStatus(); openModal(panel);
+    try {
+      const available = await rpc('budget_list_households', {});
+      if (chooser === current && stamp === epoch) families = available;
+    }
+    catch (error) { if (chooser === current && stamp === epoch) $('family-error').textContent = message(error); }
+    finally {
+      if (chooser === current && stamp === epoch) {
+        current.loading = false;
+        renderChoices(); renderChooserStatus();
+      }
+    }
+  }
+  function dismissChooser(fromHistory = false) {
+    if (!chooser) return;
+    const { opener } = chooser;
+    chooser = null;
+    $('app').inert = false;
+    closeModal(panel); panel.classList.remove('modal-overlay');
+    for (const attribute of ['role', 'aria-modal', 'aria-labelledby']) panel.removeAttribute(attribute);
+    $('family-title').textContent = 'Семейный бюджет';
+    renderChooserStatus();
+    if (opener) $(opener)?.focus();
+    if (!fromHistory && history.state?.budgetFamilyChooser) history.back();
+  }
+  $('family-cancel').onclick = () => { if (!chooser?.submitting) dismissChooser(); };
+  $('family-discard').onclick = () => {
+    chooser.discard = true; renderChooserStatus();
+    $('family-choices').querySelector('button')?.focus();
+  };
+  $('family-retry').onclick = () => {
+    const selector = retryableRow(captureDraft());
+    dismissChooser();
+    if (!selector) return;
+    runSaveAction(async () => {
+      const stamp = epoch;
+      try {
+        await refresh();
+        if (stamp !== epoch) return false;
+        const row = document.querySelector(selector);
+        if (!row) return false;
+        if (row.dataset.eid) await saveEntry(Number(row.dataset.eid));
+        else await saveBacklogEntry(Number(row.dataset.bid));
+      } catch (error) {
+        if (stamp === epoch) flash(message(error), true);
+        return false;
+      }
+    });
+  };
+  window.addEventListener('popstate', event => {
+    if (chooser && !event.state?.budgetFamilyChooser) {
+      if (chooser.submitting) history.pushState({ ...history.state, budgetFamilyChooser: selected.id }, '');
+      else dismissChooser(true);
+    }
+    else if (!chooser && selected && event.state?.budgetFamilyChooser === selected.id) openChooser('active-household', true);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !chooser || activeModal() !== panel) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    if (!chooser.submitting) dismissChooser();
+  }, true);
+  new MutationObserver(() => { if (chooser) renderChooserStatus(); })
+    .observe($('save-status'), { attributes: true, attributeFilter: ['data-state'] });
   // Only edited controls survive an explicit refresh. Untouched controls show
   // the new server values, so retry cannot silently overwrite another member.
   function captureDraft() {
     const values = [];
-    function add(selector, expected, title, checkbox = false) {
+    function add(selector, expected, title, checkbox = false, row = null) {
       const el = document.querySelector(selector); if (!el) return;
       const value = checkbox ? el.checked : el.value;
-      if (String(value || '') !== String(expected || '')) values.push({ selector, value, title, checkbox });
+      if (String(value || '') !== String(expected || '')) values.push({ selector, value, title, checkbox, row });
     }
     for (const [kind, rows] of [['eid', state.entries], ['bid', state.backlog]]) for (const row of rows) {
-      for (const field of ['name', 'planned', 'actual']) add(`.row[data-${kind}="${row.id}"] [data-f="${field}"]`, row[field], { name: 'Название', planned: 'План', actual: 'Факт' }[field]);
-      add(`.row[data-${kind}="${row.id}"] .cloud-category`, row.category, 'Категория');
-      if (kind === 'eid') add(`.row[data-eid="${row.id}"] input[type="checkbox"]`, row.is_reserve, 'Резерв', true);
+      const selector = `.row[data-${kind}="${row.id}"]`;
+      for (const field of ['name', 'planned', 'actual']) {
+        const expected = field === 'planned' && isReserve(row) ? reserveLeft(row) : row[field];
+        add(`${selector} [data-f="${field}"]`, expected, { name: 'Название', planned: 'План', actual: 'Факт' }[field], false, selector);
+      }
+      add(`${selector} .cloud-category`, row.category, 'Категория');
+      if (kind === 'eid') add(`${selector} input[type="checkbox"]`, isPaid(row), 'Оплачено', true);
     }
     add('#income-inp', state.income, 'Доход'); add('#saved-inp', state.saved, 'Отложено');
     add('#family-edit-name', selected.name, 'Название семьи');
@@ -105,8 +232,13 @@ export function installFamily({ client: sb, storage }) {
     const missing = [];
     for (const item of values) {
       const el = document.querySelector(item.selector);
-      if (el) { if (item.checkbox) el.checked = item.value; else el.value = item.value; }
-      else missing.push(item);
+      if (!el) { missing.push(item); continue; }
+      if (item.checkbox) el.checked = item.value;
+      else {
+        el.value = item.value;
+        const label = el.nextElementSibling;
+        if (label?.classList.contains('expense-name-display')) label.textContent = item.value;
+      }
     }
     if (!missing.length) return;
     let draft = $('family-draft');
@@ -114,26 +246,34 @@ export function installFamily({ client: sb, storage }) {
     draft.open = true;
     draft.innerHTML = `<summary>Черновик удалённой записи. Скопируйте нужные значения.</summary>${missing.map(item => `<label>${esc(item.title)}<input readonly value="${esc(item.value)}"></label>`).join('')}`;
   }
-  async function list(auto = true) {
+  async function list() {
     families = await rpc('budget_list_households', {});
-    if (auto && families.length === 1 && !sessionStorage.getItem(pendingKey)) await select(families[0].id);
+    if (families.length === 1 && !sessionStorage.getItem(pendingKey)) await select(families[0].id);
     else onboarding();
   }
   async function select(id) {
     const currentUser = user;
     clear(); user = currentUser;
+    selecting = true;
     panel.classList.remove('hidden');
-    const stamp = epoch;
-    selected = await rpc('budget_household_details', { household_id: id });
-    const role = families.find(f => f.id === id)?.role || selected.members.find(m => m.user_id === user.id)?.role;
-    selected.role = role;
-    storage.setContext({ householdId: id, userId: user.id });
-    setCategories(selected.settings.categories);
-    await loadAll(); if (stamp !== epoch) return;
     $('family-error').textContent = '';
+    renderChooserStatus();
+    const stamp = epoch;
+    try {
+      selected = await rpc('budget_household_details', { household_id: id });
+      selected.role = families.find(f => f.id === id)?.role || selected.members.find(m => m.user_id === user.id)?.role;
+      storage.setContext({ householdId: id, userId: user.id });
+      setCategories(selected.settings.categories);
+      await loadAll();
+    } catch (error) {
+      if (stamp === epoch) { selecting = false; onboarding(); $('family-error').textContent = message(error); }
+      return;
+    }
+    if (stamp !== epoch) return;
+    selecting = false;
     renderAccount(); panel.classList.add('hidden'); $('app').classList.remove('hidden');
     const receive = () => {
-      if (stamp !== epoch || $('save-status').dataset.state === 'error' || document.activeElement?.matches('input,select,textarea')) return;
+      if (stamp !== epoch || ['saving', 'error'].includes(saveStatus()) || document.activeElement?.matches('input,select,textarea')) return;
       loadAll().catch(error => { if (stamp === epoch) flash(message(error), true); });
     };
     channel = sb.channel('family-' + id)
@@ -195,10 +335,7 @@ export function installFamily({ client: sb, storage }) {
       <div class="family-card-heading"><h2>${esc(selected.name)}</h2><p>${selected.role === 'owner' ? 'Владелец' : 'Участник'}</p></div>
       <button id="family-switch" class="family-action" type="button">Выбрать семейный бюджет<span aria-hidden="true">›</span></button>
       </section><div id="family-owner"></div><p id="account-error" role="alert"></p>`;
-    $('family-switch').onclick = () => {
-      clear(); const stamp = epoch;
-      list(false).catch(error => { if (stamp === epoch) { $('family-error').textContent = message(error); onboarding(); } });
-    };
+    $('family-switch').onclick = event => openChooser(event.currentTarget.id);
     const householdButton = $('active-household');
     if (householdButton) {
       householdButton.textContent = selected.name;
@@ -306,9 +443,9 @@ export function installFamily({ client: sb, storage }) {
   sb.auth.onAuthStateChange?.((_event, session) => { authEvents++; queueMicrotask(() => showSession(session)); });
   document.addEventListener('visibilitychange', () => {
     const stamp = epoch;
-    if (document.visibilityState === 'visible' && selected && $('save-status').dataset.state !== 'error' && !document.activeElement?.matches('input,select,textarea')) loadAll().catch(error => { if (stamp === epoch) flash(message(error), true); });
+    if (document.visibilityState === 'visible' && selected && !['saving', 'error'].includes(saveStatus()) && !document.activeElement?.matches('input,select,textarea')) loadAll().catch(error => { if (stamp === epoch) flash(message(error), true); });
   });
-  return { login, logout, refresh: async () => {
+  async function refresh() {
     if (!selected) return;
     const stamp = epoch, draft = captureDraft();
     const added = categoryEditor ? [...categoryEditor.rows.values()]
@@ -328,7 +465,8 @@ export function installFamily({ client: sb, storage }) {
     }
     restoreDraft(draft);
     categoryEditor?.updateControls();
-  }, start: async () => {
+  }
+  return { login, logout, refresh, start: async () => {
     const event = authEvents;
     const { data, error } = await sb.auth.getSession();
     if (event !== authEvents) return;

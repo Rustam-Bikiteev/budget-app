@@ -39,7 +39,7 @@ test('budget sectors reconcile to income without including income as a sector', 
   const app = setup();
   const parts = app.parts('h-ring');
   assert.deepEqual(parts.map(p => [p.label, p.value]), [
-    ['Обязательные платежи', 300], ['Потрачено', 120], ['Отложено', 200], ['Остаток по факту', 380],
+    ['Оплаченные платежи', 300], ['Потрачено', 120], ['Отложено', 200], ['Остаток по факту', 380],
   ]);
   assert.equal(parts.reduce((sum, p) => sum + p.value, 0), 1000);
   assert.match(app.fields['h-income'].textContent, /1\s*000/);
@@ -51,13 +51,14 @@ test('spending sectors count overspending once and retain unspent allocations', 
     ['Потрачено', 120], ['Остаток выделенных средств', 100],
   ]);
   assert.match(app.fields['h-left'].textContent, /100/);
+  assert.match(app.fields['h-spending-explanation'].textContent, /200.*120.*80.*20/);
 });
 
 test('only the budget infographic shows percentages of income', () => {
   const app = setup();
   const shares = () => [...app.fields['h-legend'].innerHTML.matchAll(/class="chart-share">([^<]+)/g)].map(match => match[1]);
   assert.deepEqual(shares(), ['30%', '12%', '20%', '38%']);
-  assert.match(app.fields['h-ring']['aria-label'], /Обязательные платежи:.*30%/);
+  assert.match(app.fields['h-ring']['aria-label'], /Оплаченные платежи:.*30%/);
   assert.doesNotMatch(app.fields['h-spending-legend'].innerHTML, /%/);
   assert.doesNotMatch(app.fields['h-spending-ring']['aria-label'], /%/);
 

@@ -8,7 +8,8 @@ const cloud = runtimeSource('app.js');
 
 function setup(overrides = {}) {
   const fields = {};
-  const field = id => fields[id] ||= { value: '', textContent: '', disabled: false, classList: { toggle() {} }, focus() {} };
+  const field = id => fields[id] ||= { value: '', textContent: '', disabled: false, classList: { toggle() {}, contains() { return false; } }, focus() {},
+    setAttribute(name, value) { this[name] = value; }, removeAttribute(name) { delete this[name]; } };
   field('q-offplan').checked = true;
   field('q-source').value = 'free';
   field('q-sum').value = '20';

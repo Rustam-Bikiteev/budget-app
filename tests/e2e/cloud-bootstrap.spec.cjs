@@ -204,6 +204,80 @@ test('family/account changes clear state and ignore late reads, writes and old R
   await expect(page.locator('#family-account')).toBeEmpty(); await expect(page.locator('#app')).toBeHidden();
 });
 
+test('family chooser closes with Cancel, Escape and Back while keeping the open screen', async ({ page }) => {
+  const first = household(), second = household(B, 'Семья Бета');
+  await openCloud(page, { session: { user }, households: [first, second], details: { [A]: first, [B]: second } });
+  await page.getByRole('button', { name: first.name, exact: true }).click();
+  await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Траты', exact: true }).click();
+  const opener = page.locator('#active-household');
+  const chooser = page.getByRole('dialog', { name: 'Выбрать семейный бюджет' });
+  for (const dismiss of [
+    () => chooser.getByRole('button', { name: 'Отмена' }).click(),
+    () => page.keyboard.press('Escape'),
+    () => page.goBack(),
+  ]) {
+    await opener.click();
+    await expect(chooser.getByRole('button', { name: second.name, exact: true })).toBeVisible();
+    await dismiss();
+    await expect(chooser).toBeHidden();
+    await expect(opener).toBeFocused();
+    await expect.poll(() => page.evaluate(() => history.state?.budgetFamilyChooser || null)).toBeNull();
+    await expect(page.locator('html')).toHaveAttribute('data-lilac-page', 'planned');
+    expect(await page.evaluate(() => api.getContext().householdId)).toBe(A);
+  }
+  await page.goBack();
+  await expect(page.locator('html')).toHaveAttribute('data-lilac-page', 'home');
+});
+
+for (const outcome of ['success', 'conflict']) {
+  test(`family chooser waits for a pending ${outcome === 'conflict' ? 'rejected' : 'successful'} write before leaving its source household`, async ({ page }) => {
+    const first = household(), second = household(B, 'Семья Бета');
+    const month = { id: 1, household_id: A, revision: 1, income: 1000, saved: 200, ...initialPeriod(new Date(), 'cloud') };
+    const expense = { id: 2, household_id: A, month_id: 1, revision: 1, type: 'planned', category: 'general', name: 'Покупка', planned: 50, actual: 10, is_reserve: false };
+    const updated = { ...expense, actual: 45, revision: 2 };
+    await openCloud(page, { session: { user }, households: [first, second], details: { [A]: first, [B]: second }, tables: { months: [month], entries: [expense] } });
+    await page.getByRole('button', { name: first.name, exact: true }).click();
+    await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Траты', exact: true }).click();
+    const actual = page.locator('.row[data-eid="2"] [data-f=actual]');
+    const status = page.locator('#save-status');
+    const error = { code: '40001', message: 'revision_conflict' };
+    const reply = { name: 'budget_mutate', operation: 'update_entry', data: { row: updated, month } };
+    await page.evaluate(({ reply, error, outcome }) => cloudTest.replies.push({ ...reply, defer: true, ...(outcome === 'conflict' ? { error } : {}) }), { reply, error, outcome });
+    await actual.click();
+    await page.keyboard.type('45');
+    await page.getByRole('button', { name: 'Сохранить сумму' }).click();
+    await expect(status).toHaveAttribute('data-state', 'saving');
+    await page.locator('#active-household').dblclick();
+    await expect(page.locator('#family-switch-status')).toContainText('Дождитесь сохранения');
+    const next = page.getByRole('button', { name: second.name, exact: true });
+    await expect(next).toBeHidden();
+    expect(await page.evaluate(() => api.getContext().householdId)).toBe(A);
+    await page.evaluate(() => cloudTest.release());
+    if (outcome === 'conflict') {
+      await expect(status).toHaveAttribute('data-state', 'error');
+      await expect(page.locator('#family-switch-status')).toContainText('Черновик остался');
+      await expect(actual).toHaveValue('45');
+      await page.evaluate(({ reply, expense }) => {
+        cloudTest.fixture.tables.entries = [{ ...expense, revision: 2 }];
+        cloudTest.replies.push({ ...reply, data: { ...reply.data, row: { ...reply.data.row, revision: 3 } } });
+      }, { reply, expense });
+      await page.getByRole('button', { name: 'Повторить сохранение' }).click();
+      await expect(status).toHaveAttribute('data-state', 'saved');
+      await expect(actual).toHaveValue('45');
+      await page.locator('#active-household').click();
+    } else await expect(status).toHaveAttribute('data-state', 'saved');
+    await next.dblclick();
+    await expect(page.locator('#active-household')).toHaveText(second.name);
+    const relevant = await page.evaluate(() => cloudTest.fixture.calls
+      .filter(c => c.rpc === 'budget_mutate' || c.rpc === 'budget_household_details'));
+    expect(relevant.filter(c => c.rpc === 'budget_household_details' && c.args.household_id === B)).toHaveLength(1);
+    const writes = relevant.filter(c => c.rpc === 'budget_mutate').map(c => c.args);
+    expect(writes.map(write => [write.household_id, write.payload.actual, write.payload.expected_revision]))
+      .toEqual(outcome === 'conflict' ? [[A, 45, 1], [A, 45, 2]] : [[A, 45, 1]]);
+    await expect(status).toHaveAttribute('data-state', 'idle');
+  });
+}
+
 test('conflict refresh preserves edited fields; quick and cover use one atomic RPC without compensation', async ({ page }) => {
   const family = household();
   const month = { id: 1, household_id: A, revision: 3, income: 1000, saved: 200, ...initialPeriod(new Date(), 'cloud') };

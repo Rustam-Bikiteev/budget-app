@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="shared/core.css?v=8">
-<link rel="stylesheet" href="app.css?v=22">
+<link rel="stylesheet" href="app.css?v=25">
 <style>
 /* своё у версии с Supabase; общий интерфейс в shared/core.css */
 .logout-btn, .refresh-btn {
@@ -55,7 +55,7 @@
 .login-err { color: var(--red); font-size: 13px; text-align: center; min-height: 18px; }
 </style>
 <link rel="stylesheet" href="ui/base.css?v=3">
-<link rel="stylesheet" href="ui/lilac.css?v=28">
+<link rel="stylesheet" href="ui/lilac.css?v=32">
 </head>
 <body>
 
@@ -81,7 +81,7 @@
   <div class="month-nav">
     <button class="nav-btn" aria-label="Предыдущий спринт" onclick="shiftMonth(-1)">‹</button>
     <div class="cal-wrapper">
-      <button id="month-label" class="month-label-btn period" onclick="toggleCalendar(event)">
+      <button id="month-label" aria-expanded="false" aria-controls="cal-popup" class="month-label-btn period" onclick="toggleCalendar(event)">
         <span class="period-text"><b id="month-label-text"></b><span id="period-sub"></span></span>
         <span class="cal-drop-arrow">▾</span>
       </button>
@@ -97,8 +97,8 @@
     <button class="nav-btn" aria-label="Следующий спринт" onclick="shiftMonth(1)">›</button>
   </div>
   <div class="header-actions">
-    <button class="refresh-btn" id="refresh-btn" title="Обновить данные" onclick="refreshData()"><span>⟳</span></button>
-    <button class="logout-btn" title="Выйти" onclick="confirmLogout()">⏻</button>
+    <button class="refresh-btn" id="refresh-btn" aria-label="Обновить данные" title="Обновить данные" onclick="refreshData()"><span>⟳</span></button>
+    <button class="logout-btn" aria-label="Выйти из аккаунта" title="Выйти" onclick="confirmLogout()">⏻</button>
   </div>
 </header>
 
@@ -117,10 +117,10 @@
 <!-- Новая трата -->
 <div id="sheet-overlay" class="modal-overlay hidden" onclick="if (event.target === this) closeQuick()">
   <form class="sheet dialog-surface" role="dialog" aria-modal="true" aria-labelledby="quick-title" onsubmit="event.preventDefault();runSaveAction(() => saveQuick(event))">
-    <h3 id="quick-title">Новая трата</h3>
+    <h3 id="quick-title" tabindex="-1">Новая трата</h3>
     <div class="quick-amounts">
-      <div><label id="q-sum-label" for="q-sum">План, ₽</label><input id="q-sum" readonly inputmode="none" aria-haspopup="dialog" placeholder="0" autocomplete="off"></div>
-      <div id="q-actual-field"><label id="q-actual-label" for="q-actual">Факт, ₽</label><input id="q-actual" readonly inputmode="none" aria-haspopup="dialog" placeholder="0" autocomplete="off"></div>
+      <div><label id="q-sum-label" for="q-sum">План, ₽</label><input id="q-sum" aria-describedby="q-error" readonly inputmode="none" aria-haspopup="dialog" placeholder="0" autocomplete="off"></div>
+      <div id="q-actual-field"><label id="q-actual-label" for="q-actual">Факт, ₽</label><input id="q-actual" aria-describedby="q-error" readonly inputmode="none" aria-haspopup="dialog" placeholder="0" autocomplete="off"></div>
     </div>
     <input id="q-name" aria-label="Название расхода" type="text" placeholder="На что (например, Аптека)" autocomplete="off">
     <div class="who" id="q-who"></div>
@@ -130,7 +130,7 @@
       <select id="q-source" aria-describedby="q-source-note" onchange="updateQuickSource()"></select>
       <p id="q-source-note" aria-live="polite"></p>
     </div>
-    <p id="q-error" role="alert"></p>
+    <p id="q-error" role="alert" tabindex="-1"></p>
     <div class="confirm-btns">
       <button type="button" class="confirm-cancel" onclick="closeQuick()">Отмена</button>
       <button type="submit" class="confirm-ok" id="q-save">Записать</button>
@@ -160,6 +160,7 @@
     </div>
     <div class="pad-display" id="pad-display"></div>
     <div class="pad-preview" id="pad-preview"></div>
+    <p class="pad-error" id="pad-error" role="alert"></p>
     <div class="pad-chips" id="pad-chips"></div>
     <div class="pad-keys">
       <button type="button" onclick="padKey('7')">7</button>
@@ -176,7 +177,7 @@
       <button type="button" class="k-op" onclick="padKey('-')">−</button>
       <button type="button" onclick="padKey('00')">00</button>
       <button type="button" onclick="padKey('0')">0</button>
-      <button type="button" onclick="padKey(',')" aria-label="Десятичная запятая">,</button>
+      <button type="button" onclick="padKey('000')">000</button>
       <button type="button" class="k-fn" onclick="padKey('clear')" aria-label="Очистить сумму">C</button>
       <button type="button" class="k-ok" id="pad-ok" onclick="runSaveAction(() => padDone())">Сохранить сумму</button>
     </div>
@@ -244,12 +245,13 @@
           <div class="budget-donut">
             <div class="budget-ring" id="h-spending-ring" role="img" aria-label="Запланированные траты"></div>
             <div class="donut-center">
-              <div class="donut-label">Без перерасходов</div>
+              <div class="donut-label">Остаток выделенного</div>
               <div class="hero-val" id="h-left" aria-live="polite"></div>
             </div>
           </div>
           <dl class="budget-legend" id="h-spending-legend"></dl>
         </div>
+        <p class="spending-explanation" id="h-spending-explanation"></p>
       </details>
     </div>
 
@@ -274,8 +276,8 @@
 
   <!-- Будущие покупки: общий для всех спринтов, виден и на пустом спринте -->
   <div class="section">
-    <div class="section-header backlog-header" onclick="toggleBacklog()">
-      <h2><span class="backlog-arrow" id="backlog-arrow">▸</span>Будущие покупки</h2>
+    <div class="section-header backlog-header">
+      <h2><button class="backlog-toggle" type="button" aria-expanded="false" aria-controls="backlog-content" onclick="toggleBacklog()"><span class="backlog-arrow" id="backlog-arrow" aria-hidden="true">▸</span>Будущие покупки</button></h2>
       <span class="sub" id="backlog-total"></span>
     </div>
     <div id="backlog-content" class="hidden">
@@ -297,10 +299,10 @@
 <script type="module">
 import * as core from './shared/core.js';
 import { registerInlineHandlers } from './shared/inline-bridge.mjs';
-import * as cloudView from './app.js?v=13';
-import { installLilacView } from './ui/lilac.js?v=21';
+import * as cloudView from './app.js?v=16';
+import { installLilacView } from './ui/lilac.js?v=24';
 import { createSupabaseAdapter } from './storage/supabase.mjs';
-import { installFamily } from './ui/family.mjs?v=p2';
+import { installFamily } from './ui/family.mjs?v=p3';
 const sb = window.supabase.createClient('https://szegeqfiitlonzlpeohx.supabase.co', 'sb_publishable_DW_bjZP12NIX2HJA8IVy2w__lffl5yi', {
   auth: { persistSession: true, autoRefreshToken: true },
 });

@@ -88,12 +88,13 @@ function flash(text, isErr) {
 // Await complete UI operations, including multi-write actions and confirmations.
 let savePending = 0;
 let saveFailed = false;
+let saveCompleted = false;
 let contextToken = 0;
 function renderSaveStatus() {
   const el = $('save-status');
   if (!el) return;
-  el.dataset.state = saveFailed ? 'error' : savePending ? 'saving' : 'saved';
-  el.textContent = saveFailed ? 'Не удалось сохранить' : savePending ? 'Сохраняется' : 'Сохранено';
+  el.dataset.state = savePending ? 'saving' : saveFailed ? 'error' : saveCompleted ? 'saved' : 'idle';
+  el.textContent = savePending ? 'Сохраняется' : saveFailed ? 'Не удалось сохранить' : saveCompleted ? 'Сохранено' : '';
 }
 async function runSaveAction(action) {
   const context = contextToken;
@@ -111,7 +112,10 @@ async function runSaveAction(action) {
   renderSaveStatus();
   try {
     const result = await task;
-    if (context === contextToken && result === false) saveFailed = true;
+    if (context === contextToken) {
+      if (result === false) saveFailed = true;
+      else saveCompleted = true;
+    }
     return result;
   } catch (error) {
     if (context === contextToken) saveFailed = true;
@@ -124,8 +128,8 @@ async function runSaveAction(action) {
 // ── navigation ───────────────────────────────────────────────────────────────
 
 function shiftMonth(dir) {
-  Object.assign(state, finance.shiftPeriod(state, dir));
-  loadCurrentMonth();
+  const next = finance.shiftPeriod(state, dir);
+  pickPeriod(next.year, next.month, next.half);
 }
 
 // ── load ─────────────────────────────────────────────────────────────────────
@@ -146,7 +150,7 @@ function resetContext() {
   contextToken++;
   loadToken++;
   Object.assign(state, { monthId: null, income: 0, saved: 0, entries: [], allMonths: [], backlog: [], catFilter: 'all', prevMonthId: null });
-  savePending = 0; saveFailed = false; renderSaveStatus();
+  savePending = 0; saveFailed = false; saveCompleted = false; renderSaveStatus();
   clearTimeout(syncTimer);
   $('sync-dot')?.classList.remove('show', 'err');
   view.contextChanged?.();
@@ -156,9 +160,10 @@ function resetContext() {
 async function loadCurrentMonth() {
   const token = ++loadToken;
   const { year, month, half } = state;
-  $('month-label-text').textContent = `${MN[month-1]} ${year} · ${half === 1 ? '1-я пол.' : '2-я пол.'}`;
-
-  view.periodChanged?.();
+  const renderPeriodLabel = () => {
+    $('month-label-text').textContent = `${MN[month-1]} ${year} · ${half === 1 ? '1-я пол.' : '2-я пол.'}`;
+    view.periodChanged?.();
+  };
 
   const found = state.allMonths.find(m => m.year === year && m.month === month && m.half === half);
 
@@ -171,6 +176,7 @@ async function loadCurrentMonth() {
     $('empty-state').classList.remove('hidden');
     $('budget-view').classList.add('hidden');
     state.monthId = null; state.entries = [];
+    renderPeriodLabel();
     renderBacklog();
     viewHooks.loaded();
     return;
@@ -183,6 +189,7 @@ async function loadCurrentMonth() {
   $('budget-view').classList.remove('hidden');
 
   state.monthId = found.id;
+  renderPeriodLabel();
   state.income  = data.month.income;
   state.saved   = data.month.saved;
   state.entries = data.entries;
@@ -254,8 +261,10 @@ function catSelect(cat, handler) {
 function paintSelect(sel) { sel.style.setProperty('--cat', catColor(sel.value)); }
 
 function filterCat(cat) {
+  const restoreFocus = document.activeElement?.closest('#cat-tabs');
   state.catFilter = cat;
   renderTabs();
+  if (restoreFocus) $('cat-tabs').querySelector('.cat-tab.active')?.focus();
   renderPlanned();
 }
 
@@ -468,7 +477,12 @@ let calYear = new Date().getFullYear();
 let calOpen = false;
 
 function isCalendarOpen() { return calOpen; }
-function closeCalendar() { calOpen = false; $('cal-popup').classList.add('hidden'); }
+function closeCalendar(restoreFocus = false) {
+  calOpen = false;
+  $('cal-popup').classList.add('hidden');
+  $('month-label').setAttribute('aria-expanded', 'false');
+  if (restoreFocus) $('month-label').focus();
+}
 
 function toggleCalendar(e) {
   e.stopPropagation();
@@ -477,15 +491,13 @@ function toggleCalendar(e) {
     calYear = state.year;
     renderCalendar();
     $('cal-popup').classList.remove('hidden');
-  } else {
-    $('cal-popup').classList.add('hidden');
-  }
+    $('month-label').setAttribute('aria-expanded', 'true');
+  } else closeCalendar();
 }
 
 document.addEventListener('click', e => {
   if (calOpen && !e.target.closest('.cal-wrapper')) {
-    calOpen = false;
-    $('cal-popup').classList.add('hidden');
+    closeCalendar();
   }
 });
 
@@ -512,8 +524,7 @@ function renderCalendar() {
 
 function pickPeriod(y, m, h) {
   state.year = y; state.month = m; state.half = h;
-  calOpen = false;
-  $('cal-popup').classList.add('hidden');
+  if (calOpen) closeCalendar(true);
   loadCurrentMonth();
 }
 
@@ -586,6 +597,7 @@ function execConfirm() {
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (!$('confirm-overlay').classList.contains('hidden')) closeConfirm();
+  else if (calOpen) closeCalendar(true);
   else if (typeof onEscape === 'function') onEscape();
 });
 
@@ -597,7 +609,8 @@ function showBacklog() { if (!backlogOpen) toggleBacklog(); }
 
 function toggleBacklog() {
   backlogOpen = !backlogOpen;
-  document.querySelector('.backlog-header').setAttribute('aria-expanded', String(backlogOpen));
+  const toggle = document.querySelector('.backlog-toggle') || document.querySelector('.backlog-header');
+  toggle.setAttribute('aria-expanded', String(backlogOpen));
   $('backlog-content').classList.toggle('hidden', !backlogOpen);
   $('backlog-arrow').textContent = backlogOpen ? '▾' : '▸';
 }

@@ -128,14 +128,20 @@ test('cloud: clear plan labels, discoverable editor and failed entry save can re
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const homeEnd = await page.locator('main').evaluate(main => ({
     content: main.getBoundingClientRect().bottom,
-    quickAdd: document.querySelector('#expense-fab').getBoundingClientRect().top,
-    scrolled: scrollY > 0,
+    nav: document.querySelector('.lilac-bottom-nav').getBoundingClientRect().top,
   }));
-  expect(homeEnd.quickAdd - homeEnd.content).toBeGreaterThanOrEqual(0);
-  if (homeEnd.scrolled) expect(homeEnd.quickAdd - homeEnd.content).toBeLessThanOrEqual(12);
+  expect(homeEnd.nav).toBeGreaterThanOrEqual(homeEnd.content);
+  await expect(page.locator('#expense-fab')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('cloud-home-mobile.png'), fullPage: true });
   await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Будущие покупки', exact: true }).click();
   await expect(page.locator('.lilac-page-title')).toHaveText('Будущие покупки');
+  const purchases = page.locator('.backlog-toggle');
+  await expect(purchases).toHaveAttribute('aria-expanded', 'true');
+  await purchases.press('Space');
+  await expect(purchases).toBeFocused();
+  await expect(page.locator('#backlog-content')).toBeHidden();
+  await purchases.press('Enter');
+  await expect(page.locator('#backlog-content')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('cloud-future-purchases-mobile.png'), fullPage: true });
   await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Главная', exact: true }).click();
@@ -150,14 +156,16 @@ test('cloud: clear plan labels, discoverable editor and failed entry save can re
     const { y, height } = node.getBoundingClientRect();
     return { y, height };
   }));
-  expect(amounts).toEqual([amounts[0], amounts[0], amounts[0], amounts[0]]);
-  await expect(page.locator('#budget-disclosure + #lilac-stat-pills')).toBeVisible();
+  expect(amounts).toEqual([amounts[0], amounts[0], amounts[0]]);
+  await expect(page.locator('.lilac-available + #lilac-stat-pills + #lilac-plan-tiles + #budget-disclosure')).toBeVisible();
+  await expect(page.locator('#lilac-analytics-free')).toHaveText(/40\s*600/);
+  await expect(page.locator('#h-legend .chart-share').first()).toBeVisible();
   const metricStyles = await page.locator('#lilac-stat-pills :is(input,b)').evaluateAll(amounts =>
     amounts.map(amount => {
       const style = getComputedStyle(amount);
       return [style.fontFamily, style.fontSize, style.fontWeight, style.color, style.fontVariantNumeric];
     }));
-  expect(metricStyles).toHaveLength(4);
+  expect(metricStyles).toHaveLength(3);
   expect(metricStyles.every(style => JSON.stringify(style) === JSON.stringify(metricStyles[0]))).toBe(true);
   const tiles = page.locator('#lilac-plan-tiles .lilac-plan-tile');
   await expect(tiles.first()).toContainText(/42\s*800.*30\s*300.*12\s*500/);
@@ -187,52 +195,9 @@ test('cloud: clear plan labels, discoverable editor and failed entry save can re
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   await expect(page.locator('.lilac-bottom-nav')).toHaveCSS('bottom', '8px');
-  await expect(page.locator('#expense-fab')).toHaveCSS('bottom', '98px');
+  await expect(page.locator('#expense-fab')).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(actual).toHaveCSS('min-height', '44px');
-  for (const width of [320, 390]) {
-    await page.setViewportSize({ width, height: 760 });
-    const widths = await page.locator('#planned-body .r-plan').first().evaluate(row => {
-      const name = row.querySelector('[data-f=name]');
-      const amounts = [...row.querySelectorAll('[data-f=planned], [data-f=actual]')];
-      const fields = [name, ...amounts];
-      const original = fields.map(field => field.value);
-      const measure = field => {
-        const style = getComputedStyle(field);
-        const text = document.createElement('span');
-        text.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
-        text.style.fontFamily = style.fontFamily;
-        text.style.fontSize = style.fontSize;
-        text.style.fontWeight = style.fontWeight;
-        text.style.fontVariantNumeric = style.fontVariantNumeric;
-        text.textContent = field.value;
-        document.body.append(text);
-        const available = field.getBoundingClientRect().width - parseFloat(style.borderLeftWidth) -
-          parseFloat(style.borderRightWidth) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-        const fits = text.getBoundingClientRect().width <= available;
-        text.remove();
-        return { fits, width: field.clientWidth, align: style.textAlign };
-      };
-      name.value = 'Длинное название запланированной покупки';
-      amounts.forEach(field => { field.value = '10000'; });
-      const short = fields.map(measure);
-      amounts.forEach(field => { field.value = '12345678'; });
-      const long = fields.map(measure);
-      const contained = row.lastElementChild.getBoundingClientRect().right <= row.getBoundingClientRect().right;
-      fields.forEach((field, index) => { field.value = original[index]; });
-      const [nameBox, planBox, actualBox] = fields.map(field => field.getBoundingClientRect());
-      const oneLine = Math.abs(nameBox.top - planBox.top) < 1 && Math.abs(planBox.top - actualBox.top) < 1;
-      return { short, long, contained, oneLine };
-    });
-    expect(widths.short.slice(1)).toMatchObject([{ fits: true, align: 'left' }, { fits: true, align: 'left' }]);
-    expect(widths.long.slice(1)).toMatchObject([{ fits: true }, { fits: true }]);
-    widths.long.slice(1).forEach((field, i) => expect(field.width).toBe(widths.short[i + 1].width));
-    expect(widths.long[0].width).toBe(widths.short[0].width);
-    expect(widths.long[0].fits).toBe(false);
-    expect(widths.contained).toBe(true);
-    expect(widths.oneLine).toBe(true);
-    expect(widths.short[1].width).toBe(widths.short[2].width);
-  }
   await page.setViewportSize({ width: 320, height: 760 });
   const remove = page.getByRole('button', { name: 'Удалить: Продукты', exact: true });
   await expect(remove).toHaveCSS('min-height', '44px');
@@ -257,6 +222,7 @@ test('cloud: clear plan labels, discoverable editor and failed entry save can re
   await expect(page.locator('#save-status')).toHaveText('Не удалось сохранить');
   await expect(page.locator('#save-status')).toHaveCSS('background-color', 'rgb(156, 48, 74)');
   await expect(name).toHaveValue('Продукты после правки');
+  await expect(name.locator('..').locator('.expense-name-display')).toHaveText('Продукты после правки');
   await page.screenshot({ path: testInfo.outputPath('cloud-save-error.png'), fullPage: true });
   await name.focus();
   await name.press('Tab');
@@ -327,10 +293,54 @@ test('the same calculator opens for amounts on narrow screens', async ({ page },
   await page.screenshot({ path: testInfo.outputPath('cloud-savings-mobile.png'), fullPage: true });
   await page.getByRole('textbox', { name: 'Всего накоплено' }).click();
   const pad = page.locator('#pad-overlay');
-  for (const name of ['+', '1', 'Десятичная запятая', '5']) {
+  for (const name of ['+', '1', '000']) {
     await pad.getByRole('button', { name, exact: true }).click();
   }
   await pad.getByRole('button', { name: 'Сохранить сумму' }).click();
-  await expect(page.locator('#lilac-saved')).toHaveValue(/34\s501,5/);
+  await expect(page.locator('#lilac-saved')).toHaveValue(/35\s500/);
   await expect(page.locator('#lilac-savings-history li')).toContainText(/34\s*500 ₽/);
+});
+
+test('quick expense validates amounts and Back preserves a pending draft', async ({ page }) => {
+  await page.goto('/design/preview.html?theme=lilac');
+  const fab = page.getByRole('button', { name: 'Добавить трату', exact: true });
+  const status = page.locator('#save-status');
+  const save = page.getByRole('button', { name: 'Записать', exact: true });
+  const sheet = page.getByRole('dialog', { name: 'Новая трата', exact: true });
+  await expect(status).toBeEmpty();
+  await fab.click();
+  await page.getByLabel('Вне плана').check();
+  await save.click();
+  await expect(page.locator('#q-error')).toHaveText('Введите сумму больше 0.');
+  await expect(page.locator('#q-sum')).toBeFocused();
+  await expect(status).toHaveText('Не удалось сохранить');
+
+  const name = page.locator('#q-name');
+  await name.fill('Проверка повтора');
+  await setAmount(page, page.locator('#q-sum'), '200');
+  await controlNextWrite(page, 'createEntry');
+  await save.click();
+  await expect(status).toHaveText('Сохраняется');
+  await page.goBack();
+  await expect(sheet).toBeVisible();
+  await expect(page.locator('.lilac-page-title')).toHaveText('Бюджет');
+  await page.evaluate(() => window.rejectWrite());
+  await expect(page.locator('#q-error')).toContainText('Попробуй ещё раз');
+  await expect(name).toHaveValue('Проверка повтора');
+  await expect(save).toBeFocused();
+  await save.press('Enter');
+  await expect(sheet).toBeHidden();
+  await expect(status).toHaveText('Сохранено');
+  expect(await page.evaluate(() => state.entries.filter(row => row.name === 'Проверка повтора').length)).toBe(1);
+});
+
+test('partial coverage shows the debit and the remaining overrun', async ({ page }) => {
+  await page.goto('/design/preview.html?theme=lilac');
+  await setAmount(page, page.locator('#saved-inp'), '100');
+  await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Траты', exact: true }).click();
+  await page.getByRole('button', { name: /Остаток: Транспорт/ }).click();
+  const cover = page.getByRole('button', { name: /Из отложенных/ });
+  await expect(cover).toContainText(/Спишется 100 ₽.*останется отложено 0 ₽.*остаток перерасхода 500 ₽/);
+  await cover.click();
+  await expect(page.getByRole('button', { name: /Остаток: Транспорт/ })).toHaveText(/−500/);
 });

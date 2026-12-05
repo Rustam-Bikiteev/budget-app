@@ -1,5 +1,5 @@
 import * as finance from './shared/domain.mjs';
-import { showBacklog, refreshData, doLogout, state, cats, api, $, fmtAbs, esc, isMobile, num, fmtK, upsert, idArg, isEditing, flash, catById, catColor, defaultCat, renderAll, activeModal, openModal, closeModal, openConfirm, renderBacklogTotal, setView, renderSummary, renderMandatoryTotal, renderMandatory, renderTabs, plannedTotals, remInfo, renderPlannedTotals, renderPlanned, patchPlannedRow, saveEntry, renderBacklog, saveBacklogEntry, localEntryToBacklog, saveMonthAmounts } from './shared/core.js';
+import { showBacklog, refreshData, doLogout, state, cats, api, $, fmtAbs, esc, num, upsert, idArg, isEditing, flash, catById, catColor, defaultCat, renderAll, activeModal, openModal, closeModal, openConfirm, renderBacklogTotal, setView, renderSummary, renderMandatoryTotal, renderMandatory, renderTabs, plannedTotals, remInfo, renderPlannedTotals, renderPlanned, patchPlannedRow, saveEntry, renderBacklog, saveBacklogEntry, localEntryToBacklog, saveMonthAmounts } from './shared/core.js';
 
 // Cloud view: explicit implementation of the shared controller view port.
 const MON_GEN = ['января','февраля','марта','апреля','мая','июня',
@@ -34,7 +34,6 @@ function setPeriodLabel() {
 
 const { sumBy, used, isReserve, reserveLeft, isPaid, periodRange } = finance;
 const money = n => (n < 0 ? '−' : '') + fmtAbs(Math.round(n));
-const curMonthRow = () => state.allMonths.find(m => m.id === state.monthId) || null;
 
 function catSort(list) {
   return finance.sortCategories(list, cats);
@@ -55,6 +54,18 @@ function catDot(cat, handler, name) {
     ${cats.map(c => `<option value="${esc(c.id)}" ${c.id === cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
   </select>`;
 }
+const expenseCategoryImages = { 'рустам': 'rustam', 'настя': 'nastya', 'общие': 'shared' };
+function expenseCategoryIcon(category) {
+  const name = category?.name.trim() || '';
+  const key = name.toLowerCase();
+  if (Object.hasOwn(expenseCategoryImages, key)) {
+    const src = new URL("./ui/category-icons/" + expenseCategoryImages[key] + ".png", import.meta.url);
+    return `<img class="expense-category-icon" alt="" src="${esc(src.href)}">`;
+  }
+  const [initial = '?'] = name;
+  return '<span class="expense-category-icon expense-category-initial" aria-hidden="true">' + esc(initial.toLocaleUpperCase('ru-RU')) + '</span>';
+}
+
 function rowActions(id, backlog, name, disabled = '') {
   const label = esc(name || 'Без названия');
   return `<button type="button" class="mini-btn back" aria-label="${backlog ? 'В спринт' : 'В будущие покупки'}: ${label}" title="${backlog ? 'В спринт' : 'В будущие покупки'}"
@@ -81,7 +92,7 @@ function calc() {
 
 function budgetBreakdown(k) {
   return [
-    { label: 'Обязательные платежи', value: k.mandActual, color: 'var(--viz-mandatory)' },
+    { label: 'Оплаченные платежи', value: k.mandActual, color: 'var(--viz-mandatory)' },
     { label: 'Потрачено', value: k.spent, color: 'var(--viz-actual)' },
     { label: 'Отложено', value: state.saved, color: 'var(--viz-saved)' },
     { label: 'Остаток по факту', value: k.remaining, color: 'var(--viz-left)' },
@@ -97,7 +108,10 @@ function cloudRenderSummary() {
   $('h-free').textContent = money(remaining);
   $('h-free').classList.toggle('neg', remaining < 0);
   $('h-free-label').textContent = remaining < 0 ? 'Дефицит' : 'Остаток по факту';
+  const { totPlan, totActual, totRem } = finance.plannedTotalsFor(state.entries);
+  const over = k.allocated - totPlan;
   $('h-left').textContent = money(k.allocated - k.spent);
+  $('h-spending-explanation').textContent = `По плану: ${money(totPlan)} − ${money(totActual)} = ${money(totRem)}. Перерасход по отдельным тратам: ${money(over)}. Остаток выделенного — сумма остатков по тратам, где план ещё не исчерпан.`;
   $('h-forecast').textContent = money(state.saved + Math.max(k.free, 0));
 
   renderBudgetChart('h-ring', 'h-legend', parts,
@@ -175,6 +189,16 @@ function cloudRenderMandatory() {
   }).join('');
 }
 
+async function writeEntryPatch(eid, patch) {
+  const monthId = state.monthId, context = cloudContext;
+  await api.updateEntry(eid, patch);
+  if (context !== cloudContext || state.monthId !== monthId) return false;
+  const entry = state.entries.find(row => row.id === eid);
+  if (!entry) return false;
+  upsert(state.entries, { ...entry, ...patch });
+  return true;
+}
+
 async function setPaid(eid, paid) {
   const idx = state.entries.findIndex(e => e.id === eid);
   if (idx === -1) return;
@@ -182,8 +206,7 @@ async function setPaid(eid, paid) {
   const planned = paymentPlan(cur);
   const actual = paid ? planned : 0;
   const patch = isReserve(cur) ? { planned, actual, is_reserve: false } : { actual };
-  await api.updateEntry(eid, patch);
-  state.entries[idx] = { ...cur, ...patch };
+  if (!await writeEntryPatch(eid, patch)) return;
   renderSummary();
   renderMandatory();
   flash(paid ? 'Оплачено' : 'Отметка снята');
@@ -195,8 +218,8 @@ function cloudRenderTabs() {
   const tabs = [{ id: 'all', name: 'Все', color: 'var(--text)' },
     ...cats];
   $('cat-tabs').innerHTML = '<span class="lbl">Фильтр трат:</span>' + tabs.map(c => `
-    <button class="cat-tab ${state.catFilter === c.id ? 'active' : ''}" style="--cat:${c.color}"
-      onclick="filterCat('${c.id}')">${esc(c.name)}</button>`).join('');
+    <button type="button" aria-pressed="${state.catFilter === c.id}" class="cat-tab ${state.catFilter === c.id ? 'active' : ''}" style="--cat:${c.color}"
+      onclick="filterCat('${c.id}')">${c.id === 'all' ? '' : expenseCategoryIcon(c)}${esc(c.name)}</button>`).join('');
 }
 
 function cloudPlannedTotals() {
@@ -225,19 +248,13 @@ function entryProgress(e) {
   </div>`;
 }
 
-function remainingText(e) {
-  const r = remInfo(e);
-  return `<span class="remaining-full">${r.text}</span><span class="remaining-short">${e.planned || e.actual ? fmtK(e.planned - e.actual) : '—'}</span>`;
-}
-
 function cloudRenderPlannedTotals() {
   const { filtered, totPlan, totActual, totRem } = plannedTotals();
   $('planned-total').textContent = filtered.length ? `потрачено ${money(totActual)} · план ${money(totPlan)}` : '';
-  const f = isMobile() ? fmtK : money;
   $('planned-foot').innerHTML = filtered.length > 1 ? `
     <div></div><div>Итого (${filtered.length})</div>
-    <div class="r">${f(totPlan)}</div><div class="r">${f(totActual)}</div>
-    <div class="r ${totRem >= 0 ? 'pos' : 'neg'}">${f(totRem)}</div><div></div><div></div>` : '';
+    <div class="r">${money(totPlan)}</div><div class="r">${money(totActual)}</div>
+    <div class="r ${totRem >= 0 ? 'pos' : 'neg'}">${money(totRem)}</div><div></div><div></div>` : '';
   $('planned-foot').classList.toggle('hidden', filtered.length < 2);
 }
 
@@ -249,15 +266,16 @@ function cloudRenderPlanned() {
     return `
     <div class="row-wrap${isFullySpent(e) ? ' is-fully-spent' : ''}">
       <div class="row r-plan" data-eid="${e.id}">
-        ${catDot(e.category, `cycleEntryCat(${id},this.value)`, e.name)}
-        <div class="name-cell">
-          <input class="ci" aria-label="Название: ${esc(e.name || 'Без названия')}" data-f="name" value="${esc(e.name)}" placeholder="Название"
-            onblur="runSaveAction(() => saveEntry(${id}))" onkeydown="enterBlur(event)">
+        <span class="expense-category-picker">${expenseCategoryIcon(catById(e.category))}${catDot(e.category, `cycleEntryCat(${id},this.value)`, e.name)}</span>
+        <label class="name-cell">
+          <input class="ci" aria-label="Название: ${esc(e.name || 'Без названия')}" title="${esc(e.name)}" data-f="name" value="${esc(e.name)}" placeholder="Название"
+            oninput="this.nextElementSibling.textContent = this.value" onblur="runSaveAction(() => saveEntry(${id}))" onkeydown="enterBlur(event)">
+          <span class="expense-name-display" aria-hidden="true">${esc(e.name || 'Без названия')}</span>
           <span class="badge ${offPlan(e) ? '' : 'hidden'}">вне плана</span>
-        </div>
+        </label>
         <input class="ci r" ${padAttrs()} aria-label="План: ${esc(e.name || 'Без названия')}" data-f="planned" value="${e.planned || ''}" placeholder="0">
         <input class="ci r" ${padAttrs()} aria-label="Факт: ${esc(e.name || 'Без названия')}" data-f="actual" value="${e.actual || ''}" placeholder="0">
-        <button type="button" class="rem ${r.cls}" title="Осталось: ${r.text}" aria-label="Остаток: ${esc(e.name || 'Без названия')}. ${esc(r.text)}${e.actual > e.planned ? '. Покрыть перерасход' : ''}" ${e.actual > e.planned ? '' : 'disabled'} onclick="openCover(${id})">${remainingText(e)}</button>
+        <button type="button" class="rem ${r.cls}" title="Осталось: ${r.text}" aria-label="Остаток: ${esc(e.name || 'Без названия')}. ${esc(r.text)}${e.actual > e.planned ? '. Покрыть перерасход' : ''}" ${e.actual > e.planned ? '' : 'disabled'} onclick="openCover(${id})">${r.text}</button>
         ${rowActions(id, false, e.name)}
       </div>
       ${entryProgress(e)}
@@ -273,7 +291,12 @@ function cloudPatchPlannedRow(eid) {
   const r = remInfo(e);
   const rem = row.querySelector('.rem');
   rem.className = `rem ${r.cls}`;
-  rem.innerHTML = remainingText(e);
+  rem.textContent = r.text;
+  const name = row.querySelector('[data-f=name]');
+  const title = e.name || 'Без названия';
+  name.title = title;
+  name.setAttribute('aria-label', 'Название: ' + title);
+  row.querySelector('.expense-name-display').textContent = title;
   rem.title = `Осталось: ${r.text}`;
   rem.disabled = e.actual <= e.planned;
   rem.setAttribute('aria-label', `Остаток: ${e.name || 'Без названия'}. ${r.text}${rem.disabled ? '' : '. Покрыть перерасход'}`);
@@ -309,13 +332,9 @@ async function cloudSaveEntry(eid) {
     if (factInp) factInp.value = cur.actual || '';
     return;
   }
-  await api.updateEntry(eid, patch);
-  state.entries[idx] = { ...cur, ...patch };
+  if (!await writeEntryPatch(eid, patch)) return;
   if (factInp) {
     factInp.value = patch.actual || '';
-    if (/\d[+\-]|^[+\-]/.test(raw.replace(/\s/g, '')) && patch.actual !== cur.actual) {
-      flash(`${cur.name || 'Строка'}: ${money(cur.actual)} → ${money(patch.actual)}`);
-    }
   }
   renderSummary();
   if (cur.type !== 'mandatory') patchPlannedRow(eid);
@@ -326,10 +345,7 @@ async function cloudSaveEntry(eid) {
 async function cycleEntryCat(eid, category) {
   const e = state.entries.find(x => x.id === eid);
   if (!e) return;
-  const monthId = state.monthId;
-  await api.updateEntry(eid, { category });
-  e.category = category;
-  if (state.monthId !== monthId) return;
+  if (!await writeEntryPatch(eid, { category })) return;
   if (e.type === 'planned' && state.catFilter !== 'all' && state.catFilter !== category) {
     state.catFilter = 'all';
     renderTabs();
@@ -342,9 +358,11 @@ async function cycleEntryCat(eid, category) {
 async function cloudAddEntry(type) {
   if (!state.monthId) return;
   const cat = (state.catFilter !== 'all' && type === 'planned') ? state.catFilter : defaultCat();
+  const monthId = state.monthId, context = cloudContext;
   const entry = await api.createEntry({
-    month_id: state.monthId, type, category: cat, name: '', planned: 0, actual: 0,
+    month_id: monthId, type, category: cat, name: '', planned: 0, actual: 0,
   });
+  if (context !== cloudContext || state.monthId !== monthId) return;
   upsert(state.entries, entry);
   if (type === 'mandatory') renderMandatory(); else renderPlanned();
   const input = document.querySelector(`.row[data-eid="${entry.id}"] [data-f=name]`);
@@ -381,12 +399,12 @@ function openCover(eid) {
   const over = e.actual - e.planned;
   $('cover-title').textContent = offPlan(e) ? `Вне плана ${money(over)}` : `Перерасход ${money(over)}`;
   $('cover-text').textContent = offPlan(e)
-    ? `«${e.name || 'Строка'}»: потрачено ${money(e.actual)} без плана. План станет равен факту, а сумму возьмём из:`
-    : `«${e.name || 'Строка'}»: план ${money(e.planned)}, факт ${money(e.actual)}. План вырастет до факта, а сумму возьмём из:`;
+    ? `«${e.name || 'Строка'}»: потрачено ${money(e.actual)} без плана.`
+    : `«${e.name || 'Строка'}»: план ${money(e.planned)}, факт ${money(e.actual)}.`;
   $('cover-opts').innerHTML = coverSources().map(s => {
     const amt = Math.min(over, s.avail);
     const sub = amt <= 0 ? s.empty
-      : `${money(s.avail)} → ${money(s.avail - amt)}${amt < over ? ` · покроет только ${money(amt)}` : ''}`;
+      : `Спишется ${money(amt)} · останется отложено ${money(s.avail - amt)} · остаток перерасхода ${money(over - amt)}`;
     return `<button type="button" class="cover-opt" ${amt <= 0 ? 'disabled' : ''} onclick="runSaveAction(() => coverFrom('${s.id}'))">
       <b>${s.title}</b><span>${sub}</span></button>`;
   }).join('');
@@ -399,9 +417,11 @@ async function coverFrom(src) {
   if (src !== 'saved') return;
   const e = state.entries.find(x => x.id === coverId);
   if (!e) return;
+  const monthId = state.monthId, context = cloudContext;
   if (api.coverOverrun) {
-    await api.coverOverrun({ month_id: state.monthId, id: e.id, source: src });
-    closeCover();
+    await api.coverOverrun({ month_id: monthId, id: e.id, source: src });
+    if (context !== cloudContext) return;
+    if (coverId === e.id) closeCover();
     try { await refreshData(); } catch { flash('Записано. Не удалось перечитать данные. Обновите вручную.', true); }
     return;
   }
@@ -411,14 +431,16 @@ async function coverFrom(src) {
   if (amt <= 0) return;
 
   const planned = e.planned + amt;
-  await api.updateEntry(e.id, { planned });
-  e.planned = planned;
-
   const saved = state.saved - amt;
-  await api.updateMonth(state.monthId, { saved });
-  state.saved = saved;
-  const row = curMonthRow();
+  await api.updateEntry(e.id, { planned });
+  await api.updateMonth(monthId, { saved });
+  if (context !== cloudContext) return;
+  const row = state.allMonths.find(m => m.id === monthId);
   if (row) upsert(state.allMonths, { ...row, saved });
+  if (state.monthId !== monthId) return;
+  const entry = state.entries.find(row => row.id === e.id);
+  if (entry) entry.planned = planned;
+  state.saved = saved;
   $('saved-inp').value = saved || '';
   renderAll();
   flash(`${e.name || 'Строка'}: +${money(amt)} к плану из отложенных`);
@@ -465,7 +487,7 @@ function openQuick(outsidePlan = false) {
   $('q-actual').value = '';
   $('q-offplan').checked = outsidePlan;
   $('q-name').value = '';
-  if (!quickBlocked) $('q-error').textContent = '';
+  if (!quickBlocked) clearQuickError();
   $('q-source').innerHTML = quickSources().map(s =>
     `<option value="${s.id}" ${s.id !== 'free' && s.avail <= 0 ? 'disabled' : ''}>${s.title} · ${money(s.avail)}</option>`
   ).join('');
@@ -529,12 +551,31 @@ function initPullToRefresh() {
   }, { passive: true });
 }
 
-function pickQuickCategory(category) { quickCat = category; renderWho(); }
+function pickQuickCategory(category) {
+  quickCat = category;
+  for (const button of $('q-who').querySelectorAll('button')) {
+    const active = button.dataset.category === category;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  }
+}
 
 function renderWho() {
   $('q-who').innerHTML = cats.map(c => `
-    <button type="button" class="cat-tab ${quickCat === c.id ? 'active' : ''}" style="--cat:${c.color}"
+    <button type="button" data-category="${esc(c.id)}" aria-pressed="${quickCat === c.id}" class="cat-tab ${quickCat === c.id ? 'active' : ''}" style="--cat:${c.color}"
       onclick="pickQuickCategory('${c.id}')">${esc(c.name)}</button>`).join('');
+}
+
+function quickAmountError(id, message) {
+  $(id).setAttribute('aria-invalid', 'true');
+  $('q-error').textContent = message;
+  $(id).focus();
+  return false;
+}
+
+function clearQuickError() {
+  $('q-error').textContent = '';
+  for (const id of ['q-sum', 'q-actual']) $(id).removeAttribute('aria-invalid');
 }
 
 async function saveQuick(ev) {
@@ -544,11 +585,14 @@ async function saveQuick(ev) {
   const outsidePlan = $('q-offplan').checked;
   const v = parseSum($('q-sum').value, 0);
   const actual = outsidePlan ? v : parseSum($('q-actual').value, 0);
-  if (v === null || v < 0 || (outsidePlan && v === 0)) { $('q-sum').focus(); return; }
-  if (actual === null || actual < 0) { $('q-actual').focus(); return; }
+  clearQuickError();
+  if (v === null || v < 0 || (v === 0 && actual === 0)) return quickAmountError('q-sum',
+    outsidePlan ? 'Введите сумму больше 0.' : 'Укажите сумму плана или факта больше 0.');
+  if (actual === null || actual < 0) return quickAmountError('q-actual', 'Введите корректную сумму факта.');
   const source = outsidePlan ? quickSources().find(s => s.id === $('q-source').value) : { id: 'free' };
   if (!source || (source.id !== 'free' && source.avail < v)) { updateQuickSource(); return; }
   const monthId = quickMonthId;
+  $('quick-title').focus();
   const name = $('q-name').value.trim() || 'Без названия';
   const ex = outsidePlan && state.entries.find(e => e.type === 'planned' && e.category === quickCat
     && e.name.trim().toLowerCase() === name.toLowerCase());
@@ -565,7 +609,12 @@ async function saveQuick(ev) {
       try { await refreshData(); } catch { flash('Записано. Не удалось перечитать данные. Обновите вручную.', true); }
       return;
     } catch (error) { if (context === cloudContext) $('q-error').textContent = error.message || 'Не удалось записать расход. Повторите попытку.'; return false; }
-    finally { if (context === cloudContext) { quickSaving = false; updateQuickSource(); } }
+    finally {
+      if (context === cloudContext) {
+        quickSaving = false; updateQuickSource();
+        if (!$('sheet-overlay').classList.contains('hidden') && !$('q-save').disabled) $('q-save').focus();
+      }
+    }
   }
   const before = state.saved;
   const after = before - v;
@@ -608,12 +657,15 @@ async function saveQuick(ev) {
     controls.forEach(el => { el.disabled = false; });
     updateQuickSource();
   }
-  if (!saved) return false;
+  if (!saved) {
+    ($('q-save').disabled ? $('q-error') : $('q-save')).focus();
+    return false;
+  }
   if (saved) {
     if (debited) applySource();
     if (state.monthId === monthId) { upsert(state.entries, entry); renderAll(); }
     closeQuick();
-    flash(outsidePlan ? `${name}: ${money(v)} · ${source.title.toLowerCase()}` : `${name}: добавлено в траты`);
+    flash(outsidePlan ? `Расход ${money(v)} записан` : 'Трата записана');
   }
 }
 
@@ -789,8 +841,10 @@ function renderPad() {
     ? `<span class="pad-ph">${old ? fmtAbs(old) : '0 ₽'}</span>`
     : esc(pad.expr.replace(/([+\-])/g, ' $1 ').trim());
   $('pad-preview').textContent = pad.expr === '' || v === null ? ''
-    : v < 0 ? `было ${fmtAbs(old)} → меньше нуля нельзя`
+    : v < 0 ? ''
     : `было ${fmtAbs(old)} → станет ${fmtAbs(v)}`;
+  const error = v < 0 ? 'Сумма не может быть меньше нуля.' : '';
+  if ($('pad-error').textContent !== error) $('pad-error').textContent = error;
   $('pad-chips').innerHTML = padChips().map(c =>
     `<button type="button" class="pad-chip" onclick="padChip('${c.expr}')">${c.label}</button>`).join('');
   $('pad-ok').disabled = pad.expr !== '' && (v === null || v < 0);
@@ -821,13 +875,12 @@ function padDone() {
     closePad();
     return editor.commit(v);
   }
-  const it = padItem();
   const row = document.querySelector(`.row[data-${kind === 'entry' ? 'eid' : 'bid'}="${id}"]`);
   closePad();
   if (!row) return;
   row.querySelector(`[data-f=${field}]`).value = v;
   const write = kind === 'entry' ? saveEntry(id) : saveBacklogEntry(id);
-  return write.then(() => flash(`${it.name || 'Строка'}: ${fmtAbs(old)} → ${fmtAbs(v)}`));
+  return write.then(() => flash(`${money(old)} → ${money(v)}`));
 }
 
 document.addEventListener('keydown', e => {
