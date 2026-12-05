@@ -305,6 +305,7 @@
   font-variant-numeric:tabular-nums;
 }
 [data-theme=lilac] .row.r-plan>.rem{
+  font-size:var(--text-caption);
   color:var(--metric-ink);
 }
 [data-theme=lilac] .row.r-plan>.rem.neg{
