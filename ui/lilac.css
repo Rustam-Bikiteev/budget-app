@@ -263,8 +263,8 @@
  [data-theme=lilac] .lilac-bottom-nav button{font-size:11px}
  [data-theme=lilac] .lilac-bottom-nav [data-page=savings]{flex:1.35;padding-inline:2px;font-size:10px}
 }
-@media(max-width:360px){
- [data-theme=lilac] .row.r-plan{--metric-value-size:var(--text-caption);--expense-number:56px;--expense-remaining:74px}
+@media(max-width:480px){
+ [data-theme=lilac] .row.r-plan{--metric-value-size:var(--text-caption);--expense-number:40px;--expense-remaining:54px}
  [data-theme=lilac] .row.r-plan>.ci:is([data-f=planned],[data-f=actual]),[data-theme=lilac] .row.r-plan>.rem{padding-inline:1px}
 }
 

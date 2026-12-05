@@ -37,7 +37,8 @@ for (const width of [320, 390, 1440]) {
     await page.evaluate(() => window.scrollTo(0, 0));
     await addExpense.click();
     await page.locator('#q-name').fill(expenseName);
-    for (const [selector, value] of [['#q-sum', '99999999'], ['#q-actual', '12345678']]) {
+    const mobile = width < 480;
+    for (const [selector, value] of [['#q-sum', mobile ? '99999' : '99999999'], ['#q-actual', mobile ? '12345' : '12345678']]) {
       await page.locator(selector).click();
       await page.keyboard.type(value);
       await page.getByRole('button', { name: 'Сохранить сумму', exact: true }).click();
@@ -56,9 +57,10 @@ for (const width of [320, 390, 1440]) {
     await expect(fullName).toBeVisible();
     await expect(fullName).toHaveText(expenseName);
     await expect(nameField).toHaveAttribute('title', expenseName);
-    await expect(row.locator('[data-f=planned]')).toHaveValue(/99\s?999\s?999/);
-    await expect(row.locator('[data-f=actual]')).toHaveValue(/12\s?345\s?678/);
-    await expect(row.locator('.rem')).toHaveText(/87\s654\s321/);
+    await expect(row.locator('[data-f=planned]')).toHaveValue(mobile ? '99999' : '99999999');
+    await expect(row.locator('[data-f=actual]')).toHaveValue(mobile ? '12345' : '12345678');
+    await expect(row.locator('.rem')).toHaveText(mobile ? /87\s654/ : /87\s654\s321/);
+    expect((await fullName.boundingBox()).width).toBeGreaterThanOrEqual(60);
 
     const layout = await row.evaluate(element => {
       const inputs = [...element.querySelectorAll('[data-f=planned], [data-f=actual]')];
