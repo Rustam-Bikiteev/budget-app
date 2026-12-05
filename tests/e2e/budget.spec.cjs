@@ -100,6 +100,44 @@ test('cloud UI: new period, expense edit, cover overspend, move purchase', async
   await expect(totalSavings).toHaveValue(/36\s000/);
 });
 
+test('closed expenses and categories follow open ones on both screens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/design/preview.html?theme=lilac');
+  const nav = page.locator('.lilac-bottom-nav');
+  const chartNames = page.locator('#lilac-bars .lilac-bar-name');
+  const rowNames = page.locator('#planned-body .expense-name-display');
+  const [groceries, cafe, personal, transport, weekend] = [
+    'Продукты', 'Кафе и рестораны', 'Личные покупки', 'Транспорт', 'Выходные вместе',
+  ];
+  const actual = name => page.getByRole('textbox', { name: `Факт: ${name}`, exact: true });
+
+  await expect(chartNames).toHaveText([groceries, cafe, personal, transport, weekend]);
+  await nav.getByRole('button', { name: 'Траты', exact: true }).click();
+  await expect(rowNames).toHaveText([cafe, transport, groceries, weekend, personal]);
+
+  await setAmount(page, actual(groceries), '18000');
+  await expect(rowNames).toHaveText([cafe, transport, weekend, personal, groceries]);
+  await expect(actual(groceries)).toBeFocused();
+  await nav.getByRole('button', { name: 'Главная', exact: true }).click();
+  await expect(chartNames).toHaveText([cafe, personal, transport, weekend, groceries]);
+
+  await page.getByRole('button', { name: /^Выходные вместе План/ }).click();
+  await expect(rowNames).toHaveText([weekend, groceries]);
+  await setAmount(page, actual(weekend), '7000');
+  await expect(rowNames).toHaveText([groceries, weekend]);
+  await nav.getByRole('button', { name: 'Главная', exact: true }).click();
+  await page.getByRole('button', { name: 'По категориям', exact: true }).click();
+  await expect(chartNames).toHaveText(['Рустам', 'Настя', 'Общие']);
+
+  await page.getByRole('button', { name: /^Общие План/ }).click();
+  await setAmount(page, actual(weekend), '7500');
+  await expect(rowNames).toHaveText([weekend, groceries]);
+  await page.getByRole('button', { name: 'Все', exact: true }).click();
+  await expect(rowNames).toHaveText([cafe, transport, weekend, personal, groceries]);
+  await nav.getByRole('button', { name: 'Главная', exact: true }).click();
+  await expect(chartNames).toHaveText(['Рустам', 'Общие', 'Настя']);
+});
+
 function readStore(page, name) {
   return page.evaluate(store => new Promise((resolve, reject) => {
     const opening = indexedDB.open('budget-free');

@@ -1,5 +1,5 @@
 import { inlineHandlers, showBacklog, state, cats, configureViewHooks, $, esc, flash, saveMonthAmounts, activeModal, closeConfirm } from '../shared/core.js';
-import { sumBy, used, money, calc, initPullToRefresh, bindAmountPad, installAmountPads, isFullySpent, onEscape } from '../app.js?v=16';
+import { sumBy, used, money, calc, initPullToRefresh, bindAmountPad, installAmountPads, isFullySpent, sortClosedLast, onEscape } from '../app.js?v=17';
 import { plannedTotalsFor, savingsThroughPeriod, periodRange } from '../shared/domain.mjs';
 
 export function installLilacView() {
@@ -183,12 +183,13 @@ function lilacSetChart(mode){lilacChartMode=mode;lilacRenderBars();}
 function lilacRenderBars(){
   const entries=state.entries.filter(e=>e.type==='planned');
   const points=entries.map(row=>({...row,total:used(row),within:Math.min(row.actual,row.planned),over:Math.max(0,row.actual-row.planned),left:Math.max(0,row.planned-row.actual)}));
-  const bars=lilacChartMode==='categories'?cats.map(category=>{
+  const rows=lilacChartMode==='categories'?cats.map(category=>{
     const rows=points.filter(row=>row.category===category.id);
     const bar={name:category.name,category:category.id};
     for(const field of ['planned','actual','total','within','over','left'])bar[field]=sumBy(rows,row=>row[field]);
     return bar;
   }):points;
+  const bars=sortClosedLast(rows.map(row=>({...row,closed:isFullySpent(row)&&row.over===0&&row.left===0})),row=>row.closed);
   const chart=$('lilac-bars');
   chart.innerHTML=bars.length?bars.map(row=>{
     const total = row.total || 1;
@@ -196,8 +197,7 @@ function lilacRenderBars(){
       const value=[row.within,row.over,row.left][index];
       return `<i class="lilac-bar-${segment}" style="width:${value/total*100}%"></i>`;
     }).join('');
-    const closed = isFullySpent(row) && row.over === 0 && row.left === 0;
-    return `<button class="lilac-bar${closed ? ' is-fully-spent' : ''}" type="button" data-category="${esc(row.category||'all')}"><span class="lilac-bar-name">${esc(row.name||'Без названия')}</span><span class="lilac-bar-values">План ${money(row.planned)} · Факт ${money(row.actual)} · Осталось ${money(row.planned-row.actual)}</span><span class="lilac-bar-track" aria-hidden="true">${segments}</span></button>`;
+    return `<button class="lilac-bar${row.closed ? ' is-fully-spent' : ''}" type="button" data-category="${esc(row.category||'all')}"><span class="lilac-bar-name">${esc(row.name||'Без названия')}</span><span class="lilac-bar-values">План ${money(row.planned)} · Факт ${money(row.actual)} · Осталось ${money(row.planned-row.actual)}</span><span class="lilac-bar-track" aria-hidden="true">${segments}</span></button>`;
   }).join(''):'<p class="lilac-chart-empty">Добавьте траты, чтобы увидеть график</p>';
   chart.onclick=event=>{
     const bar=event.target.closest('button[data-category]');

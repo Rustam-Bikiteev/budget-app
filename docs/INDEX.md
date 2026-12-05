@@ -30,7 +30,7 @@
 | Доход, накопления, баланс, формулы | `shared/domain.mjs`, `shared/core.js`, `app.js`, `ui/lilac.js` | `localSummary`, `cloudSummary`, `savingsThroughPeriod`, `plannedTotalsFor`, `saveMonthFields`, `saveMonthAmounts`, `saveTotalSavings`, `lilacRenderSavings`, `renderSummary`, `calc`, `lilacRender` |
 | Статус записи, ошибки, конкурентные операции | `shared/core.js`; HTML handlers обоих режимов, `app.js` | `runSaveAction`, `renderSaveStatus`, `execConfirm`, `saveQuick`; `#save-status` |
 | Главная, графики, проценты | `app.js`, `ui/lilac.js` | `budgetBreakdown`, `renderBudgetChart`, `chartShare`, `lilacRenderPlan`, `lilacRenderBars` |
-| Траты, план/факт, CRUD и ширина сумм | `shared/core.js`, `app.js`, `ui/lilac.css` | `renderPlanned`, `saveEntry`, `writeEntryPatch`, `addEntry`, `deleteEntry`, `patchPlannedRow`, `expenseCategoryIcon`; `.r-plan` |
+| Траты, план/факт, CRUD, порядок строк и ширина сумм | `shared/core.js`, `app.js`, `ui/lilac.css` | `renderPlanned`, `sortClosedLast`, `saveEntry`, `writeEntryPatch`, `addEntry`, `deleteEntry`, `patchPlannedRow`, `expenseCategoryIcon`; `.r-plan` |
 | Платежи, оплачено, резерв | `shared/domain.mjs`, `app.js`, `shared/core.js`; `storage/` | `normalizeEntry`, `isReserve`, `isPaid`, `paymentPlan`, `setPaid` |
 | Расход вне плана, источники, перерасход | `app.js`, `index.html` | `openQuick`, `saveQuick`, `quickSources`, `openCover`, `coverFrom` |
 | Суммы, клавиатура, калькулятор | `app.js`, `ui/lilac.js`, `index.html` | `parseSum`, `installAmountPads`, `bindAmountPad`, `openPad`, `renderPad`, `padKey`, `padDone` |
@@ -78,7 +78,7 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 Браузерные тесты: `npm run test:e2e` → `tests/e2e/budget.spec.cjs`:
 - Cloud preview: создание периода, расход/правка суммы, покрытие, бэклог туда/обратно;
   `shared/core.js` + `app.js` + `ui/lilac.js`, `design/demo.js` в памяти.
-- UX: demo-план/выделено/остатки, калькулятор по всем экранам, история и правка общего итога накоплений,
+- UX: demo-план/выделено/остатки, порядок закрытых трат и категорий, калькулятор по всем экранам, история и правка общего итога накоплений,
   подписи навигации, pending/reject/retry, скриншоты, фильтр с главной и возврат браузером; desktop и mobile (320/390 px) в `test-results/`. Общие компоненты: фокус,
   числовой ввод, размеры кнопок, диалоги, состояния записи и отсутствие
   горизонтальной прокрутки.

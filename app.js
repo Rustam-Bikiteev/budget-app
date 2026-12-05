@@ -258,9 +258,13 @@ function cloudRenderPlannedTotals() {
   $('planned-foot').classList.toggle('hidden', filtered.length < 2);
 }
 
+function sortClosedLast(rows, isClosed) {
+  return rows.sort((a, b) => Number(isClosed(a)) - Number(isClosed(b)));
+}
+
 function cloudRenderPlanned() {
   const { filtered } = plannedTotals();
-  $('planned-body').innerHTML = filtered.map(e => {
+  $('planned-body').innerHTML = sortClosedLast(filtered, isFullySpent).map(e => {
     const r = remInfo(e);
     const id = idArg(e.id);
     return `
@@ -301,9 +305,26 @@ function cloudPatchPlannedRow(eid) {
   rem.disabled = e.actual <= e.planned;
   rem.setAttribute('aria-label', `Остаток: ${e.name || 'Без названия'}. ${r.text}${rem.disabled ? '' : '. Покрыть перерасход'}`);
   row.querySelector('.badge').classList.toggle('hidden', !offPlan(e));
-  row.parentElement.classList.toggle('is-fully-spent', isFullySpent(e));
-  row.parentElement.querySelector('.entry-progress').outerHTML = entryProgress(e);
+  const card = row.parentElement;
+  const closed = isFullySpent(e);
+  const orderChanged = card.classList.contains('is-fully-spent') !== closed;
+  card.classList.toggle('is-fully-spent', closed);
+  card.querySelector('.entry-progress').outerHTML = entryProgress(e);
+  if (orderChanged) repositionPlannedCard(card);
   renderPlannedTotals();
+}
+
+function repositionPlannedCard(card) {
+  const list = card.parentElement;
+  const cardsById = new Map(Array.from(list.children, wrapper => [wrapper.firstElementChild.dataset.eid, wrapper]));
+  // Use the rendered status of other cards, which may have saves in progress.
+  const cards = plannedTotals().filtered.map(entry => cardsById.get(String(entry.id))).filter(Boolean);
+  sortClosedLast(cards, wrapper => wrapper.classList.contains('is-fully-spent'));
+  const before = cards[cards.indexOf(card) + 1] ?? null;
+  if (card.nextElementSibling === before) return;
+  const focused = document.activeElement;
+  list.insertBefore(card, before);
+  if (card.contains(focused)) focused.focus({ preventScroll: true });
 }
 
 async function cloudSaveEntry(eid) {
@@ -896,4 +917,4 @@ document.addEventListener('keydown', e => {
 function installCloudView() { setView({ renderSummary: cloudRenderSummary, renderMandatoryTotal: cloudRenderMandatoryTotal, renderMandatory: cloudRenderMandatory, renderTabs: cloudRenderTabs, plannedTotals: cloudPlannedTotals, remInfo: cloudRemInfo, renderPlannedTotals: cloudRenderPlannedTotals, renderPlanned: cloudRenderPlanned, patchPlannedRow: cloudPatchPlannedRow, saveEntry: cloudSaveEntry, addEntry: cloudAddEntry, renderBacklog: cloudRenderBacklog, saveBacklogEntry: cloudSaveBacklogEntry, addBacklogEntry: cloudAddBacklogEntry, entryToBacklog: cloudEntryToBacklog, periodChanged: setPeriodLabel, contextChanged: resetCloudContext }); }
 const cloudInlineHandlers = { setPaid, cycleEntryCat, cycleBacklogCat, openCover, closeCover, coverFrom, openQuick, closeQuick, updateQuickSource, saveQuick, confirmLogout, openPad, closePad, padKey, padDone, padChip, pickQuickCategory };
 
-export { cloudInlineHandlers, setChartPalette, sumBy, used, installCloudView, money, calc, budgetBreakdown, chartShare, openCover, closeCover, openQuick, closeQuick, initPullToRefresh, renderWho, onEscape, openPad, closePad, bindAmountPad, installAmountPads, isFullySpent };
+export { cloudInlineHandlers, setChartPalette, sumBy, used, installCloudView, money, calc, budgetBreakdown, chartShare, openCover, closeCover, openQuick, closeQuick, initPullToRefresh, renderWho, onEscape, openPad, closePad, bindAmountPad, installAmountPads, isFullySpent, sortClosedLast };

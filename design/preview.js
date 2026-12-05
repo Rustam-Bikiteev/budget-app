@@ -44,7 +44,7 @@
     document.querySelectorAll('.nav-btn')[1].setAttribute('aria-label','Следующий спринт');
     document.querySelector('header h1').innerHTML='<span class="app-brand-mark">б.</span>Бюджет';
     await styled;
-    await import('./demo.js?v=6');
+    await import('./demo.js?v=7');
   } catch(error) {
     document.body.replaceChildren();
     const message=document.createElement('p'); message.textContent=error.message; message.style.cssText='padding:32px;font-family:Arial'; document.body.append(message);
