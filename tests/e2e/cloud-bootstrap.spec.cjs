@@ -9,7 +9,7 @@ const household = (id = A, name = 'Семья Альфа', role = 'owner') => ({
   members: [{ household_id: id, user_id: user.id, role }],
 });
 async function openCloud(page, config = {}, suffix = '') {
-  await page.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js', route => route.fulfill({
+  await page.route('**/vendor/supabase-js/*/supabase.js', route => route.fulfill({
     contentType: 'text/javascript',
     body: `window.supabase={createClient(){return (${cloudSdkFixture.toString()})(${postgrestFixture.toString()},${JSON.stringify(config)})}};`,
   }));
@@ -25,6 +25,13 @@ async function account(page) {
   if (await profile.getAttribute('aria-label') !== 'Аккаунт') await profile.click();
   await profile.click();
 }
+
+test('mobile login loads with the real Supabase SDK and without external requests', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.locator('#login-overlay')).toBeVisible();
+  await expect(page.locator('#login-btn')).toBeEnabled();
+});
 
 test('root Auth errors, email confirmation, family creation and mandatory payment RPC', async ({ page }) => {
   await openCloud(page);

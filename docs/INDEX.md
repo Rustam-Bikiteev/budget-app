@@ -37,6 +37,7 @@
 | Бэклог, перенос | `shared/core.js`, `app.js`; `api` режима | `entryToBacklog`, `moveBacklogEntry`, `renderBacklog`, `saveBacklogEntry`, `backlogToEntry` (API) |
 | Supabase CRUD/revisions/retry | `storage/supabase.mjs` | `createSupabaseAdapter`, `atomic`, `setContext`, `revision`, `read`, `cloudErrorMessage` |
 | Auth, семьи, onboarding, приглашения, настройки, Realtime | `ui/family.mjs`; `index.html` inline module | `installFamily`, `showSession`, `login`, `logout`, `list`, `select`, `openChooser`, `renderAccount`, `captureDraft`, `restoreDraft`; `doLogin`, `doSignup`, `doLogout` |
+| Загрузка экрана входа, Supabase SDK | `index.html`, `vendor/supabase-js/2.58.0/supabase.js`, `tests/package-pages.cjs` | `window.supabase.createClient`, `family.start()` |
 | Смена семьи/аккаунта, поздние ответы, сброс UI | `ui/family.mjs`, `storage/supabase.mjs`, `shared/core.js`, `app.js` | `clear`, `setContext`, `check`, `resetContext`, `contextToken`, `resetCloudContext` |
 | Обновление, pull refresh | `index.html`, `app.js` | `refreshData`, `initPullToRefresh` |
 | Прежняя IndexedDB, контракт | `storage/indexeddb.mjs` | `createIndexedDBAdapter`, `DB_VERSION`, `snapshot`, `restore` |
@@ -83,7 +84,8 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
   числовой ввод, размеры кнопок, диалоги, состояния записи и отсутствие
   горизонтальной прокрутки.
 - `tests/e2e/cloud-bootstrap.spec.cjs` + `tests/e2e/cloud-fixture.cjs`: native `/`
-  bootstrap, Auth/signup/confirmation/errors, create/join/invite/retry, выбор семей,
+  bootstrap: мобильный экран входа с настоящим SDK без внешних запросов.
+  Auth/signup/confirmation/errors, create/join/invite/retry, выбор семей,
   owner/member/settings/categories, conflict drafts/refresh,
   atomic quick/cover, filters/revisions, старый резерв как обычный платёж, context/late responses/Realtime callbacks;
   SDK mock с canned responses, без SQL-симулятора и внешних запросов; desktop/mobile screenshots.

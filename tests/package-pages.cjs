@@ -4,7 +4,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const target = path.join(root, '_site');
 const files = ['index.html', 'app.js', 'app.css', 'shared', 'storage/supabase.mjs', 'ui', 'free', 'design',
-  'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+  'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'vendor/supabase-js'];
 
 (async () => {
   // _site is a fixed child of root; force avoids stale files in repeat packaging.
