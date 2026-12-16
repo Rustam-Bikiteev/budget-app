@@ -26,13 +26,13 @@
 
 | Задача / keywords | Файлы | Символы |
 |---|---|---|
-| Период, спринт, календарь, копия плана | `shared/domain.mjs`, `shared/core.js`, `app.js`; storage adapter | `initialPeriod`, `shiftPeriod`, `periodDaysLeft`, `shiftMonth`, `loadCurrentMonth`, `createCurrentMonth`, `findPrev`, `pickPeriod`, `periodRange` |
+| Период, спринт, календарь, копия плана | `shared/domain.mjs`, `shared/core.js`, `app.js`; storage adapter | `initialPeriod`, `shiftPeriod`, `periodDaysLeft`, `shiftMonth`, `loadCurrentMonth`, `createCurrentMonth`, `findPrev`, `pickPeriod`, `renderCalendar`, `periodRange` |
 | Доход, накопления, баланс, формулы | `shared/domain.mjs`, `shared/core.js`, `app.js`, `ui/lilac.js` | `localSummary`, `cloudSummary`, `savingsThroughPeriod`, `plannedTotalsFor`, `saveMonthFields`, `saveMonthAmounts`, `saveTotalSavings`, `lilacRenderSavings`, `renderSummary`, `calc`, `lilacRender` |
 | Статус записи, ошибки, конкурентные операции | `shared/core.js`; HTML handlers обоих режимов, `app.js` | `runSaveAction`, `renderSaveStatus`, `execConfirm`, `saveQuick`; `#save-status` |
-| Главная, графики, проценты | `app.js`, `ui/lilac.js` | `budgetBreakdown`, `renderBudgetChart`, `chartShare`, `lilacRenderPlan`, `lilacRenderBars` |
+| Главная, графики, проценты | `app.js`, `ui/lilac.js` | `budgetBreakdown`, `renderBudgetChart`, `chartShare`, `cloudRenderSpendingSummary`, `lilacRenderPlan`, `lilacRenderBars` |
 | Траты, план/факт, CRUD, порядок строк и ширина сумм | `shared/core.js`, `app.js`, `ui/lilac.css` | `renderPlanned`, `sortClosedLast`, `saveEntry`, `writeEntryPatch`, `addEntry`, `deleteEntry`, `patchPlannedRow`, `expenseCategoryIcon`; `.r-plan` |
 | Платежи, оплачено, резерв | `shared/domain.mjs`, `app.js`, `shared/core.js`; `storage/` | `normalizeEntry`, `isReserve`, `isPaid`, `paymentPlan`, `setPaid` |
-| Расход вне плана, источники, перерасход | `app.js`, `index.html` | `openQuick`, `saveQuick`, `quickSources`, `openCover`, `coverFrom` |
+| Расход вне плана, источники, перерасход | `app.js`, `index.html` | `openQuick`, `saveQuick`, `savePurchase`, `quickSources`, `openCover`, `coverFrom` |
 | Суммы, клавиатура, калькулятор | `app.js`, `ui/lilac.js`, `index.html` | `parseSum`, `installAmountPads`, `bindAmountPad`, `openPad`, `renderPad`, `padKey`, `padDone` |
 | Бэклог, перенос | `shared/core.js`, `app.js`; `api` режима | `entryToBacklog`, `moveBacklogEntry`, `renderBacklog`, `saveBacklogEntry`, `backlogToEntry` (API) |
 | Supabase CRUD/revisions/retry | `storage/supabase.mjs` | `createSupabaseAdapter`, `atomic`, `setContext`, `revision`, `read`, `cloudErrorMessage` |
@@ -80,7 +80,8 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 - Cloud preview: создание периода, расход/правка суммы, покрытие, бэклог туда/обратно;
   `shared/core.js` + `app.js` + `ui/lilac.js`, `design/demo.js` в памяти.
 - UX: demo-план/выделено/остатки, порядок закрытых трат и категорий, калькулятор по всем экранам, история и правка общего итога накоплений,
-  подписи навигации, pending/reject/retry, скриншоты, фильтр с главной и возврат браузером; desktop и mobile (320/390 px) в `test-results/`. Общие компоненты: фокус,
+  подписи навигации, pending/reject/retry, скриншоты, фильтр с главной и возврат браузером;
+  сводка по фильтру и переход к конкретной трате; desktop и mobile (320/390 px) в `test-results/`. Общие компоненты: фокус,
   числовой ввод, размеры кнопок, диалоги, состояния записи и отсутствие
   горизонтальной прокрутки.
 - `tests/e2e/cloud-bootstrap.spec.cjs` + `tests/e2e/cloud-fixture.cjs`: native `/`
@@ -89,6 +90,7 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
   owner/member/settings/categories, conflict drafts/refresh,
   atomic quick/cover, filters/revisions, старый резерв как обычный платёж, context/late responses/Realtime callbacks;
   SDK mock с canned responses, без SQL-симулятора и внешних запросов; desktop/mobile screenshots.
+- `tests/e2e/purchase-calendar.spec.cjs`: прибавление покупки к факту без изменения плана, повтор запроса, календарь и границы года.
 - `tests/e2e/expense-period.spec.cjs`: поздняя правка факта при смене спринта, сохранение из графика в нужную строку.
 - `tests/e2e/lilac-layout.spec.cjs`: однострочные траты при 320/390/1440 px, длинные названия, суммы, иконки категорий из `ui/category-icons/`, фокус и контраст.
 - `tests/e2e/storage.spec.cjs`: общий `tests/storage-contract.mjs` на настоящей IndexedDB,

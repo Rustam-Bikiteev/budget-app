@@ -143,6 +143,7 @@
 [data-theme=lilac] .budget-legend dt{gap:8px;font-size:14px}
 [data-theme=lilac] .budget-legend dd{font-size:14px;font-weight:700}
 [data-theme=lilac] .budget-legend dd .chart-share{display:block;margin:3px 0 0;text-align:right}
+[data-theme=lilac] .r-plan.chart-target:focus-within{outline:2px solid var(--focus-color);outline-offset:-2px;border-radius:10px}
 [data-theme=lilac] .spending-explanation{padding:0 12px 12px;color:var(--metric-muted);font-size:var(--text-caption)}
 [data-theme=lilac] .lilac-plan-track{display:block;height:14px;border-radius:12px;background:#d7d7dc;overflow:hidden}
 [data-theme=lilac] .lilac-plan-track>i{display:block;height:100%}

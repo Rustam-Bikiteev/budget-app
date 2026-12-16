@@ -1,5 +1,61 @@
 const { test, expect } = require('./fixtures.cjs');
 
+for (const mobile of [false, true]) {
+  test.describe(mobile ? 'mobile spending' : 'desktop spending', () => {
+    test.use(mobile ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
+      : { viewport: { width: 1280, height: 800 } });
+    test('category totals agree and a chart expense opens the exact row', async ({ page }) => {
+      await page.goto('/design/preview.html?theme=lilac');
+      const nav = page.locator('.lilac-bottom-nav');
+      const spending = page.locator('#spending-disclosure');
+      const scope = page.locator('#h-spending-scope');
+      const ring = page.locator('#h-spending-ring');
+      const free = page.locator('#lilac-analytics-free');
+      const choose = locator => mobile ? locator.tap() : locator.click();
+
+      await expect(free).toHaveText(/40\s*600 ₽/);
+      await choose(nav.getByRole('button', { name: 'Траты', exact: true }));
+      if (!await ring.isVisible()) await choose(spending.locator('summary'));
+      await expect(scope).toHaveText('Все категории');
+      await expect(ring).toHaveAttribute('aria-label', /Потрачено: 23\s*150 ₽/);
+      const tabs = page.locator('#cat-tabs');
+      await choose(tabs.getByRole('button', { name: 'Рустам', exact: true }));
+      await expect(scope).toHaveText('Рустам');
+      await expect(page.locator('#planned-total')).toContainText(/потрачено 6\s*500 ₽/);
+      await expect(ring).toHaveAttribute('aria-label', /Потрачено: 6\s*500 ₽/);
+      await expect(page.locator('#h-left')).toHaveText(/3\s*600 ₽/);
+      await choose(tabs.getByRole('button', { name: 'Все', exact: true }));
+      await expect(scope).toHaveText('Все категории');
+      await expect(ring).toHaveAttribute('aria-label', /Потрачено: 23\s*150 ₽/);
+      await choose(nav.getByRole('button', { name: 'Главная', exact: true }));
+      await expect(free).toHaveText(/40\s*600 ₽/);
+
+      // Identical titles in the same category must not resolve to the first row.
+      const id = await page.evaluate(async () => {
+        const { id } = await api.createEntry({
+          month_id: state.monthId, type: 'planned', category: 'shared',
+          name: 'Продукты', planned: 135, actual: 10,
+        });
+        await refreshData();
+        return id;
+      });
+      const bar = page.getByRole('button', { name: /^Продукты План 135 ₽/ });
+      await expect(bar).toHaveAttribute('data-entry-id', String(id));
+      if (mobile) await bar.tap();
+      else {
+        await bar.focus();
+        await page.keyboard.press('Enter');
+      }
+      const row = page.locator(`#planned-body [data-eid="${id}"]`);
+      await expect(row).toHaveClass(/chart-target/);
+      await expect(row).toBeInViewport();
+      await expect(row.locator('[data-f=actual]')).toBeFocused();
+      await expect(page.locator('#pad-overlay')).toBeHidden();
+      await expect(tabs.getByRole('button', { name: 'Общие', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    });
+  });
+}
+
 async function setAmount(page, field, expression) {
   await expect(field).toHaveAttribute('inputmode', 'none');
   await field.click();
@@ -52,6 +108,7 @@ test('cloud UI: new period, expense edit, cover overspend, move purchase', async
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Добавить трату', exact: true }).click();
+  await page.locator('#q-mode-new').click();
   await page.locator('#q-who').getByRole('button', { name: 'Настя', exact: true }).click();
   await page.locator('#q-name').fill('Тестовая покупка');
   await setAmount(page, page.locator('#q-sum'), '1000');
@@ -347,6 +404,7 @@ test('quick expense validates amounts and Back preserves a pending draft', async
   const sheet = page.getByRole('dialog', { name: 'Новая трата', exact: true });
   await expect(status).toBeEmpty();
   await fab.click();
+  await page.locator('#q-mode-new').click();
   await page.getByLabel('Вне плана').check();
   await save.click();
   await expect(page.locator('#q-error')).toHaveText('Введите сумму больше 0.');

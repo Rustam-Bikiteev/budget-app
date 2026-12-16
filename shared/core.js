@@ -489,6 +489,7 @@ function toggleCalendar(e) {
   calOpen = !calOpen;
   if (calOpen) {
     calYear = state.year;
+    if ($('cal-more')) $('cal-more').open = false;
     renderCalendar();
     $('cal-popup').classList.remove('hidden');
     $('month-label').setAttribute('aria-expanded', 'true');
@@ -507,19 +508,33 @@ function calPickYear(dir) {
 }
 
 function renderCalendar() {
+  const short = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
+  const nearby = $('cal-nearby');
+  const current = finance.initialPeriod(new Date(), nearby ? 'cloud' : 'local');
+  const same = (period, year, month, half) => period.year === year && period.month === month && period.half === half;
+  const button = (year, month, half, showStatus = false) => {
+    const has = state.allMonths.some(period => same(period, year, month, half));
+    const selected = same(state, year, month, half);
+    const now = same(current, year, month, half);
+    const { start, end } = finance.periodRange(year, month, half);
+    const from = `${start.getDate()} ${short[start.getMonth()]}`;
+    const to = `${end.getDate()} ${short[end.getMonth()]}`;
+    const range = start.getMonth() === end.getMonth() ? `${start.getDate()}–${to}` : `${from} – ${to}`;
+    const label = `${start.toLocaleDateString('ru-RU')} – ${end.toLocaleDateString('ru-RU')}`;
+    const status = [now && 'Сейчас', selected && 'Выбран'].filter(Boolean).join(' · ');
+    return `<button type="button" class="cal-half ${has ? 'has-data' : ''} ${selected ? 'is-current' : ''}"
+      aria-label="${label}${status ? ', ' + status : ''}" aria-pressed="${selected}"${now ? ' aria-current="date"' : ''}
+      onclick="pickPeriod(${year},${month},${half})">${range}${showStatus && status ? `<small>${status}</small>` : ''}</button>`;
+  };
+  if (nearby) {
+    const next = finance.shiftPeriod(current, 1);
+    nearby.innerHTML = [current, next].map(({ year, month, half }) => button(year, month, half, true)).join('');
+  }
   $('cal-year-display').textContent = calYear;
-  const short = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
-  $('cal-months-grid').innerHTML = short.map((mn, i) => {
-    const m = i + 1;
-    const has = h => state.allMonths.some(x => x.year === calYear && x.month === m && x.half === h);
-    const cur = h => state.year === calYear && state.month === m && state.half === h;
-    const btn = h => `<button class="cal-half ${has(h) ? 'has-data' : ''} ${cur(h) ? 'is-current' : ''}"
-          aria-label="${MN[m-1]} ${calYear}, период ${h}" aria-pressed="${cur(h)}" onclick="pickPeriod(${calYear},${m},${h})">${h}</button>`;
-    return `<div class="cal-month">
-      <div class="cal-month-name">${mn}</div>
-      <div class="cal-halves">${btn(1)}${btn(2)}</div>
-    </div>`;
-  }).join('');
+  $('cal-months-grid').innerHTML = MN.map((name, i) => `<div class="cal-month">
+    <div class="cal-month-name">${name}</div>
+    <div class="cal-halves">${button(calYear, i + 1, 1)}${button(calYear, i + 1, 2)}</div>
+  </div>`).join('');
 }
 
 function pickPeriod(y, m, h) {

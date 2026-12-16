@@ -132,6 +132,19 @@ header { height: 60px; }
 .sheet label.quick-offplan { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 32px; }
 .sheet .quick-offplan input { width: 20px; height: 20px; min-height: 20px; padding: 0; accent-color: var(--blue); }
 .quick-source { display: grid; gap: 8px; }
+.quick-new-entry, .quick-purchase { display: grid; gap: 12px; }
+.quick-modes { display: flex; flex-wrap: wrap; gap: 8px; }
+.quick-modes .cat-tab[aria-pressed=true] { border-color: var(--focus-color); background: var(--blue-light); color: var(--text); font-weight: 700; }
+.quick-purchase select { min-width: 0; min-height: var(--tap-size, 44px); font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; }
+#q-purchase-preview { margin: 0; }
+#cal-popup { max-height: min(620px, calc(100dvh - 112px)); overflow-y: auto; }
+.cal-nearby { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cal-nearby .cal-half { display: grid; place-content: center; gap: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; min-height: 48px; }
+.cal-nearby .cal-half.is-current { background: var(--blue); }
+.cal-nearby small { font-size: 11px; }
+.cal-more > summary { cursor: pointer; min-height: 44px; padding: 11px 2px; }
+.cal-more .cal-halves { display: grid; }
+.cal-more .cal-half { border: 0; min-height: 44px; }
 #q-error:empty, #q-source-note:empty { display: none; }
 .sheet #q-source-note { font-size: var(--text-body); }
 .sheet #q-error { color: var(--red); }

@@ -1,5 +1,5 @@
 import { inlineHandlers, showBacklog, state, cats, configureViewHooks, $, esc, flash, saveMonthAmounts, activeModal, closeConfirm } from '../shared/core.js';
-import { sumBy, used, money, calc, initPullToRefresh, bindAmountPad, installAmountPads, isFullySpent, sortClosedLast, onEscape } from '../app.js?v=17';
+import { sumBy, used, money, calc, initPullToRefresh, bindAmountPad, installAmountPads, isFullySpent, sortClosedLast, onEscape } from '../app.js?v=19';
 import { plannedTotalsFor, savingsThroughPeriod, periodRange } from '../shared/domain.mjs';
 
 export function installLilacView() {
@@ -70,7 +70,7 @@ const lilacSpendingChart=$('spending-disclosure');
 const lilacBudgetChart=$('budget-disclosure');
 const lilacBudgetHome=lilacBudgetChart.parentElement;
 const lilacSpendingHome=lilacSpendingChart.parentElement;
-const lilacSpendingSummary=lilacSpendingChart.querySelector('summary');
+const lilacSpendingSummary=$('h-spending-title');
 const lilacSpendingTitle=lilacSpendingSummary.textContent;
 
 const scrollPositions = new Map();
@@ -197,13 +197,21 @@ function lilacRenderBars(){
       const value=[row.within,row.over,row.left][index];
       return `<i class="lilac-bar-${segment}" style="width:${value/total*100}%"></i>`;
     }).join('');
-    return `<button class="lilac-bar${row.closed ? ' is-fully-spent' : ''}" type="button" data-category="${esc(row.category||'all')}"><span class="lilac-bar-name">${esc(row.name||'Без названия')}</span><span class="lilac-bar-values">План ${money(row.planned)} · Факт ${money(row.actual)} · Осталось ${money(row.planned-row.actual)}</span><span class="lilac-bar-track" aria-hidden="true">${segments}</span></button>`;
+    const target = lilacChartMode === 'entries' ? ` data-entry-id="${esc(String(row.id))}"` : '';
+    return `<button class="lilac-bar${row.closed ? ' is-fully-spent' : ''}" type="button" data-category="${esc(row.category||'all')}"${target}><span class="lilac-bar-name">${esc(row.name||'Без названия')}</span><span class="lilac-bar-values">План ${money(row.planned)} · Факт ${money(row.actual)} · Осталось ${money(row.planned-row.actual)}</span><span class="lilac-bar-track" aria-hidden="true">${segments}</span></button>`;
   }).join(''):'<p class="lilac-chart-empty">Добавьте траты, чтобы увидеть график</p>';
   chart.onclick=event=>{
     const bar=event.target.closest('button[data-category]');
     if(!bar)return;
     inlineHandlers.filterCat(bar.dataset.category);
     lilacRoute('planned');
+    if (bar.dataset.entryId === undefined) return;
+    const row = [...$('planned-body').querySelectorAll('[data-eid]')]
+      .find(entry => entry.dataset.eid === bar.dataset.entryId);
+    if (!row) return;
+    row.classList.add('chart-target');
+    row.querySelector('[data-f=actual]').focus({ preventScroll: true });
+    row.scrollIntoView({ block: 'center', behavior: 'instant' });
   };
   document.querySelectorAll('[data-chart]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.chart===lilacChartMode)));
 }

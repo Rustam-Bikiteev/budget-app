@@ -36,6 +36,7 @@ for (const width of [320, 390, 1440]) {
     const expenseName = 'Оплата ремонта и дополнительных материалов для большой семейной комнаты';
     await page.evaluate(() => window.scrollTo(0, 0));
     await addExpense.click();
+    await page.locator('#q-mode-new').click();
     await page.locator('#q-name').fill(expenseName);
     const mobile = width < 480;
     for (const [selector, value] of [['#q-sum', mobile ? '99999' : '99999999'], ['#q-actual', mobile ? '12345' : '12345678']]) {

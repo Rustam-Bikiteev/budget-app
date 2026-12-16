@@ -108,19 +108,27 @@ function cloudRenderSummary() {
   $('h-free').textContent = money(remaining);
   $('h-free').classList.toggle('neg', remaining < 0);
   $('h-free-label').textContent = remaining < 0 ? 'Дефицит' : 'Остаток по факту';
-  const { totPlan, totActual, totRem } = finance.plannedTotalsFor(state.entries);
-  const over = k.allocated - totPlan;
-  $('h-left').textContent = money(k.allocated - k.spent);
-  $('h-spending-explanation').textContent = `По плану: ${money(totPlan)} − ${money(totActual)} = ${money(totRem)}. Перерасход по отдельным тратам: ${money(over)}. Остаток выделенного — сумма остатков по тратам, где план ещё не исчерпан.`;
   $('h-forecast').textContent = money(state.saved + Math.max(k.free, 0));
 
   renderBudgetChart('h-ring', 'h-legend', parts,
     `Распределение бюджета${remaining < 0 ? `. Дефицит: ${money(-remaining)}` : ''}`);
 
+  cloudRenderSpendingSummary();
+}
+
+function cloudRenderSpendingSummary() {
+  const { filtered, totPlan, totActual, totRem } = cloudPlannedTotals();
+  const allocated = sumBy(filtered, used);
+  const over = allocated - totPlan;
+  const left = allocated - totActual;
+  const scope = catById(state.catFilter)?.name ?? 'Все категории';
+  $('h-spending-scope').textContent = scope;
+  $('h-left').textContent = money(left);
+  $('h-spending-explanation').textContent = `По плану: ${money(totPlan)} − ${money(totActual)} = ${money(totRem)}. Перерасход по отдельным тратам: ${money(over)}. Остаток выделенного — сумма остатков по тратам, где план ещё не исчерпан.`;
   renderBudgetChart('h-spending-ring', 'h-spending-legend', [
-    { label: 'Потрачено', value: k.spent, color: 'var(--viz-actual)' },
-    { label: 'Остаток выделенных средств', value: k.allocated - k.spent, color: 'var(--viz-left)' },
-  ], 'Выделено на траты с учётом перерасхода');
+    { label: 'Потрачено', value: totActual, color: 'var(--viz-actual)' },
+    { label: 'Остаток выделенных средств', value: left, color: 'var(--viz-left)' },
+  ], `Выделено на траты с учётом перерасхода · ${scope}`);
 }
 
 function chartShare(value, total) {
@@ -286,6 +294,7 @@ function cloudRenderPlanned() {
     </div>`;
   }).join('');
   renderPlannedTotals();
+  cloudRenderSpendingSummary();
 }
 
 function cloudPatchPlannedRow(eid) {
@@ -470,13 +479,16 @@ async function coverFrom(src) {
 // ── потратил вне плана ───────────────────────────────────────────────────────
 
 let quickCat = null;
+let quickPurchase = false;
+let purchaseAttempt = null;
 let quickMonthId = null;
 let quickSaving = false;
 let quickBlocked = false;
 let cloudContext = 0;
 function resetCloudContext() {
   cloudContext++;
-  quickCat = quickMonthId = coverId = pad = null;
+  quickCat = quickMonthId = coverId = pad = purchaseAttempt = null;
+  quickPurchase = false;
   quickSaving = quickBlocked = false;
   $('q-error').textContent = '';
   for (const id of ['q-name', 'q-sum', 'q-actual']) $(id).value = '';
@@ -486,7 +498,38 @@ function quickSources() {
   return [{ id: 'free', title: 'Из свободных', avail: Math.max(0, calc().free) }, ...coverSources()];
 }
 
+function purchaseEntry() {
+  return state.entries.find(entry => entry.type === 'planned' && entry.planned > 0
+    && String(entry.id) === $('q-entry').value);
+}
+
+function setQuickMode(purchase) {
+  if (quickSaving) return;
+  quickPurchase = !!purchaseAttempt || (purchase && !$('q-mode-purchase').disabled);
+  clearQuickError();
+  updateQuickSource();
+  (quickPurchase ? $('q-entry') : $('q-name')).focus();
+}
+
 function updateQuickSource() {
+  if ($('q-purchase-fields')) {
+    $('q-new-entry').classList.toggle('hidden', quickPurchase);
+    $('q-purchase-fields').classList.toggle('hidden', !quickPurchase);
+    $('q-mode-purchase').setAttribute('aria-pressed', String(quickPurchase));
+    $('q-mode-new').setAttribute('aria-pressed', String(!quickPurchase));
+    $('q-mode-new').disabled = !!purchaseAttempt;
+  }
+  if (quickPurchase) {
+    const entry = purchaseEntry();
+    const amount = parseSum($('q-purchase-sum').value, 0);
+    const left = entry ? Math.round((entry.planned - entry.actual - (amount || 0)) * 100) / 100 : 0;
+    const label = left < 0 ? 'перерасход' : amount > 0 ? 'останется' : 'осталось';
+    $('q-purchase-preview').textContent = purchaseAttempt ? 'Повтор подтвердит ту же покупку, не запишет её дважды.'
+      : entry ? `${entry.name || 'Без названия'}${amount > 0 ? ' → +' + fmtAbs(amount) : ''} → ${label} ${fmtAbs(Math.abs(left))}` : '';
+    $('q-entry').disabled = $('q-purchase-sum').disabled = quickSaving || !!purchaseAttempt;
+    $('q-save').disabled = quickSaving || (!purchaseAttempt && (!entry || !(amount > 0)));
+    return;
+  }
   const outsidePlan = $('q-offplan').checked;
   $('q-source-fields').classList.toggle('hidden', !outsidePlan);
   $('q-actual-field').classList.toggle('hidden', outsidePlan);
@@ -500,7 +543,7 @@ function updateQuickSource() {
   $('q-save').disabled = quickSaving || quickBlocked || (outsidePlan && (!source || (source.id !== 'free' && shortage > 0)));
 }
 
-function openQuick(outsidePlan = false) {
+function openQuick(outsidePlan = false, preferPurchase = false) {
   if (!state.monthId || quickSaving) return;
   quickMonthId = state.monthId;
   quickCat = state.catFilter !== 'all' ? state.catFilter : defaultCat();
@@ -513,10 +556,20 @@ function openQuick(outsidePlan = false) {
     `<option value="${s.id}" ${s.id !== 'free' && s.avail <= 0 ? 'disabled' : ''}>${s.title} · ${money(s.avail)}</option>`
   ).join('');
   $('q-source').value = 'free';
+  const entries = state.entries.filter(entry => entry.type === 'planned' && entry.planned > 0);
+  const target = $('q-entry');
+  if (purchaseAttempt && purchaseAttempt.monthId !== state.monthId) purchaseAttempt = null;
+  target.innerHTML = '<option value="">Выберите трату</option>' + entries.map(entry =>
+    `<option value="${esc(String(entry.id))}">${esc(entry.name || 'Без названия')} · ${esc(catById(entry.category)?.name || 'Без категории')} · план ${money(entry.planned)}</option>`
+  ).join('');
+  target.value = purchaseAttempt ? String(purchaseAttempt.id) : '';
+  $('q-purchase-sum').value = purchaseAttempt?.amount || '';
+  $('q-mode-purchase').disabled = !purchaseAttempt && !entries.length;
+  quickPurchase = !!purchaseAttempt || (preferPurchase && entries.length > 0);
   updateQuickSource();
   renderWho();
   openModal($('sheet-overlay'));
-  $('q-name').focus();
+  (purchaseAttempt ? $('q-save') : quickPurchase ? $('q-entry') : $('q-name')).focus();
 }
 
 function closeQuick() { if (!quickSaving) closeModal($('sheet-overlay')); }
@@ -599,10 +652,57 @@ function clearQuickError() {
   for (const id of ['q-sum', 'q-actual']) $(id).removeAttribute('aria-invalid');
 }
 
+async function savePurchase() {
+  const context = cloudContext, monthId = quickMonthId;
+  const entry = purchaseEntry();
+  const amount = parseSum($('q-purchase-sum').value, 0);
+  if (!purchaseAttempt && (!entry || !(amount > 0))) return false;
+  const attempt = purchaseAttempt ||= {
+    id: entry.id, monthId, amount, revision: entry.revision,
+    actual: Math.round((entry.actual + amount) * 100) / 100,
+  };
+  quickSaving = true;
+  clearQuickError();
+  $('quick-title').focus();
+  updateQuickSource();
+  try {
+    await api.updateEntry(attempt.id, { actual: attempt.actual }, attempt.revision);
+    if (context !== cloudContext) return false;
+    purchaseAttempt = null;
+    quickSaving = false;
+    closeQuick();
+    try { await refreshData(); } catch { flash('Покупка записана. Обновите данные вручную.', true); }
+  } catch (error) {
+    if (context !== cloudContext) return false;
+    // Keep the exact absolute amount and revision for an idempotent retry
+    // when the response was lost. Never rebase an uncertain purchase.
+    if (error.code && !String(error.code).startsWith('PGRST')) {
+      purchaseAttempt = null;
+      if (['40001', 'PT409'].includes(error.code)) {
+        try {
+          await refreshData();
+          if (context !== cloudContext) return false;
+          $('q-error').textContent = 'Трата изменилась. Проверьте новый остаток и подтвердите покупку ещё раз.';
+        } catch { $('q-error').textContent = error.message; }
+      } else $('q-error').textContent = error.message;
+    } else {
+      $('q-error').textContent = 'Сохранение не подтверждено. Повторите запись той же покупки.';
+    }
+    return false;
+  } finally {
+    if (context === cloudContext) {
+      quickSaving = false;
+      updateQuickSource();
+      if (!$('sheet-overlay').classList.contains('hidden') && !$('q-save').disabled) $('q-save').focus();
+    }
+  }
+}
+
 async function saveQuick(ev) {
   ev.preventDefault();
   if (quickSaving || quickBlocked) return;
   if (!quickMonthId || state.monthId !== quickMonthId) { closeQuick(); return; }
+  if (quickPurchase) return savePurchase();
   const outsidePlan = $('q-offplan').checked;
   const v = parseSum($('q-sum').value, 0);
   const actual = outsidePlan ? v : parseSum($('q-actual').value, 0);
@@ -781,7 +881,7 @@ function installAmountPads() {
       await saveMonthAmounts({ [key]: value });
     });
   }
-  for (const [id, labelId] of [['q-sum', 'q-sum-label'], ['q-actual', 'q-actual-label']]) {
+  for (const [id, labelId] of [['q-sum', 'q-sum-label'], ['q-actual', 'q-actual-label'], ['q-purchase-sum', 'q-purchase-label']]) {
     const input = $(id);
     bindAmountPad(input, 'Новая трата', () => $(labelId).textContent, value => {
       input.value = value || '';
@@ -915,6 +1015,6 @@ document.addEventListener('keydown', e => {
 });
 
 function installCloudView() { setView({ renderSummary: cloudRenderSummary, renderMandatoryTotal: cloudRenderMandatoryTotal, renderMandatory: cloudRenderMandatory, renderTabs: cloudRenderTabs, plannedTotals: cloudPlannedTotals, remInfo: cloudRemInfo, renderPlannedTotals: cloudRenderPlannedTotals, renderPlanned: cloudRenderPlanned, patchPlannedRow: cloudPatchPlannedRow, saveEntry: cloudSaveEntry, addEntry: cloudAddEntry, renderBacklog: cloudRenderBacklog, saveBacklogEntry: cloudSaveBacklogEntry, addBacklogEntry: cloudAddBacklogEntry, entryToBacklog: cloudEntryToBacklog, periodChanged: setPeriodLabel, contextChanged: resetCloudContext }); }
-const cloudInlineHandlers = { setPaid, cycleEntryCat, cycleBacklogCat, openCover, closeCover, coverFrom, openQuick, closeQuick, updateQuickSource, saveQuick, confirmLogout, openPad, closePad, padKey, padDone, padChip, pickQuickCategory };
+const cloudInlineHandlers = { setPaid, cycleEntryCat, cycleBacklogCat, openCover, closeCover, coverFrom, openQuick, closeQuick, setQuickMode, updateQuickSource, saveQuick, confirmLogout, openPad, closePad, padKey, padDone, padChip, pickQuickCategory };
 
 export { cloudInlineHandlers, setChartPalette, sumBy, used, installCloudView, money, calc, budgetBreakdown, chartShare, openCover, closeCover, openQuick, closeQuick, initPullToRefresh, renderWho, onEscape, openPad, closePad, bindAmountPad, installAmountPads, isFullySpent, sortClosedLast };

@@ -44,6 +44,14 @@ test('Supabase adapter executes unchanged CRUD/copy/move contract through real P
   loaded = await api.getMonth(month.id);
   assert.equal(loaded.entries.find(e => e.id === reserve.id).actual, 20);
   assert.equal(loaded.entries.find(e => e.name === 'Новый расход').actual, 20);
+  const snapshot = loaded.entries.find(e => e.id === expense.id);
+  const updated = await api.updateEntry(expense.id, { actual: 110 });
+  // Snapshot-based increments must not borrow a newer revision from the SDK cache.
+  await assert.rejects(api.updateEntry(expense.id, { actual: 105 }, snapshot.revision), /Данные изменились/);
+  const afterPurchase = await api.updateEntry(expense.id, { actual: 115 }, updated.revision);
+  assert.equal(afterPurchase.actual, 115);
+  assert.equal(afterPurchase.planned, snapshot.planned);
+  loaded = await api.getMonth(month.id);
   const before = structuredClone(loaded);
   await assert.rejects(api.quickExpense({ month_id: month.id, source: 'saved', amount: 1000, category: 'one', name: 'Отказ' }), /не хватает денег/);
   assert.deepEqual(await api.getMonth(month.id), before);

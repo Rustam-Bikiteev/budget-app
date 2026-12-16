@@ -109,7 +109,8 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
     updateMonth: (id, patch) => row('update_month', { month_id: id, expected_revision: revision('months', id), ...patch }),
     deleteMonth: id => row('delete_month', { month_id: id, expected_revision: revision('months', id) }),
     createEntry: value => { const { month_id, ...fields } = entryPatch(value); return row('create_entry', { month_id, expected_revision: revision('months', month_id), is_reserve: false, ...fields }); },
-    updateEntry: (id, patch) => row('update_entry', { id, expected_revision: revision('entries', id), ...entryPatch(patch) }),
+    updateEntry: (id, patch, expectedRevision = revision('entries', id)) =>
+      row('update_entry', { id, expected_revision: expectedRevision, ...entryPatch(patch) }),
     deleteEntry: id => row('delete_entry', { id, expected_revision: revision('entries', id) }),
     entryToBacklog: id => row('entry_to_backlog', { id, expected_revision: revision('entries', id) }),
     listBacklog: () => read('backlog', q => q.order('category').order('planned', { ascending: false })),
