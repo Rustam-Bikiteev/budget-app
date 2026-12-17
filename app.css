@@ -325,7 +325,7 @@ html { overscroll-behavior-y: contain; }
 #family-invite { font-size: 14px; text-align: left; }
 #family-category-note, #account-error { margin: 0; font-size: 13px; line-height: 1.4; }
 #family-category-note { color: var(--muted); }
-[data-theme=lilac][data-lilac-page=account] #empty-state, [data-theme=lilac][data-lilac-page=account] .expense-fab { display: none; }
+[data-theme=lilac][data-lilac-page=account] #empty-state { display: none; }
 #family-error, #account-error, .login-err { color: var(--red); overflow-wrap: anywhere; }
 #family-draft { padding: 16px; background: var(--surface); border: 1px solid var(--border); }
 #family-draft label { display: block; margin: 8px 0; }

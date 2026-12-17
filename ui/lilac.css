@@ -237,6 +237,7 @@
 @media(max-width:700px){
  [data-theme=lilac]{--lilac-nav-bottom:clamp(8px,env(safe-area-inset-bottom),34px)}
  [data-theme=lilac] body{padding:0;background:#fcfcfc}
+ [data-theme=lilac] #expense-fab{right:max(16px,env(safe-area-inset-right))}
  [data-theme=lilac] #app{width:100%;min-height:100dvh;border-radius:0;padding-top:24px;padding-inline:17px}
  [data-theme=lilac] .pad-overlay{padding:12px 12px calc(12px + env(safe-area-inset-bottom));align-items:flex-end}
  [data-theme=lilac] .pad{max-height:calc(100dvh - 24px - env(safe-area-inset-bottom))}
@@ -259,7 +260,7 @@
 [data-theme=lilac] .lilac-top-heading{min-width:0}
 [data-theme=lilac] #active-household{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:none;color:inherit;text-align:left;padding:0;min-height:28px;cursor:pointer}
 [data-theme=lilac] #active-household.hidden{display:none}
-[data-theme=lilac][data-lilac-page=savings] :is(.expense-fab,.lilac-top-actions,#empty-state){display:none}
+[data-theme=lilac][data-lilac-page=savings] :is(.lilac-top-actions,#empty-state){display:none}
 @media(max-width:430px){
  [data-theme=lilac] .lilac-bottom-nav button{font-size:11px}
  [data-theme=lilac] .lilac-bottom-nav [data-page=savings]{flex:1.35;padding-inline:2px;font-size:10px}
@@ -325,3 +326,15 @@
 [data-theme=lilac] .lilac-savings-history li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:var(--metric-label-size);min-width:0}
 [data-theme=lilac] .lilac-savings-history b{font-size:var(--metric-value-size);font-weight:var(--metric-value-weight);font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
 [data-theme=lilac] input[aria-haspopup=dialog]{cursor:pointer}
+
+/* Appearance is a device preference, separate from family settings. */
+[data-theme=lilac] .budget-appearance{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:12px 16px;border:1px solid var(--border);border-radius:18px;background:var(--blue-light);font-size:14px;
+}
+[data-theme=lilac] .budget-appearance select{
+  color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:12px;
+  min-height:var(--tap-size);min-width:106px;padding:6px 9px;font:inherit;
+}
+[data-theme=lilac][data-lilac-page=account] .expense-fab:disabled,
+[data-theme=lilac][data-lilac-page=savings] .expense-fab:disabled{display:none}

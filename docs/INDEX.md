@@ -42,7 +42,7 @@
 | Обновление, pull refresh | `index.html`, `app.js` | `refreshData`, `initPullToRefresh` |
 | Прежняя IndexedDB, контракт | `storage/indexeddb.mjs` | `createIndexedDBAdapter`, `DB_VERSION`, `snapshot`, `restore` |
 | Категории и настройки семьи | `ui/family.mjs`, `supabase/migrations/002_category_removal.sql` | `renderAccount`, `editCategories`, `move_removed_categories` |
-| Экраны, навигация, «Лаванда» | `ui/lilac.js`, `ui/lilac.css`, `ui/base.css`, `app.css`, `index.html` | `lilacRoute`, `lilacRender`, `lilacTheme`; CSS по DOM |
+| Экраны, навигация, темы «Светлая» и «Вечер» | `ui/lilac.js`, `ui/lilac.css`, `ui/ember.css`, `ui/base.css`, `app.css`, `index.html` | `lilacRoute`, `installAppearance`, `lilacTheme`, `#expense-fab` |
 | Композиция / inline bridge | `shared/core.js`, `app.js`, `ui/lilac.js`, `shared/inline-bridge.mjs`; точки входа | `configureCore`, `setView`, `configureViewHooks`, `inlineHandlers`, `cloudInlineHandlers`, `registerInlineHandlers` |
 | Диалоги, фокус, подтверждение | `shared/core.js`, `ui/lilac.js`; HTML режима | `openModal`, `closeModal`, `updateModalBackground`, `openConfirm`, `execConfirm` |
 | Общие UI-примитивы, токены, касания | `shared/core.css`, `ui/base.css`, `ui/lilac.css`; HTML режима | `.dialog-surface`, `--tap-size`, `--focus-color`, `--text-body`, `#save-status` |
@@ -50,7 +50,7 @@
 | SQL, семьи, RLS, RPC, приглашения | `supabase/migrations/001_households.sql` | `budget_is_member`, `budget_create_household`, `budget_list_households`, `budget_household_details`, `budget_create_invite`, `budget_join_household`, `budget_mutate`; `households`, `household_members`, `revision` |
 | SQL, правка накоплений | `supabase/migrations/003_savings_adjustment.sql` | `months.savings_opening_balance`, `budget_mutate` → `update_month`; проверка в `database.test.cjs` |
 | SQL legacy migration / backup / rollback | `supabase/legacy/prepare.sql`, `supabase/legacy/import.sql`; `docs/ARCHITECTURE.md` | `import_legacy`, `budget_legacy`, preflight, `legacy_unsupported_real_amount`; `supabase_setup.sql` отключён; `supabase_add_transferred.sql` только историческая одиночная колонка |
-| Демо, темы, референс | `design/preview.js`, `design/demo.js`, `design/themes.css`, `design/reference.html` | [design/README.md](../design/README.md) |
+| Демо, темы, референс | `design/preview.js`, `design/demo.js`, `design/themes.css`, `ui/ember.css` (`?theme=ember` или выбор оформления), `design/reference.html` | [design/README.md](../design/README.md) |
 | Проверки, CI, выпуск Pages | `package.json`, `package-lock.json`, `playwright.config.cjs`, `.github/workflows/pages.yml`, `tests/package-pages.cjs` | `check`, `checks`, `package`, `deploy`; artifact `_site/` |
 | Локальный запуск без Supabase | `tests/e2e/server.cjs`, `design/preview.html`, `design/demo.js` | loopback `127.0.0.1:8138`; preview в памяти |
 
@@ -92,6 +92,7 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
   SDK mock с canned responses, без SQL-симулятора и внешних запросов; desktop/mobile screenshots.
 - `tests/e2e/purchase-calendar.spec.cjs`: прибавление покупки к факту без изменения плана, повтор запроса, календарь и границы года.
 - `tests/e2e/expense-period.spec.cjs`: поздняя правка факта при смене спринта, сохранение из графика в нужную строку.
+- `tests/e2e/cloud-bootstrap.spec.cjs`: переключение оформления, локальное сохранение и кнопка покупки в обеих темах.
 - `tests/e2e/lilac-layout.spec.cjs`: однострочные траты при 320/390/1440 px, длинные названия, суммы, иконки категорий из `ui/category-icons/`, фокус и контраст.
 - `tests/e2e/storage.spec.cjs`: общий `tests/storage-contract.mjs` на настоящей IndexedDB,
   rollback, миграция v1→v2, rename/reopen/backup/restore резерва; платёж без галочки резерва.

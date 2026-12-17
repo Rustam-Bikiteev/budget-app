@@ -2,7 +2,32 @@ import { inlineHandlers, showBacklog, state, cats, configureViewHooks, $, esc, f
 import { sumBy, used, money, calc, initPullToRefresh, bindAmountPad, installAmountPads, isFullySpent, sortClosedLast, onEscape } from '../app.js?v=19';
 import { plannedTotalsFor, savingsThroughPeriod, periodRange } from '../shared/domain.mjs';
 
-export function installLilacView() {
+function installAppearance(account, persistPalette){
+  const root=document.documentElement;
+  const themeColor=document.querySelector('meta[name="theme-color"]');
+  const storageKey='budget-appearance';
+  const lightColor=themeColor?.content;
+  const appearance=document.createElement('label');
+  appearance.className='budget-appearance';
+  appearance.innerHTML='<span>Тема оформления</span><select id="budget-appearance"><option value="light">Светлая</option><option value="ember">Вечер</option></select>';
+  const select=appearance.querySelector('select');
+  function apply(value){
+    const evening=value==='ember';
+    if(evening)root.dataset.palette='ember';
+    else delete root.dataset.palette;
+    select.value=evening?'ember':'light';
+    if(themeColor)themeColor.content=evening?'#141210':lightColor;
+  }
+  let preference=root.dataset.palette;
+  if(persistPalette){try{preference=localStorage.getItem(storageKey);}catch{}}
+  apply(preference);
+  select.addEventListener('change',()=>{
+    apply(select.value);
+    if(persistPalette){try{localStorage.setItem(storageKey,select.value);}catch{}}
+  });
+  account.prepend(appearance);
+}
+export function installLilacView({ persistPalette = false } = {}) {
 installAmountPads();
 /* Reference-led presentation. Storage, mutations and calculations remain native. */
 const lilacIcons={
@@ -56,6 +81,7 @@ lilacMain.append(lilacAnalytics);
 const lilacBudgetStats=$('lilac-stat-pills');
 const lilacAccount=document.createElement('section');lilacAccount.className='lilac-only lilac-account';
 lilacAccount.innerHTML='<div class="lilac-account-action" data-account-action="refresh"><span>Обновить данные</span></div><div class="lilac-account-action" data-account-action="logout"><span>Выйти из аккаунта</span></div>';
+installAppearance(lilacAccount,persistPalette);
 lilacMain.append(lilacAccount);
 const lilacOriginalHeaderActions=document.querySelector('.header-actions');
 const lilacHeaderButtons=[...lilacOriginalHeaderActions.children];

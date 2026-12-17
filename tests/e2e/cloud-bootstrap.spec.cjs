@@ -363,3 +363,76 @@ test('legacy reserve displays the unspent amount as a regular payment', async ({
   expect(await page.evaluate(() => cloudTest.fixture.calls.find(call => call.rpc === 'budget_mutate').args.payload))
     .toEqual({ id: 2, expected_revision: 1, planned: 60, actual: 60, is_reserve: false });
 });
+
+test('cloud appearance switches locally and the purchase button stays bottom right', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const date = new Date(2026, 11, 17, 12);
+  await page.clock.setFixedTime(date);
+  const family = household();
+  const period = initialPeriod(date, 'cloud');
+  const month = { id: 1, household_id: A, revision: 1, income: 100000, saved: 10000, ...period };
+  const entry = { id: 2, household_id: A, month_id: 1, revision: 1, type: 'planned', category: 'general',
+    name: 'Продукты', planned: 18000, actual: 12000 };
+  await openCloud(page, { session: { user }, households: [family], details: { [A]: family },
+    tables: { months: [month], entries: [entry] } });
+  const buy = page.locator('#expense-fab');
+  const theme = page.getByLabel('Тема оформления');
+  const nav = page.getByRole('navigation', { name: 'Разделы бюджета' });
+  const selectPage = name => nav.getByRole('button', { name, exact: true }).click();
+  async function checkPosition() {
+    await expect(buy).toBeVisible();
+    await expect(buy).toBeEnabled();
+    await expect(buy).toHaveCSS('position', 'fixed');
+    const box = await buy.boundingBox(), navBox = await nav.boundingBox(), viewport = page.viewportSize();
+    expect(viewport.width - box.x - box.width).toBeLessThan(35);
+    expect(navBox.y - box.y - box.height).toBeGreaterThanOrEqual(10);
+    expect(navBox.y - box.y - box.height).toBeLessThan(32);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+  }
+  await expect(page.locator('#lilac-analytics-free')).toBeVisible();
+  await checkPosition();
+  await account(page);
+  await expect(theme).toHaveValue('light');
+  await theme.selectOption('ember');
+  await expect(page.locator('html')).toHaveAttribute('data-palette', 'ember');
+  await expect(page.locator('#app')).toHaveCSS('background-color', 'rgb(20, 18, 16)');
+  expect(await page.evaluate(() => cloudTest.fixture.calls.some(c => c.rpc === 'budget_mutate'))).toBe(false);
+  await page.reload();
+  await expect(page.locator('#lilac-analytics-free')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-palette', 'ember');
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await checkPosition();
+  await buy.click();
+  await expect(page.locator('#sheet-overlay')).toBeVisible();
+  await expect(page.locator('#q-mode-purchase')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#sheet-overlay')).toBeHidden();
+  await page.setViewportSize({ width: 320, height: 760 });
+  for (const screen of ['Траты', 'Обязательные платежи', 'Будущие покупки', 'Накопления']) {
+    await selectPage(screen);
+    await checkPosition();
+  }
+  await account(page);
+  await expect(theme).toHaveValue('ember');
+  await theme.selectOption('light');
+  await expect(page.locator('html')).not.toHaveAttribute('data-palette', 'ember');
+  await expect(page.locator('#app')).toHaveCSS('background-color', 'rgb(252, 252, 252)');
+  await checkPosition();
+  await page.reload();
+  await expect(page.locator('html')).not.toHaveAttribute('data-palette', 'ember');
+  await checkPosition();
+});
+
+test('the Evening demo shares settings but never changes the real preference', async ({ page }) => {
+  await page.goto('/design/preview.html?theme=ember');
+  await expect(page.locator('#lilac-analytics-free')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-palette', 'ember');
+  await expect(page.locator('#expense-fab')).toHaveCSS('position', 'fixed');
+  await account(page);
+  await page.getByLabel('Тема оформления').selectOption('light');
+  await expect(page.locator('html')).not.toHaveAttribute('data-palette', 'ember');
+  expect(await page.evaluate(() => localStorage.getItem('budget-appearance'))).toBeNull();
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-palette', 'ember');
+});

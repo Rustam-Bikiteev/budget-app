@@ -3,7 +3,7 @@ import * as core from '../shared/core.js';
 import { closeCalendar, showBacklog, state, configureCore, $, flash, loadAll, loadCurrentMonth, renderAll, deleteEntry, closeConfirm, renderBacklog, entryToBacklog } from '../shared/core.js';
 import * as cloudView from '../app.js?v=19';
 import { openCover, closeCover, openQuick, closeQuick, renderWho, openPad, closePad } from '../app.js?v=19';
-import { installLilacView } from '../ui/lilac.js?v=27';
+import { installLilacView } from '../ui/lilac.js?v=28';
 import { registerInlineHandlers } from '../shared/inline-bridge.mjs';
 /* In-memory implementation of the existing storage contract. No production API. */
 const initialCategories = [
