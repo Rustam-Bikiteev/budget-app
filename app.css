@@ -250,7 +250,7 @@ button.rem:disabled { opacity: 1; cursor: default; }
 .mini-btn.back { color: var(--amber); }
 .mini-btn.back:hover { background: var(--amber-light); }
 .category-moved { animation: category-arrival 1.8s ease-out; }
-.expense-name-display, .expense-key { display: none; }
+.expense-name-display, .expense-key, .planned-total-caption { display: none; }
 .backlog-header { cursor: default; }
 .backlog-toggle {
   border: 0; background: transparent; color: inherit; font: inherit;

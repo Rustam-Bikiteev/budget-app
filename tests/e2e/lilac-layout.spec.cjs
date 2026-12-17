@@ -84,7 +84,7 @@ for (const width of [320, 390, 1440]) {
       const headings = [...document.querySelectorAll('.expense-key > span')];
       const totals = [...document.querySelectorAll('#planned-foot .r')];
       return {
-        headersAndTotalsAligned: [headings, totals].every(fields =>
+        headersAndTotalsAligned: (innerWidth > 480 ? [headings, totals] : [headings]).every(fields =>
           fields.length === cells.length && fields.every((field, i) =>
             Math.abs(horizontalCenter(field) - horizontalCenter(cells[i])) <= 1)),
         oneLine, inputsFit,
@@ -159,3 +159,39 @@ test('Lilac category targets and calculator text stay distinguishable', async ({
   ]);
   expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
 });
+
+for (const theme of ['lilac', 'ember']) {
+  test(`expense totals fit a narrow screen without overlap in ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto('/design/preview.html?theme=' + theme);
+    await page.locator('.lilac-bottom-nav [data-page=planned]').click();
+    // Two fictional entries in one filter stress the total, not the house data.
+    await page.evaluate(async () => {
+      await api.updateEntry(21, { planned: 620000, actual: 440000 });
+      await api.updateEntry(25, { planned: 400000, actual: 274000 });
+      await refreshData();
+    });
+    await page.getByRole('button', { name: 'Общие', exact: true }).click();
+    const footer = page.locator('#planned-foot');
+    await expect(footer.locator('.planned-total-caption')).toHaveText(['План', 'Факт', 'Осталось']);
+    await expect(footer.locator('.planned-total-value')).toHaveText([/1\s*020\s*000 ₽/, /714\s*000 ₽/, /306\s*000 ₽/]);
+    const geometry = await footer.evaluate(element => {
+      const bound = element.getBoundingClientRect();
+      const values = [...element.querySelectorAll('.planned-total-value')];
+      const rects = values.map(value => {
+        const range = document.createRange();
+        range.selectNodeContents(value);
+        return range.getBoundingClientRect();
+      });
+      return {
+        compact: bound.height < 59,
+        fits: rects.every((rect, i) => {
+          const cell = values[i].getBoundingClientRect();
+          return rect.left >= cell.left - 1 && rect.right <= cell.right + 1 && rect.right <= bound.right;
+        }),
+        separated: rects.slice(1).every((rect, i) => rect.left > rects[i].right),
+      };
+    });
+    expect(geometry).toEqual({ compact: true, fits: true, separated: true });
+  });
+}

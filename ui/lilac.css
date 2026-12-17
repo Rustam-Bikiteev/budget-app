@@ -120,7 +120,7 @@
 [data-theme=lilac] .add-row.split{flex-direction:column;gap:9px}
 [data-theme=lilac] .add-btn,[data-theme=lilac] .add-btn.quick{border:0;background:#282928;color:#fff;border-radius:30px;font-size:13px;font-weight:400;min-height:48px}
 [data-theme=lilac] .add-btn.quick{background:#ccdc83;color:#252725}
-[data-theme=lilac] .tfoot.r-plan{display:grid;grid-template-columns:var(--expense-columns);align-items:center;background:#eee;border-radius:12px;padding:8px 4px;margin:0 0 10px;gap:2px;min-height:0}
+[data-theme=lilac] .tfoot.r-plan{display:grid;grid-template-columns:var(--expense-columns);grid-template-rows:auto;align-items:center;background:#eee;border-radius:12px;padding:8px 4px;margin:0 0 10px;gap:2px;min-height:0}
 [data-theme=lilac] .tfoot.r-plan>div{font-size:11px;padding:0;min-width:0}
 [data-theme=lilac] .tfoot.r-plan>div:empty{display:block}
 [data-theme=lilac] .tfoot.r-plan .r{text-align:center;white-space:nowrap}
@@ -251,7 +251,12 @@
  [data-theme=lilac] [data-lilac-panel=planned]{--expense-number:40px;--expense-remaining:54px}
  [data-theme=lilac] .row.r-plan{--metric-value-size:var(--text-caption)}
  [data-theme=lilac] .row.r-plan>.ci:is([data-f=planned],[data-f=actual]),[data-theme=lilac] .row.r-plan>.rem{padding-inline:1px}
- [data-theme=lilac] .row.r-plan>.rem,[data-theme=lilac] .tfoot.r-plan .r{font-size:10px}
+ [data-theme=lilac] .row.r-plan>.rem{font-size:10px}
+ [data-theme=lilac] .tfoot.r-plan{grid-template-columns:minmax(max-content,1fr) repeat(3,minmax(0,1.35fr));gap:6px;padding:8px}
+ [data-theme=lilac] .tfoot.r-plan>div:empty{display:none}
+ [data-theme=lilac] .tfoot.r-plan .r{white-space:normal;font-variant-numeric:tabular-nums}
+ [data-theme=lilac] .planned-total-caption{display:block;color:var(--muted);font-size:10px;font-weight:400;margin-bottom:2px}
+ [data-theme=lilac] .planned-total-value{display:block;overflow-wrap:anywhere}
 }
 
 [data-theme=lilac] .lilac-analytics .budget-donut{width:100%;max-width:180px;justify-self:center}

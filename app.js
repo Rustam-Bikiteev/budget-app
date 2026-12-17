@@ -250,8 +250,9 @@ function cloudRenderPlannedTotals() {
   $('planned-total').textContent = filtered.length ? `потрачено ${money(totActual)} · план ${money(totPlan)}` : '';
   $('planned-foot').innerHTML = filtered.length > 1 ? `
     <div></div><div>Итого (${filtered.length})</div>
-    <div class="r">${money(totPlan)}</div><div class="r">${money(totActual)}</div>
-    <div class="r ${totRem >= 0 ? 'pos' : 'neg'}">${money(totRem)}</div><div></div><div></div>` : '';
+    <div class="r"><small class="planned-total-caption">План</small><span class="planned-total-value">${money(totPlan)}</span></div>
+    <div class="r"><small class="planned-total-caption">Факт</small><span class="planned-total-value">${money(totActual)}</span></div>
+    <div class="r ${totRem >= 0 ? 'pos' : 'neg'}"><small class="planned-total-caption">Осталось</small><span class="planned-total-value">${money(totRem)}</span></div><div></div><div></div>` : '';
   $('planned-foot').classList.toggle('hidden', filtered.length < 2);
 }
 
