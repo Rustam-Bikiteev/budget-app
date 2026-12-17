@@ -245,17 +245,6 @@ function cloudRemInfo(e) {
 const isFullySpent = e => e.planned > 0 && e.actual === e.planned;
 const offPlan = e => e.planned === 0 && e.actual > 0;
 
-function entryProgress(e) {
-  const remaining = Math.max(0, e.planned - e.actual);
-  const total = used(e) || 1;
-  const within = Math.min(e.planned, e.actual) / total * 100;
-  const over = Math.max(0, e.actual - e.planned) / total * 100;
-  const left = remaining / total * 100;
-  return `<div class="entry-progress" role="img" aria-label="План: ${money(e.planned)}. Факт: ${money(e.actual)}. Осталось: ${money(e.planned - e.actual)}" title="${esc(e.name || 'Трата')}: ${money(e.actual)} из ${money(e.planned)}">
-    <i class="progress-actual" style="width:${within}%"></i><i class="progress-over" style="width:${over}%"></i><i class="progress-left" style="width:${left}%"></i>
-  </div>`;
-}
-
 function cloudRenderPlannedTotals() {
   const { filtered, totPlan, totActual, totRem } = plannedTotals();
   $('planned-total').textContent = filtered.length ? `потрачено ${money(totActual)} · план ${money(totPlan)}` : '';
@@ -290,7 +279,6 @@ function cloudRenderPlanned() {
         <button type="button" class="rem ${r.cls}" title="Осталось: ${r.text}" aria-label="Остаток: ${esc(e.name || 'Без названия')}. ${esc(r.text)}${e.actual > e.planned ? '. Покрыть перерасход' : ''}" ${e.actual > e.planned ? '' : 'disabled'} onclick="openCover(${id})">${r.text}</button>
         ${rowActions(id, false, e.name)}
       </div>
-      ${entryProgress(e)}
     </div>`;
   }).join('');
   renderPlannedTotals();
@@ -318,7 +306,6 @@ function cloudPatchPlannedRow(eid) {
   const closed = isFullySpent(e);
   const orderChanged = card.classList.contains('is-fully-spent') !== closed;
   card.classList.toggle('is-fully-spent', closed);
-  card.querySelector('.entry-progress').outerHTML = entryProgress(e);
   if (orderChanged) repositionPlannedCard(card);
   renderPlannedTotals();
 }

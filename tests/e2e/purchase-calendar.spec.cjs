@@ -18,7 +18,11 @@ test('the purchase button adds to the chosen fact without changing its plan', as
   await purchaseDraft(page);
   await page.getByRole('button', { name: 'Записать', exact: true }).click();
   await expect(page.locator('#sheet-overlay')).toBeHidden();
-  await expect(page.getByRole('button', { name: /^Продукты План/ })).toHaveText(/План 18\s*000 ₽ · Факт 12\s*950 ₽ · Осталось 5\s*050 ₽/);
+  await page.getByRole('button', { name: /^Запланировано/ }).click();
+  await expect(page.getByRole('textbox', { name: 'План: Продукты', exact: true })).toHaveValue('18000');
+  await expect(page.getByRole('textbox', { name: 'Факт: Продукты', exact: true })).toHaveValue('12950');
+  const product = page.locator('#planned-body .row').filter({ has: page.getByRole('textbox', { name: 'Название: Продукты', exact: true }) });
+  await expect(product.locator('.rem')).toHaveText(/5\s*050/);
   expect(await page.evaluate(() => state.entries.filter(row => row.name === 'Продукты').length)).toBe(1);
 });
 
@@ -79,7 +83,7 @@ test('calendar foregrounds actual dates and preserves year transitions and copy'
   await expect(label).toContainText('25 дек – 9 янв');
   await expect(page.locator('#copy-cb')).toBeChecked();
   await page.getByRole('button', { name: 'Создать бюджет' }).click();
-  await expect(page.getByRole('button', { name: /^Продукты План/ })).toContainText('Факт 0 ₽');
+  await expect(page.getByRole('button', { name: /^Запланировано/ })).toContainText('Потрачено 0 ₽');
   await label.click();
   await expect(crossYear).toHaveAttribute('aria-pressed', 'true');
   await expect(nearby.getByRole('button', { name: /10\.12\.2026/ })).toHaveAttribute('aria-current', 'date');

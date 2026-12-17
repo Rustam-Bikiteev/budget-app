@@ -79,23 +79,6 @@ test('deficit remains explicit and empty charts have no invalid gradient', () =>
   }
 });
 
-test('row bars highlight only the overspent part of actual amounts', () => {
-  const app = setup();
-  const widths = code => [...app.run(code).matchAll(/width:([\d.]+)%/g)].map(match => Number(match[1]));
-  assert.deepEqual(widths('entryProgress({planned:6000,actual:2400})'), [40, 0, 60]);
-  assert.deepEqual(widths('entryProgress({planned:100,actual:25})'), [25, 0, 75]);
-  const [within, over, left] = widths('entryProgress({planned:100,actual:150})');
-  assert.ok(Math.abs(within - 200 / 3) < 1e-9);
-  assert.ok(Math.abs(over - 100 / 3) < 1e-9);
-  assert.equal(left, 0);
-  assert.match(app.run('entryProgress({planned:100,actual:150})'), /class="progress-over"/);
-  assert.deepEqual(widths('entryProgress({planned:100,actual:100})'), [100, 0, 0]);
-  assert.deepEqual(widths('entryProgress({planned:100,actual:0})'), [0, 0, 100]);
-  assert.deepEqual(widths('entryProgress({planned:0,actual:50})'), [0, 100, 0]);
-  assert.deepEqual(widths('entryProgress({planned:0,actual:0})'), [0, 0, 0]);
-});
-
-
 test('demo separates original plan, allocation with overspend and both remainders', () => {
   const app = setup(165000);
   app.run(`

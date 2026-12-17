@@ -7,7 +7,6 @@
   --viz-actual: #1d4ed8;
   --viz-left: #0f6b63;
   --viz-over: #be123c;
-  --viz-over-pattern: repeating-linear-gradient(135deg, #be123c 0 3px, #fecdd3 3px 5px);
   --viz-mandatory: #475569;
   --viz-saved: #7c3aed;
 }
@@ -251,12 +250,6 @@ button.rem:disabled { opacity: 1; cursor: default; }
 .mini-btn.back { color: var(--amber); }
 .mini-btn.back:hover { background: var(--amber-light); }
 .category-moved { animation: category-arrival 1.8s ease-out; }
-.entry-progress { display: flex; height: 6px; background: #e2e8f0; border-radius: 3px; overflow: hidden; margin: 0 8px 5px; }
-.entry-progress i { display: block; height: 100%; }
-.entry-progress i + i { box-shadow: inset 1px 0 #fff; }
-.progress-actual { background: var(--viz-actual); }
-.progress-left { background: var(--viz-left); }
-.progress-over { background: var(--viz-over-pattern); }
 .expense-name-display, .expense-key { display: none; }
 .backlog-header { cursor: default; }
 .backlog-toggle {

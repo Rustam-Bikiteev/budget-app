@@ -4,7 +4,7 @@ for (const mobile of [false, true]) {
   test.describe(mobile ? 'mobile spending' : 'desktop spending', () => {
     test.use(mobile ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
       : { viewport: { width: 1280, height: 800 } });
-    test('category totals agree and a chart expense opens the exact row', async ({ page }) => {
+    test('category totals agree and the plan summary opens expenses', async ({ page }) => {
       await page.goto('/design/preview.html?theme=lilac');
       const nav = page.locator('.lilac-bottom-nav');
       const spending = page.locator('#spending-disclosure');
@@ -30,28 +30,12 @@ for (const mobile of [false, true]) {
       await choose(nav.getByRole('button', { name: 'Главная', exact: true }));
       await expect(free).toHaveText(/40\s*600 ₽/);
 
-      // Identical titles in the same category must not resolve to the first row.
-      const id = await page.evaluate(async () => {
-        const { id } = await api.createEntry({
-          month_id: state.monthId, type: 'planned', category: 'shared',
-          name: 'Продукты', planned: 135, actual: 10,
-        });
-        await refreshData();
-        return id;
-      });
-      const bar = page.getByRole('button', { name: /^Продукты План 135 ₽/ });
-      await expect(bar).toHaveAttribute('data-entry-id', String(id));
-      if (mobile) await bar.tap();
-      else {
-        await bar.focus();
-        await page.keyboard.press('Enter');
-      }
-      const row = page.locator(`#planned-body [data-eid="${id}"]`);
-      await expect(row).toHaveClass(/chart-target/);
-      await expect(row).toBeInViewport();
-      await expect(row.locator('[data-f=actual]')).toBeFocused();
-      await expect(page.locator('#pad-overlay')).toBeHidden();
-      await expect(tabs.getByRole('button', { name: 'Общие', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      const plan = page.getByRole('button', { name: /Запланировано.*46\s*500/ });
+      await expect(plan.locator('.lilac-plan-track')).toBeVisible();
+      if (mobile) await plan.tap();
+      else await plan.press('Enter');
+      await expect(page.locator('.lilac-page-title')).toHaveText('Траты');
+      await expect(ring).toHaveAttribute('aria-label', /Потрачено: 23\s*150 ₽/);
     });
   });
 }
@@ -135,12 +119,6 @@ test('cloud UI: new period, expense edit, cover overspend, move purchase', async
   await expect(row.locator('[data-f=name]')).toHaveCSS('color', 'rgb(110, 110, 118)');
   await expect(row.locator('[data-f=actual]')).toHaveCSS('color', 'rgb(110, 110, 118)');
 
-  await nav.getByRole('button', { name: 'Главная', exact: true }).click();
-  const closedChart = page.getByRole('button', { name: /Тестовая покупка План.*Осталось/ });
-  await expect(closedChart).toHaveClass(/is-fully-spent/);
-  await expect(closedChart.locator('.lilac-bar-values')).toHaveCSS('color', 'rgb(110, 110, 118)');
-  await nav.getByRole('button', { name: 'Траты', exact: true }).click();
-
   await row.getByRole('button', { name: 'В будущие покупки: Тестовая покупка', exact: true }).click();
   await expect(page.locator('#confirm-overlay')).toBeVisible();
   await page.locator('#confirm-ok').click();
@@ -157,42 +135,30 @@ test('cloud UI: new period, expense edit, cover overspend, move purchase', async
   await expect(totalSavings).toHaveValue(/36\s000/);
 });
 
-test('closed expenses and categories follow open ones on both screens', async ({ page }) => {
+test('closed expenses follow open ones with and without filters', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/design/preview.html?theme=lilac');
   const nav = page.locator('.lilac-bottom-nav');
-  const chartNames = page.locator('#lilac-bars .lilac-bar-name');
   const rowNames = page.locator('#planned-body .expense-name-display');
   const [groceries, cafe, personal, transport, weekend] = [
     'Продукты', 'Кафе и рестораны', 'Личные покупки', 'Транспорт', 'Выходные вместе',
   ];
   const actual = name => page.getByRole('textbox', { name: `Факт: ${name}`, exact: true });
 
-  await expect(chartNames).toHaveText([groceries, cafe, personal, transport, weekend]);
   await nav.getByRole('button', { name: 'Траты', exact: true }).click();
   await expect(rowNames).toHaveText([cafe, transport, groceries, weekend, personal]);
 
   await setAmount(page, actual(groceries), '18000');
   await expect(rowNames).toHaveText([cafe, transport, weekend, personal, groceries]);
   await expect(actual(groceries)).toBeFocused();
-  await nav.getByRole('button', { name: 'Главная', exact: true }).click();
-  await expect(chartNames).toHaveText([cafe, personal, transport, weekend, groceries]);
-
-  await page.getByRole('button', { name: /^Выходные вместе План/ }).click();
+  await page.getByRole('button', { name: 'Общие', exact: true }).click();
   await expect(rowNames).toHaveText([weekend, groceries]);
   await setAmount(page, actual(weekend), '7000');
   await expect(rowNames).toHaveText([groceries, weekend]);
-  await nav.getByRole('button', { name: 'Главная', exact: true }).click();
-  await page.getByRole('button', { name: 'По категориям', exact: true }).click();
-  await expect(chartNames).toHaveText(['Рустам', 'Настя', 'Общие']);
-
-  await page.getByRole('button', { name: /^Общие План/ }).click();
   await setAmount(page, actual(weekend), '7500');
   await expect(rowNames).toHaveText([weekend, groceries]);
   await page.getByRole('button', { name: 'Все', exact: true }).click();
   await expect(rowNames).toHaveText([cafe, transport, weekend, personal, groceries]);
-  await nav.getByRole('button', { name: 'Главная', exact: true }).click();
-  await expect(chartNames).toHaveText(['Рустам', 'Общие', 'Настя']);
 });
 
 function readStore(page, name) {
@@ -340,22 +306,18 @@ async function controlNextWrite(page, method) {
 }
 
 
-test('home opens the matching expense category and browser Back returns home', async ({ page }) => {
+test('home omits per-expense charts and Back returns from expenses', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
-  await page.goto('/design/preview.html?theme=lilac');
-  const cafe = page.getByRole('button', { name: /Кафе и рестораны.*План/ });
-  await expect(cafe).toContainText(/План 6\s*000 ₽ · Факт 2\s*400 ₽ · Осталось 3\s*600 ₽/);
-  await expect(page.locator('.lilac-chart-legend + #lilac-bars')).toBeVisible();
-  await expect(cafe.locator('.lilac-bar-actual')).toHaveAttribute('style', 'width:40%');
-  await expect(cafe.locator('.lilac-bar-left')).toHaveAttribute('style', 'width:60%');
-  await page.getByRole('button', { name: 'По категориям' }).click();
-  const category = page.locator('.lilac-bar').first();
-  await expect(category).toContainText(/План .*Факт/);
-  const name = await category.locator('.lilac-bar-name').textContent();
-  await category.click();
-  await expect(page.locator('#cat-tabs .cat-tab.active')).toHaveText(name);
-  await page.goBack();
-  await expect(page.locator('.lilac-page-title')).toHaveText('Бюджет');
+  for (const theme of ['lilac', 'ember']) {
+    await page.goto('/design/preview.html?theme=' + theme);
+    await expect(page.locator('#lilac-bars')).toHaveCount(0);
+    await expect(page.locator('#lilac-analytics-free')).toHaveText(/40\s*600 ₽/);
+    await expect(page.locator('#lilac-total-remaining')).toHaveText(/77\s*050 ₽/);
+    await page.getByRole('button', { name: /Запланировано.*46\s*500/ }).click();
+    await expect(page.locator('#planned-body .expense-name-display').first()).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('.lilac-page-title')).toHaveText('Бюджет');
+  }
 });
 
 test('the same calculator opens for amounts on narrow screens', async ({ page }, testInfo) => {
@@ -430,13 +392,24 @@ test('quick expense validates amounts and Back preserves a pending draft', async
   expect(await page.evaluate(() => state.entries.filter(row => row.name === 'Проверка повтора').length)).toBe(1);
 });
 
-test('partial coverage shows the debit and the remaining overrun', async ({ page }) => {
-  await page.goto('/design/preview.html?theme=lilac');
-  await setAmount(page, page.locator('#saved-inp'), '100');
-  await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Траты', exact: true }).click();
-  await page.getByRole('button', { name: /Остаток: Транспорт/ }).click();
-  const cover = page.getByRole('button', { name: /Из отложенных/ });
-  await expect(cover).toContainText(/Спишется 100 ₽.*останется отложено 0 ₽.*остаток перерасхода 500 ₽/);
-  await cover.click();
-  await expect(page.getByRole('button', { name: /Остаток: Транспорт/ })).toHaveText(/−500/);
+test('spending keeps row amounts without bars and can cover an overrun', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const theme of ['lilac', 'ember']) {
+    await page.goto('/design/preview.html?theme=' + theme);
+    await setAmount(page, page.locator('#saved-inp'), '100');
+    await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Траты', exact: true }).click();
+    const rows = page.locator('#planned-body');
+    const overrun = page.getByRole('button', { name: /Остаток: Транспорт/ });
+    await expect(rows.locator('.entry-progress')).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: 'План: Транспорт' })).toHaveValue('3500');
+    await expect(page.getByRole('textbox', { name: 'Факт: Транспорт' })).toHaveValue('4100');
+    await expect(overrun).toHaveText(/−600/);
+    await expect(overrun).toHaveClass(/neg/);
+    await overrun.click();
+    const cover = page.getByRole('button', { name: /Из отложенных/ });
+    await expect(cover).toContainText(/Спишется 100 ₽.*останется отложено 0 ₽.*остаток перерасхода 500 ₽/);
+    await cover.click();
+    await expect(overrun).toHaveText(/−500/);
+    await expect(rows.locator('.entry-progress')).toHaveCount(0);
+  }
 });

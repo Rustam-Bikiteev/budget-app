@@ -9,8 +9,6 @@ for (const width of [320, 390, 1440]) {
 
     const nav = page.locator('.lilac-bottom-nav');
     const addExpense = page.getByRole('button', { name: 'Добавить трату', exact: true });
-    const firstExpense = page.locator('.lilac-bar').first();
-    const categories = page.getByRole('button', { name: 'По категориям', exact: true });
     const shares = page.locator('#h-legend .chart-share');
     await expect(shares).toHaveCount(4);
     for (const share of await shares.all()) {
@@ -22,16 +20,6 @@ for (const width of [320, 390, 1440]) {
     expect(fabBox.y).toBeGreaterThan(844 / 2);
     expect(fabBox.y + fabBox.height).toBeLessThan((await nav.boundingBox()).y);
     expect(fabBox.width).toBe(fabBox.height);
-
-    // Put the next Tab target behind the fixed navigation on purpose.
-    await firstExpense.evaluate(element => {
-      window.scrollBy(0, element.getBoundingClientRect().bottom - innerHeight + 20);
-    });
-    await categories.evaluate(button => button.focus({ preventScroll: true }));
-    await page.keyboard.press('Tab');
-    await expect(firstExpense).toBeFocused();
-    const focusedBox = await firstExpense.boundingBox();
-    expect(focusedBox.y + focusedBox.height + 4).toBeLessThan((await nav.boundingBox()).y);
 
     const expenseName = 'Оплата ремонта и дополнительных материалов для большой семейной комнаты';
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -88,14 +76,24 @@ for (const width of [320, 390, 1440]) {
         measure.remove();
         return width <= available + 0.5;
       });
+      const horizontalCenter = field => {
+        const { left, width } = field.getBoundingClientRect();
+        return left + width / 2;
+      };
+      const cells = [...inputs, remaining];
+      const headings = [...document.querySelectorAll('.expense-key > span')];
+      const totals = [...document.querySelectorAll('#planned-foot .r')];
       return {
+        headersAndTotalsAligned: [headings, totals].every(fields =>
+          fields.length === cells.length && fields.every((field, i) =>
+            Math.abs(horizontalCenter(field) - horizontalCenter(cells[i])) <= 1)),
         oneLine, inputsFit,
         remainingFits: remaining.scrollWidth <= remaining.clientWidth,
-        aligned: [...inputs, remaining].every(field => getComputedStyle(field).textAlign === 'right'),
+        aligned: [...inputs, remaining].every(field => getComputedStyle(field).textAlign === 'center'),
         pageFits: document.documentElement.scrollWidth <= innerWidth,
       };
     });
-    expect(layout).toEqual({ oneLine: true, inputsFit: true, remainingFits: true, aligned: true, pageFits: true });
+    expect(layout).toEqual({ headersAndTotalsAligned: true, oneLine: true, inputsFit: true, remainingFits: true, aligned: true, pageFits: true });
     await row.locator('.name-cell').click();
     await expect(nameField).toBeFocused();
     await expect(nameField).toHaveValue(expenseName);

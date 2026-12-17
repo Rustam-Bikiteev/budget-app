@@ -1,9 +1,9 @@
 const { test, expect } = require('./fixtures.cjs');
 
-test('a late expense save stays in its sprint and the chart edits the selected sprint', async ({ page }) => {
+test('a late expense save stays in its sprint and the plan card opens the selected sprint', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/design/preview.html?theme=lilac');
-  const chartExpense = page.getByRole('button', { name: /^Продукты План/ });
+  const planCard = page.getByRole('button', { name: /^Запланировано/ });
   const expense = page.locator('#planned-body .row').filter({
     has: page.getByRole('textbox', { name: 'Название: Продукты', exact: true }),
   });
@@ -32,18 +32,19 @@ test('a late expense save stays in its sprint and the chart edits the selected s
     }));
   }
 
-  await expect(chartExpense).toContainText(/Факт 12\s*450 ₽/);
+  await expect(planCard).toContainText(/Потрачено 23\s*150 ₽/);
   const firstSprint = await getSprint();
   await shiftSprint('Следующий');
   await expect(page.locator('#copy-cb')).toBeChecked();
   await page.getByRole('button', { name: 'Создать бюджет', exact: true }).click();
-  await expect(chartExpense).toContainText('Факт 0 ₽');
+  await expect(planCard).toContainText('Потрачено 0 ₽');
   const nextSprint = await getSprint();
   expect(nextSprint.entry).not.toBe(firstSprint.entry);
 
   await shiftSprint('Предыдущий');
-  await expect(chartExpense).toContainText(/Факт 12\s*450 ₽/);
-  await chartExpense.click();
+  await expect(planCard).toContainText(/Потрачено 23\s*150 ₽/);
+  await planCard.click();
+  await expect(actual).toHaveValue('12450');
   await page.evaluate(() => {
     const updateEntry = api.updateEntry;
     window.expenseWrites = [];
@@ -60,13 +61,13 @@ test('a late expense save stays in its sprint and the chart edits the selected s
   await expect(status).toHaveText('Сохраняется');
   await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Главная', exact: true }).click();
   await shiftSprint('Следующий');
-  await expect(chartExpense).toContainText('Факт 0 ₽');
+  await expect(planCard).toContainText('Потрачено 0 ₽');
   await page.evaluate(() => window.releaseExpenseWrite());
   await expect(status).toHaveText('Сохранено');
   await expect(remaining).toHaveText('0 ₽');
-  await expect(chartExpense).toContainText('Факт 0 ₽');
+  await expect(planCard).toContainText('Потрачено 0 ₽');
 
-  await chartExpense.click();
+  await planCard.click();
   await expect(expense).toHaveAttribute('data-eid', String(nextSprint.entry));
   await expect(actual).toHaveValue('');
   await setActual('14000');
