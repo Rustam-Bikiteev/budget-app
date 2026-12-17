@@ -252,7 +252,9 @@
  [data-theme=lilac] .row.r-plan{--metric-value-size:var(--text-caption)}
  [data-theme=lilac] .row.r-plan>.ci:is([data-f=planned],[data-f=actual]),[data-theme=lilac] .row.r-plan>.rem{padding-inline:1px}
  [data-theme=lilac] .row.r-plan>.rem{font-size:10px}
- [data-theme=lilac] .tfoot.r-plan{grid-template-columns:minmax(max-content,1fr) repeat(3,minmax(0,1.35fr));gap:6px;padding:8px}
+ [data-theme=lilac] .tfoot.r-plan{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 6px;padding:6px 8px;line-height:1.2}
+ [data-theme=lilac] .tfoot.r-plan>div{padding:0!important}
+ [data-theme=lilac] .tfoot.r-plan>div:nth-child(2){grid-column:1/-1}
  [data-theme=lilac] .tfoot.r-plan>div:empty{display:none}
  [data-theme=lilac] .tfoot.r-plan .r{white-space:normal;font-variant-numeric:tabular-nums}
  [data-theme=lilac] .planned-total-caption{display:block;color:var(--muted);font-size:10px;font-weight:400;margin-bottom:2px}
