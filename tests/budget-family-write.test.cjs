@@ -1,0 +1,77 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {randomUUID}=require('node:crypto');
+const {PGlite}=require('@electric-sql/pglite');
+const read=file=>fs.readFileSync(path.resolve(__dirname,'..',file),'utf8');
+
+test('only scoped planned-entry writes, durable replay and revision bump',async t=>{
+  const db=new PGlite(); t.after(()=>db.close());
+  await db.exec(read('tests/fixtures/budget-auth.sql'));
+  await db.exec(read('supabase/migrations/001_households.sql'));
+  await db.exec('CREATE ROLE service_role NOLOGIN BYPASSRLS');
+  await db.exec(read('api/family-write/install.sql'));
+  const a=randomUUID(),b=randomUUID(), buy='a'.repeat(64), edit='b'.repeat(64), expired='c'.repeat(64);
+  await db.query("INSERT INTO public.households(id,name) VALUES($1,'A'),($2,'B')",[a,b]);
+  await db.query('INSERT INTO public.months(household_id,year,month,half,income) VALUES($1,2026,12,1,10000),($2,2026,12,1,3000)',[a,b]);
+  await db.query("INSERT INTO public.entries(household_id,month_id,type,category,planned,name) SELECT household_id,id,'planned','general',1700,'Flowers' FROM public.months ORDER BY id");
+  await db.query("INSERT INTO public.entries(household_id,month_id,type,category,planned,name) SELECT household_id,id,'mandatory','general',200,'Rent' FROM public.months WHERE household_id=$1",[a]);
+  await db.query("INSERT INTO budget_dot_write.binding(household_id) VALUES($1)",[a]);
+  await db.query("INSERT INTO budget_dot_write.keys(digest,scope,expires_at) VALUES($1,'purchase',statement_timestamp()+interval '1 minute'),($2,'amounts',statement_timestamp()+interval '1 minute')",[buy,edit]);
+  await db.query("INSERT INTO budget_dot_write.keys(digest,scope,issued_at,expires_at) VALUES($1,'purchase',statement_timestamp()-interval '2 minutes',statement_timestamp()-interval '1 minute')",[expired]);
+  await db.exec('SET ROLE budget_dot_writer_role');
+  assert.equal((await db.query('SELECT id FROM public.entries')).rows.length,1);
+  await assert.rejects(db.exec("UPDATE public.entries SET name='other'"),/permission denied/);
+  await assert.rejects(db.exec('UPDATE public.months SET income=1'),/permission denied/);
+  await assert.rejects(db.exec('DELETE FROM public.entries'),/permission denied/);
+  await db.exec('RESET ROLE; SET ROLE service_role');
+  const op=async(d,s,id=1,rev=null,k=null,p=null)=>(await db.query('SELECT public.budget_dot_write_entry($1,$2,$3,$4,$5,$6) result',[d,s,id,rev,k,p])).rows[0].result;
+  assert.equal((await op(expired,'purchase')).error,'unauthenticated');
+  assert.equal((await op(edit,'purchase')).error,'scope_denied');
+  assert.equal((await op(edit,'amounts',2)).error,'not_found');
+  assert.equal((await op(edit,'amounts',3)).error,'not_found');
+  assert.equal((await op(buy,'purchase')).row.revision,1);
+  const k=randomUUID();
+  const result=await op(buy,'purchase',1,1,k,{amount:1500,actual_before:0});
+  assert.equal(result.row.actual,1500); assert.equal(result.row.planned,1700); assert.equal(result.period.revision,2);
+  assert.deepEqual(await op(buy,'purchase',1,1,k,{amount:1500,actual_before:0}),result);
+  assert.equal((await op(buy,'purchase',1,1,k,{amount:1400,actual_before:0})).error,'request_mismatch');
+  assert.equal((await op(buy,'purchase',1,1,randomUUID(),{amount:1500,actual_before:0})).error,'revision_conflict');
+  assert.equal((await op(edit,'amounts',1,2,randomUUID(),{category:'x'})).error,'invalid_payload');
+  assert.equal((await op(edit,'amounts',1,2,randomUUID(),{actual:1.234})).error,'invalid_amount');
+  const plan=await op(edit,'amounts',1,2,randomUUID(),{planned:2000});
+  const fact=await op(edit,'amounts',1,3,randomUUID(),{actual:1300});
+  assert.equal(plan.row.actual,1500); assert.equal(fact.row.actual,1300);
+  assert.equal(fact.row.planned,2000); assert.equal(fact.period.revision,4);
+  await db.exec('RESET ROLE; SET ROLE authenticated');
+  await assert.rejects(op(edit,'amounts'),/permission denied/);
+  await db.exec('RESET ROLE; DELETE FROM budget_dot_write.binding; SET ROLE service_role');
+  assert.equal((await op(edit,'amounts')).error,'unauthenticated');
+});
+
+test('write HTTP route rejects invalid methods and forwards only the scoped RPC',async t=>{
+  const original=global.fetch;
+  let serve,calls=[];
+  global.Deno={env:{get:n=>n==='SUPABASE_URL'?'https://sadnicgqirsyinzaaoea.supabase.co':'fake-server-key'},
+    serve:fn=>{serve=fn;}};
+  global.fetch=async (url,req)=>{
+    calls.push({url,body:JSON.parse(req.body)});
+    return Response.json({row:{id:5,planned:2000,actual:1500,revision:8}});
+  };
+  t.after(()=>{global.fetch=original; delete global.Deno;});
+  await import('../api/family-write/index.mjs');
+  const url='https://invalid.invalid/functions/v1/budget-family-write/v1/entries/5/amounts';
+  const headers={Authorization:'Bearer '+'a'.repeat(64),'If-Match':'"7"','Idempotency-Key':randomUUID()};
+  assert.equal((await serve(new Request(url,{method:'DELETE',headers}))).status,405);
+  assert.equal((await serve(new Request(url))).status,401);
+  assert.equal((await serve(new Request(url,{method:'PATCH',headers,body:'{"name":"new"}'}))).status,400);
+  assert.equal(calls.length,0);
+  const quote=await serve(new Request(url,{headers}));
+  assert.equal(quote.status,200); assert.equal(calls[0].body.p_request,null);
+  assert.equal(calls[0].body.p_payload,null);
+  const result=await serve(new Request(url,{method:'PATCH',headers,body:'{"planned":2000}'}));
+  assert.equal(result.status,200); assert.equal(result.headers.get('Cache-Control'),'no-store');
+  assert.deepEqual(calls[1].body.p_payload,{planned:2000});
+  assert.equal(calls[1].body.p_scope,'amounts'); assert.equal(calls[1].body.p_revision,7);
+});

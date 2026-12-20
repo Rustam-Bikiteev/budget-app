@@ -35,6 +35,10 @@
 | Расход вне плана, источники, перерасход | `app.js`, `index.html` | `openQuick`, `saveQuick`, `savePurchase`, `quickSources`, `openCover`, `coverFrom` |
 | Суммы, клавиатура, калькулятор | `app.js`, `ui/lilac.js`, `index.html` | `parseSum`, `installAmountPads`, `bindAmountPad`, `openPad`, `renderPad`, `padKey`, `padDone` |
 | Бэклог, перенос | `shared/core.js`, `app.js`; `api` режима | `entryToBacklog`, `moveBacklogEntry`, `renderBacklog`, `saveBacklogEntry`, `backlogToEntry` (API) |
+| HTTP API v1, `/purchases`, `/amounts`, сводка, скоупы | `api/budget-v1.mjs`, `api/postgrest.mjs`, `api/assistant-access.mjs`, `docs/budget-api-v1.openapi.json` | `createBudgetApi`, `createPostgrestStore`, `createAssistantAccess` (временные ключи) |
+| Пробное облачное развёртывание API | `api/staging/index.mjs`, `api/staging/setup.mjs`, `api/staging/grants.sql` | Edge Function только для отдельного тестового Supabase, не входит в Pages |
+| Семейный API только на чтение | `api/family-read/index.mjs`, `api/family-read/install.sql` | `GET /v1/snapshot`; одна привязка семьи, временный ключ, общие формулы |
+| Семейный API ограниченной записи | `api/family-write/index.mjs`, `api/family-write/install.sql` | `/v1/entries/:id/purchases`, `/v1/entries/:id/amounts`, краткоживущие ключи и квитанции |
 | Supabase CRUD/revisions/retry | `storage/supabase.mjs` | `createSupabaseAdapter`, `atomic`, `setContext`, `revision`, `read`, `cloudErrorMessage` |
 | Auth, семьи, onboarding, приглашения, настройки, Realtime | `ui/family.mjs`; `index.html` inline module | `installFamily`, `showSession`, `login`, `logout`, `list`, `select`, `openChooser`, `renderAccount`, `captureDraft`, `restoreDraft`; `doLogin`, `doSignup`, `doLogout` |
 | Загрузка экрана входа, Supabase SDK | `index.html`, `vendor/supabase-js/2.58.0/supabase.js`, `tests/package-pages.cjs` | `window.supabase.createClient`, `family.start()` |
@@ -66,6 +70,10 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 
 | Область | Имя | Исполняемый код |
 |---|---|---|
+| HTTP API v1, контракт, RLS/retry, отзыв ключей, правка плана и факта | `budget-api.test.cjs` | `api/budget-v1.mjs`, `api/postgrest.mjs`, `api/assistant-access.mjs`, OpenAPI и изолированные SQL-миграции |
+| Изоляция облачного шлюза Budget, отказ setup и просроченного ключа | `budget-stage-edge.test.cjs` | `api/staging/index.mjs` и форма запроса к PostgREST |
+| Изоляция семейного API, снимок и сверка формул | `budget-family-read.test.cjs` | `api/family-read/`, тестовые семьи и ACL в PGlite |
+| Изоляция семейной записи, повторы, ревизии и защитные ответы | `budget-family-write.test.cjs` | `api/family-write/`, тестовые семьи и ACL в PGlite |
 | Чистый domain / периоды / резерв / категории | `domain.test.cjs` | `shared/domain.mjs` |
 | Storage contract через PostgreSQL RPC, filters/revisions/retry/context, atomic quick/cover, безопасные ошибки | `storage.test.cjs` | `storage/supabase.mjs`, `storage-contract.mjs`, `supabase-fixture.cjs`, PGlite и auth/SQL fixtures |
 | PostgreSQL fresh/legacy, RLS семей, RPC, invite, revision/idempotency/rollback, quick matching/delete_month, перенос удалённых категорий, сохранение чужих sequence ACL | `database.test.cjs`, `fixtures/budget-auth.sql`, `fixtures/budget-legacy.sql` | `supabase/migrations/001_households.sql`, `supabase/migrations/002_category_removal.sql`, `supabase/legacy/prepare.sql`, `supabase/legacy/import.sql`; настоящий SET ROLE, JWT claims fixture |
