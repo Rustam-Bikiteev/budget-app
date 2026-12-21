@@ -148,11 +148,8 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
     return result;
   }
   async function writePotBatch({month,revision,rows,setPlan}) {
-    return atomic('pot_contribution_batch',{p_month:month,expected_revision:revision,p_rows:rows,p_set_plan:setPlan},
-      (family,request,original)=>{
-        const {expected_revision,...body}=original;
-        return sb.rpc('budget_pots_contribution_batch',{...body,p_house:family,p_request:request,p_revision:expected_revision});
-      });
+    return atomic('pot_contribution_batch',{p_month:month,p_revision:revision,p_rows:rows,p_set_plan:setPlan},
+      (family,request,original)=>sb.rpc('budget_pots_contribution_batch',{...original,p_house:family,p_request:request}));
   }
   async function forecastRequest(request) {
     const epoch=ensure(), family=context;
