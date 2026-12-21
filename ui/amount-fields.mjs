@@ -41,3 +41,28 @@ export function prepareAmounts(dialog, title) {
   refresh();
   return refresh;
 }
+
+const goalDate = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
+export function goalCaption(goal) {
+  const title=goal.target>0?'Цель: '+rubles.format(goal.target)+' ₽':'';
+  const date=goal.due?'до '+goalDate.format(new Date(goal.due+'T12:00:00')):'';
+  return [title,date].filter(Boolean).join(' · ');
+}
+
+export function goalFields(goal) {
+  return `<label>Название<input name="title" maxlength="60" required value="${esc(goal?.title??'')}"></label>
+    <div class="pots-pair">
+      <div class="pots-goal-field"><span>Целевая сумма</span>${amountField('target',goal?.target||'','Целевая сумма')}</div>
+      <label>Срок<input type="date" name="due" value="${esc(goal?.due??'')}"></label>
+    </div>
+    ${goal&&(goal.target>0||goal.due)?'<button type="button" class="pots-quiet" data-clear-goal>Сбросить цель</button>':''}`;
+}
+
+export function bindGoalClear(form,refresh) {
+  const clear=form.querySelector('[data-clear-goal]');
+  if(clear)clear.onclick=()=>{
+    form.elements.target.value='';
+    form.elements.due.value='';
+    refresh();
+  };
+}

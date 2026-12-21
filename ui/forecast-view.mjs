@@ -1,4 +1,4 @@
-import { amountField as amount, prepareAmounts } from './amount-fields.mjs';
+import { amountField as amount, prepareAmounts, goalCaption } from './amount-fields.mjs?v=2';
 import { forecast } from '../shared/forecast.mjs';
 const fmt = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const days = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
@@ -10,7 +10,7 @@ const rub = value=>fmt.format(value)+' ₽';
 const esc = value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const dateField = (name,value,s,label)=>`<input name="${name}" type="date" min="${s.start}" max="${s.end}" value="${value}" aria-label="${esc(label)}" required>`;
 
-export function installForecastView({panel,request,onBack,afterApply,flash}) {
+export function installForecastView({panel,request,onBack,afterApply,flash,onEditGoal}) {
   let snapshot, visible=false;
   const details = new Set();
   const dialog = document.createElement('dialog');
@@ -45,7 +45,8 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
     const {result,draft,active}=snapshot, plan=draft??active;
     const autoStarts=new Set(snapshot.autoStarts??[]);
     const goals=new Map(result.goals.map(p=>[p.id,p]));
-    const goalSummary=result.goals.filter(p=>p.target>0||p.endBalance>0);
+    const goalSummary=result.goals.filter(p=>p.target>0||p.due||p.balance>0||p.endBalance>0||
+      (onEditGoal&&(p.id!==1||p.title!=='Без цели')));
     const warnings=result.rows.flatMap(s=>s.warnings);
     const totalNow=result.goals.reduce((sum,p)=>sum+p.balance,0);
     panel.innerHTML=`
@@ -59,13 +60,14 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
           data-half="${half}">С ${half===1?'10-го':'25-го'}${snapshot.rolling.halves[half]?' ✓':''}</button>`).join('')}</div>
       </details>`:''}
       ${warnings.length ? `<p class="forecast-alert" role="status">${warning(warnings[0],goals).replace(/^<li>|<\/li>$/g,'')}${warnings.length>1?` · +${warnings.length-1}`:''}</p>` : ''}
-      <h2 class="forecast-title" ${goalSummary.length?'':'hidden'}>По целям</h2>
+      <h2 class="forecast-title" ${goalSummary.length?'':'hidden'}>Прогноз по кубышкам</h2>
       <div class="forecast-goals">${goalSummary.map(g=>{
-        const gap=g.target?Math.max(0,g.target-(g.atDeadline??g.endBalance)):null;
-        return `<div class="forecast-goal"><div><strong>${esc(g.title)}</strong><b>${rub(g.endBalance)}</b></div>
-          ${g.target?`<progress value="${Math.min(g.target,g.endBalance)}" max="${g.target}" aria-label="Прогресс: ${esc(g.title)}"></progress>
-            <div class="forecast-meta"><span>${rub(g.target)}${g.due?' · '+pretty(g.due):''}</span>
-            <span>${gap>0?'−'+rub(gap):'✓'}</span></div>`:''}</div>`;
+        const caption=goalCaption(g);
+        return `<div class="forecast-goal"><div class="forecast-goal-line"><strong>${esc(g.title)}</strong><b>${rub(g.endBalance)}</b>
+          ${onEditGoal?`<button type="button" class="confirm-cancel forecast-goal-settings" data-forecast="goal-settings"
+            data-id="${g.id}" aria-label="Настройки: ${esc(g.title)}">⚙</button>`:''}</div>
+          ${g.target>0?`<progress value="${Math.min(g.target,g.endBalance)}" max="${g.target}" aria-label="Прогресс: ${esc(g.title)}"></progress>`:''}
+          ${caption?`<small class="forecast-meta">${esc(caption)}</small>`:''}</div>`;
       }).join('')}</div>
       <h2 class="forecast-title">Шесть спринтов</h2>
       <div class="forecast-periods">${result.rows.map((r,i)=>{
@@ -188,6 +190,7 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
       case 'open': await open();break;
       case 'back': visible=false;onBack();break;
       case 'edit': edit(Number(button.dataset.index));break;
+      case 'goal-settings': onEditGoal?.(Number(button.dataset.id));break;
       case 'template': editTemplate(Number(button.dataset.half));break;
       case 'discard':
         try {snapshot=await call('/v1/forecast/draft','PUT',{revision:snapshot.revision,plan:null});render();}
@@ -212,7 +215,14 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
     try{snapshot=await call();visible=true;render();window.scrollTo(0,0);}
     catch(e){flash(e.message,true);}
   }
-  return { get visible(){return visible;}, render, open, close(){
+  async function reload(){
+    const previous=snapshot;
+    try{
+      const data=await call();
+      if(visible&&snapshot===previous){snapshot=data;render();}
+    }catch(e){if(visible)flash(e.message,true);}
+  }
+  return { get visible(){return visible;}, render, open, reload, close(){
     visible=false;snapshot=null;if(dialog.open)dialog.close();panel.replaceChildren();
   } };
 }

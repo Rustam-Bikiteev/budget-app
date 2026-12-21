@@ -36,6 +36,9 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   await page.getByRole('button',{name:'Настройки: Без цели',exact:true}).click();
   const settings=page.getByRole('dialog',{name:'Настройки'});
   await expect(settings.getByLabel('Название')).toHaveValue('Без цели');
+  await expect(settings.getByText('Целевая сумма',{exact:true})).toBeVisible();
+  const rect=await settings.boundingBox();
+  expect(Math.abs(rect.x+rect.width/2-195)).toBeLessThan(3);
   await settings.getByLabel('Название').fill('Зубы');
   await page.evaluate(({house})=>{
     const f=window.cloudTest, pot=f.potFunding[house][1].pots[0];

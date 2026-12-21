@@ -75,7 +75,7 @@ test('forecast date is a separate line with the production stylesheet scope',asy
 test('forecast shows an existing balance, and an unfunded pot only in its planned sprint',async({page})=>{
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.evaluate(async()=>{
-    const {installForecastView}=await import('/ui/forecast-view.mjs?v=4');
+    const {installForecastView}=await import('/ui/forecast-view.mjs?v=5');
     const {emptyForecast,forecast}=await import('/shared/forecast.mjs');
     const goals=[{id:1,title:'Без цели',balance:0,target:0},{id:2,title:'Зубы',balance:29700,target:0},
       {id:3,title:'Подушка',balance:44000,target:44000}];
@@ -144,4 +144,48 @@ test('one finished sprint brings in just one unconfirmed row from a template',as
   const rows=await page.evaluate(async ()=>(await window.api.listMonths()).filter(p=>p.forecastIncome));
   expect(rows).toHaveLength(7);
   expect(rows.every(p=>p.income===0&&p.saved===0)).toBe(true);
+});
+
+test('the same goal is editable from savings and forecast; an unset amount shows no progress',async({page})=>{
+  await page.setViewportSize({width:1024,height:820});
+  await page.goto('/design/preview.html?pots=1&theme=ember');
+  await page.locator('#pots-home').click();
+  const savings=page.getByRole('button',{name:'Открыть кубышку: Машина'});
+  await expect(savings.locator('progress')).toHaveCount(0);
+  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  const motor=page.locator('.forecast-goal').filter({hasText:'Машина'});
+  await expect(motor.locator('progress')).toHaveCount(0);
+  await motor.getByRole('button',{name:'Настройки: Машина'}).click();
+  const settings=page.getByRole('dialog',{name:'Машина'});
+  const rect=await settings.boundingBox();
+  expect(Math.abs(rect.x+rect.width/2-512)).toBeLessThan(3);
+  await expect(settings.getByText('Целевая сумма',{exact:true})).toBeVisible();
+  await settings.getByRole('button',{name:'Целевая сумма',exact:true}).click();
+  await page.keyboard.type('90000');
+  await page.locator('#pad-ok').click();
+  await settings.getByLabel('Срок').fill('2027-10-10');
+  await settings.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await expect(settings).toBeHidden();
+  await expect(motor).toContainText(/Цель: 90\s000/);
+  await expect(motor.locator('progress')).toHaveAttribute('max','90000');
+  await page.getByRole('button',{name:'К кубышкам',exact:true}).click();
+  await expect(savings).toContainText(/Цель: 90\s000/);
+  await savings.click();
+  await page.getByRole('button',{name:'Настройки',exact:true}).click();
+  await expect(settings.getByLabel('Срок')).toHaveValue('2027-10-10');
+  await settings.getByRole('button',{name:'Сбросить цель',exact:true}).click();
+  // Date alone is still shown, without a meaningless bar.
+  await settings.getByLabel('Срок').fill('2027-11-10');
+  await settings.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await expect(savings).toContainText(/до 10 нояб/);
+  await expect(savings.locator('progress')).toHaveCount(0);
+  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  await expect(motor).toContainText(/до 10 нояб/);
+  await expect(motor.locator('progress')).toHaveCount(0);
+  await motor.getByRole('button',{name:'Настройки: Машина'}).click();
+  await settings.getByRole('button',{name:'Сбросить цель'}).click();
+  await settings.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await expect(motor.locator('.forecast-meta')).toHaveCount(0);
+  await expect(motor.locator('progress')).toHaveCount(0);
+  await expect(page.locator('.forecast-badge')).toHaveText('Действующий план');
 });

@@ -1,8 +1,7 @@
-import { amountField as currency, prepareAmounts } from '../ui/amount-fields.mjs';
-import { installForecastView } from '../ui/forecast-view.mjs?v=4';
+import { amountField as currency, prepareAmounts, goalCaption, goalFields, bindGoalClear } from '../ui/amount-fields.mjs?v=2';
+import { installForecastView } from '../ui/forecast-view.mjs?v=5';
 
 const fmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits:2 });
-const day = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
 const rup = value => fmt.format(value) + ' ₽';
 const enc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 function status({plan,actual}) {
@@ -25,16 +24,15 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
   document.getElementById('q-purchase-fields').append(gift);
   document.getElementById('saved-inp').disabled=true;
   const opened = new Map();
-  const forecast = installForecastView({panel,request:forecastRequest,onBack:render,afterApply:loadAll,flash});
+  const forecast = installForecastView({panel,request:forecastRequest,onBack:render,afterApply:loadAll,flash,onEditGoal:editGoal});
 
-  function card(p, allocation) {
+  function card(p) {
     const progress = p.target ? Math.min(100, 100*p.balance/p.target) : null;
-    const deadline = p.due ? day.format(new Date(p.due+'T12:00:00')) : '';
+    const caption=goalCaption(p);
     return `<button class="pots-card" type="button" data-goal="${p.id}" aria-label="Открыть кубышку: ${enc(p.title)}">
       <span class="pots-card-head"><strong>${enc(p.title)}</strong><b>${rup(p.balance)}</b></span>
       ${progress !== null ? `<progress value="${progress}" max="100" aria-label="Прогресс: ${enc(p.title)}"></progress>` : ''}
-      ${p.target || deadline ? `<span class="pots-card-meta">${p.target?`Цель: ${rup(p.target)}`:''}${p.target&&deadline?' · ':''}${deadline?'до '+enc(deadline):''}</span>`:''}
-      ${(allocation?.plan || allocation?.actual) ? `<span class="pots-card-plan">${status(allocation)} ${rup(allocation.actual)} / ${rup(allocation.plan)}</span>`:''}
+      ${caption?`<span class="pots-card-meta">${enc(caption)}</span>`:''}
     </button>`;
   }
   function render() {
@@ -44,7 +42,7 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
       <div class="lilac-asset pots-total"><span>Всего накоплено</span><strong id="pots-total">${rup(goals.reduce((sum,p)=>sum+p.balance,0))}</strong>
       <button type="button" class="pots-quiet forecast-open" data-forecast="open">План вперёд</button></div>
       <div class="pots-heading"><h2>Кубышки</h2><button type="button" class="pots-quiet" data-action="add">+ Кубышка</button></div>
-      <div class="pots-list">${goals.map((p,i)=>card(p,allocations[i])).join('')}</div>
+      <div class="pots-list">${goals.map(card).join('')}</div>
       <details class="pots-sprint" ${opened.get(mid)?'open':''}>
         <summary><span>Взносы в спринте</span><small>${mid ? `${rup(now.actual)} из ${rup(now.plan)}` : 'Спринт не создан'}</small></summary>
         ${mid? `<div class="pots-sprint-inner"><table aria-label="Взносы в спринте"><thead><tr><th>Кубышка</th><th>План</th><th>Факт</th></tr></thead>
@@ -91,7 +89,7 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
         save(new FormData(form));
         dialog.close();
         await loadCurrentMonth();
-        render();
+        if(forecast.visible)await forecast.reload();else render();
         flash('Демо обновлено');
       } catch(error) {
         if (dialog.open) form.querySelector('.pots-error').textContent=error.message;
@@ -122,14 +120,12 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
   }
   function editGoal(id) {
     const p=model.list().find(row=>row.id===id);
-    sheet(p.title,`
-      <label>Название <input name="title" maxlength="60" required value="${enc(p.title)}"></label>
-      <label>Остаток${currency('balance',p.balance,'Фактический остаток')}</label>
-      <div class="pots-pair">
-        <label>Цель${currency('target',p.target || '', 'Целевая сумма')}</label>
-        <label>Срок<input type="date" name="due" value="${enc(p.due)}"></label>
-      </div>`,
-      f=>model.saveGoal(id,{title:f.get('title'),balance:f.get('balance'),target:f.get('target'),due:f.get('due'),period:state.monthId}));
+    if(!p)return;
+    const {form,refresh}=sheet(p.title,`
+      ${goalFields(p)}
+      ${forecast.visible?'':`<label>Остаток${currency('balance',p.balance,'Фактический остаток')}</label>`}`,
+      f=>model.saveGoal(id,{title:f.get('title'),balance:f.get('balance')??p.balance,target:f.get('target'),due:f.get('due'),period:state.monthId}));
+    bindGoalClear(form,refresh);
   }
   function editAllocations() {
     const mid=state.monthId;

@@ -1,6 +1,6 @@
-import {amountField,prepareAmounts} from './amount-fields.mjs';
+import {amountField,prepareAmounts,goalCaption,goalFields,bindGoalClear} from './amount-fields.mjs?v=2';
 import {esc} from '../shared/core.js';
-import {installForecastView} from './forecast-view.mjs?v=4';
+import {installForecastView} from './forecast-view.mjs?v=5';
 
 const rubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2,minimumFractionDigits:0});
 const money=n=>rubles.format(Number(n)||0);
@@ -151,13 +151,11 @@ export function installSprintLinks({state,storage,refresh,flash}) {
       <button type="button" class="confirm-cancel" data-manage="create">+ Кубышка</button>
       ${pots.length>1?`<button type="button" class="confirm-cancel" data-manage="transfer">Перенести</button>`:''}</div></div>
       <div class="linked-pots-list">${visiblePots.map(p=>{
-        const {plan,actual}=p;
-        const icon=actual>0?(actual>=plan?'✓':'◐'):'';
-        const label=actual>0?(actual>=plan?'Взнос внесён':'Взнос частичный'):'';
+        const caption=goalCaption(p);
         return `<div class="linked-pot-row"><button type="button" class="lilac-plan-tile linked-pot" data-pot="${p.id}" aria-label="Внести: ${esc(p.title)}">
           <span><strong>${esc(p.title)}</strong><b>${money(p.balance)}</b></span>
           ${p.target>0?`<progress value="${Math.min(p.target,p.balance)}" max="${p.target}" aria-label="Цель ${esc(p.title)}"></progress>`:''}
-          ${actual||plan?`<span class="linked-pot-progress"><i aria-label="${label}">${icon}</i>${money(actual)}${plan?' / '+money(plan):''}</span>`:''}
+          ${caption?`<small class="forecast-meta">${esc(caption)}</small>`:''}
           </button><button type="button" class="confirm-cancel" data-manage="edit" data-id="${p.id}" aria-label="Настройки: ${esc(p.title)}">⚙</button></div>`;
       }).join('')}</div>
       <details class="pots-sprint linked-sprint-contributions" ${open?'open':''}>
@@ -171,7 +169,10 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     live.onclick=async e=>{
       if(e.target.closest('[data-open-forecast]')){
         if(!forecastView)forecastView=installForecastView({panel:forecastPanel,request:storage.forecastRequest,
-          onBack:renderSavings,afterApply:refresh,flash});
+          onBack:renderSavings,afterApply:refresh,flash,onEditGoal:id=>{
+            const current=rows().pots;
+            openGoalManager('edit',current,current.find(p=>p.id===id));
+          }});
         await forecastView.open();
         if(storage.getContext().generation!==generation)forecastView.close();
         renderSavings();return;
@@ -241,13 +242,12 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     dialog.innerHTML=`<form><h2 id="linked-funding-title">${title}</h2>
       ${transfer?`<label>Откуда<select name="from">${options}</select></label><label>Куда<select name="to">${options}</select></label>
         ${amountField('sum','','Сумма переноса')}`:
-        `<label>Название<input name="title" maxlength="60" required value="${esc(goal?.title??'')}"></label>
-          ${amountField('target',goal?.target||'','Целевая сумма')}
-          <label>Срок<input type="date" name="due" value="${esc(goal?.due??'')}"></label>`}
+        goalFields(goal)}
       <p role="alert"></p><div class="confirm-btns"><button type="button" class="confirm-cancel" data-close>Отмена</button>
       <button class="confirm-ok" type="submit">${transfer?'Перенести':'Сохранить'}</button></div></form>`;
     const form=dialog.firstElementChild, submit=form.querySelector('button[type=submit]'), hint=form.querySelector('p');
-    prepareAmounts(dialog,title);
+    const draw=prepareAmounts(dialog,title);
+    if(!transfer)bindGoalClear(form,draw);
     form.querySelector('[data-close]').onclick=()=>dialog.close();
     if(transfer)form.elements.to.selectedIndex=1;
     form.onsubmit=async e=>{
@@ -261,6 +261,7 @@ export function installSprintLinks({state,storage,refresh,flash}) {
         await storage.writePotGoal(action,data);
         if(storage.getContext().generation!==epoch||state.monthId!==month)return;
         dialog.close();await refresh();
+        if(goal&&forecastView?.visible)await forecastView.reload();
         flash(transfer?'Деньги перенесены':'Кубышка сохранена');
       }catch(error){if(dialog.open&&dialog.firstElementChild===form)hint.textContent=error.message;}
       finally{submit.disabled=false;}
