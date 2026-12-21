@@ -59,6 +59,16 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   await expect(page.getByRole('textbox',{name:'Факт: Стоматолог'})).toHaveValue('3000');
   await expect(balance).toHaveText(/9\s000/);
   await page.locator('.lilac-bottom-nav [data-page=savings]').click();
+  await page.getByRole('button',{name:'+ Кубышка',exact:true}).click();
+  const goal=page.getByRole('dialog',{name:'Новая кубышка'});
+  await goal.getByLabel('Название').fill('Отпуск');
+  await page.evaluate(({house})=>{
+    const f=window.cloudTest;
+    f.potFunding[house][1].pots.push({id:2,title:'Отпуск',balance:0,target:0,due:''});
+    f.replies.push({name:'budget_pots_goal_write',data:{goal:{id:2,title:'Отпуск',balance:0,target:0,due:''}}});
+  },{house});
+  await goal.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Внести: Отпуск',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Внести: Зубы',exact:true}).click();
   const deposit=page.getByRole('dialog',{name:'Зубы'});
   await deposit.getByRole('button',{name:'Сумма взноса'}).click();

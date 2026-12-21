@@ -1,9 +1,9 @@
 import * as finance from '../shared/domain.mjs';
 import * as core from '../shared/core.js';
 import { closeCalendar, showBacklog, state, configureCore, $, flash, loadAll, loadCurrentMonth, renderAll, deleteEntry, closeConfirm, renderBacklog, entryToBacklog } from '../shared/core.js';
-import * as cloudView from '../app.js?v=21';
-import { openCover, closeCover, openQuick, closeQuick, renderWho, openPad, closePad } from '../app.js?v=21';
-import { installLilacView } from '../ui/lilac.js?v=30';
+import * as cloudView from '../app.js?v=22';
+import { openCover, closeCover, openQuick, closeQuick, renderWho, openPad, closePad } from '../app.js?v=22';
+import { installLilacView } from '../ui/lilac.js?v=31';
 import { registerInlineHandlers } from '../shared/inline-bridge.mjs';
 import { createPots } from './pots-model.mjs';
 import { installPotsView } from './pots-view.mjs';

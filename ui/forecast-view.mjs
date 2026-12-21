@@ -1,5 +1,5 @@
-import { amountField as amount, prepareAmounts } from '../ui/amount-fields.mjs';
-import { forecast } from './forecast-model.mjs';
+import { amountField as amount, prepareAmounts } from './amount-fields.mjs';
+import { forecast } from '../shared/forecast.mjs';
 const fmt = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const days = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
 const short = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short'});
@@ -19,11 +19,17 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
   document.body.append(dialog);
 
   async function call(path='/v1/forecast', method='GET', body) {
-    // All operations are handled by the in-memory demo router, never fetch.
+    // A caller provides either the offline demo or a family-scoped transport.
     const response=await request(new Request('https://budget-demo.invalid'+path,{ method,
       ...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}));
     const data=await response.json();
     if(!response.ok) throw new Error(data.error);
+    if(method!=='GET'&&!data.result&&snapshot) {
+      // The write already succeeded. Render the receipt without retrying a write
+      // if an optional read or the separate app refresh fails.
+      const active=data.active??snapshot.active;
+      return {...snapshot,...data,active,result:forecast(data.draft??active,snapshot.goals)};
+    }
     return data;
   }
   function warning(w, goals) {
@@ -159,5 +165,7 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
     try{snapshot=await call();visible=true;render();window.scrollTo(0,0);}
     catch(e){flash(e.message,true);}
   }
-  return { get visible(){return visible;}, render };
+  return { get visible(){return visible;}, render, open, close(){
+    visible=false;snapshot=null;if(dialog.open)dialog.close();panel.replaceChildren();
+  } };
 }

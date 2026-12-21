@@ -35,6 +35,7 @@ function cloudSdkFixture(postgrestFixture, config) {
     if (name === 'budget_pots_contribution_summary') return state.contributions
       ? {data:structuredClone(state.contributions[args.p_house]?.[args.p_month]??null)}
       : {error:{code:'PGRST202'}};
+    if (name === 'budget_pots_legacy_reserve') return {error:{code:'PGRST202'}};
     if (name === 'budget_list_households') return { data: structuredClone(state.households) };
     if (name === 'budget_household_details') return { data: structuredClone(state.details[args.household_id]) };
     throw new Error('Unscripted RPC: ' + name + '/' + (args.operation || ''));

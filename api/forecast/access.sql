@@ -9,6 +9,7 @@ CREATE TABLE budget_forecast_private.keys (
   can_apply boolean NOT NULL DEFAULT false,
   can_fund boolean NOT NULL DEFAULT false,
   can_contribute boolean NOT NULL DEFAULT false,
+  can_manage_pots boolean NOT NULL DEFAULT false,
   issued_at timestamptz NOT NULL DEFAULT statement_timestamp(),
   expires_at timestamptz NOT NULL,
   CHECK (expires_at > issued_at AND expires_at <= issued_at + interval '15 minutes'),
@@ -36,7 +37,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
       CASE WHEN k.can_draft THEN ARRAY['forecast:draft'] ELSE ARRAY[]::text[] END ||
       CASE WHEN k.can_apply THEN ARRAY['forecast:apply'] ELSE ARRAY[]::text[] END ||
       CASE WHEN k.can_fund THEN ARRAY['pots:fund'] ELSE ARRAY[]::text[] END ||
-      CASE WHEN k.can_contribute THEN ARRAY['pots:contribute'] ELSE ARRAY[]::text[] END))
+      CASE WHEN k.can_contribute THEN ARRAY['pots:contribute'] ELSE ARRAY[]::text[] END ||
+      CASE WHEN k.can_manage_pots THEN ARRAY['pots:manage'] ELSE ARRAY[]::text[] END))
   FROM budget_forecast_private.keys k
   JOIN public.household_members m ON m.household_id=k.household_id AND m.user_id=k.user_id
   WHERE k.digest=p_digest AND k.issued_at<=statement_timestamp() AND k.expires_at>statement_timestamp();

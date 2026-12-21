@@ -9,7 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = (
     "app.js", "design/demo.js", "design/pots-model.mjs", "design/pots-view.mjs",
-    "ui/amount-fields.mjs", "design/forecast-model.mjs", "design/forecast-view.mjs",
+    "ui/amount-fields.mjs", "design/forecast-model.mjs", "ui/forecast-view.mjs",
     "shared/core.js", "shared/domain.mjs", "shared/forecast.mjs", "shared/inline-bridge.mjs", "ui/lilac.js",
 )
 
@@ -45,7 +45,7 @@ def build():
     html = html.replace('data-theme="lilac"', 'data-theme="lilac" data-palette="ember" data-portable-pots', 1)
     html = html.replace('<title>Бюджет</title>', '<title>Бюджет · План накоплений · Демо</title>')
     html = html.replace('</head>', '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' data:; style-src \'unsafe-inline\'; img-src data:;">\n'
-                        + '<style>' + (ROOT / 'design/pots.css').read_text(encoding="utf-8") + '</style>\n</head>')
+                        + '</head>')
     mapping = json.dumps({"imports": {f"demo/{path}": js_module(path) for path in MODULES}}, separators=(",",":"))
     html = html.replace('</body>', '<script type="importmap">'+mapping+'</script>\n'
                         '<script type="module">import "demo/design/demo.js";</script>\n</body>')

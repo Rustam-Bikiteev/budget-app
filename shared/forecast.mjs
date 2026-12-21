@@ -5,7 +5,8 @@ const total = rows => money(rows.reduce((sum,row) => sum + row.amount,0));
 const iso = date => [date.getFullYear(),date.getMonth()+1,date.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
 const problem = (message,status=400) => Object.assign(new Error(message),{status});
 
-export function emptyForecast(after, pots) {
+export function emptyForecast(after, pots, legacyPlans=[]) {
+  const legacy=new Map(legacyPlans.map(x=>[x.start,x.amount]));
   let period=after;
   return Array.from({length:6},()=>{
     period=shiftPeriod(period,1);
@@ -13,7 +14,7 @@ export function emptyForecast(after, pots) {
     const start=iso(span.start), end=iso(span.end);
     const empty={amount:0,date:start};
     return {...period,start,end,income:[{...empty},{...empty}],mandatory:{...empty},living:{...empty},
-      transferDate:start,contributions:pots.map(({id})=>({id,amount:0})),payment:null};
+      transferDate:start,contributions:pots.map(({id})=>({id,amount:id===1?(legacy.get(start)??0):0})),payment:null};
   });
 }
 

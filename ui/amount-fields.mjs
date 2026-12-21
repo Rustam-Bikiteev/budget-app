@@ -1,4 +1,4 @@
-import { bindAmountPad, closePad } from '../app.js?v=21';
+import { bindAmountPad, closePad } from '../app.js?v=22';
 
 const rubles = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');

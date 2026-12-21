@@ -40,6 +40,7 @@
 | Семейный API только на чтение | `api/family-read/index.mjs`, `api/family-read/install.sql` | `GET /v1/snapshot`; одна привязка семьи, временный ключ, общие формулы |
 | HTTP-прогноз (шлюз проверен локально, в прод не подключён) | `api/forecast/gateway.mjs`, `http.mjs`, `install.sql`, `access.sql` в той же папке; `shared/forecast.mjs` | `createForecastHttp`, `budget_forecast_store`, [контракт](../api/forecast/README.md), `budget-forecast-http.test.cjs` |
 | Связь реальных спринтов с планом и движениями кубышек | `api/forecast/sprints.sql`, `api/pots/funding.sql`, `contributions.sql`, `family-snapshot.sql`; `ui/sprint-links.mjs`, `storage/supabase.mjs` | `budget_forecast_sprint`, `budget_pots_funding_write`, `budget_pots_contribution_write`; `budget-forecast-sprints.test.cjs`, `budget-pots-{funding,contributions}.test.cjs`, `e2e/sprint-links.spec.cjs` |
+| Перенос будущего плана и управление целями | `api/pots/plan-rollover.sql`, `goals.sql`, `family-snapshot-rollover.sql`, `cutover-preflight.sql` | `budget_pots_init_with_legacy_plan`, `budget_pots_goal_write`; [порядок переноса](pots-production-cutover.md) |
 | Семейный API ограниченной записи | `api/family-write/index.mjs`, `api/family-write/install.sql` | `/v1/entries/:id/purchases`, `/v1/entries/:id/amounts`, краткоживущие ключи и квитанции |
 | Ежедневные операции семейного API | `api/family-actions/index.mjs`, `api/family-actions/install.sql` | `undo`, `new_expense`, `payment`, `reallocate`; сценарии и права в архитектуре |
 | Supabase CRUD/revisions/retry | `storage/supabase.mjs` | `createSupabaseAdapter`, `atomic`, `setContext`, `revision`, `read`, `cloudErrorMessage` |
@@ -58,8 +59,8 @@
 | SQL, правка накоплений | `supabase/migrations/003_savings_adjustment.sql` | `months.savings_opening_balance`, `budget_mutate` → `update_month`; проверка в `database.test.cjs` |
 | SQL legacy migration / backup / rollback | `supabase/legacy/prepare.sql`, `supabase/legacy/import.sql`; `docs/ARCHITECTURE.md` | `import_legacy`, `budget_legacy`, preflight, `legacy_unsupported_real_amount`; `supabase_setup.sql` отключён; `supabase_add_transferred.sql` только историческая одиночная колонка |
 | Демо, темы, референс | `design/preview.js`, `design/demo.js`, `design/themes.css`, `ui/ember.css` (`?theme=ember` или выбор оформления), `design/reference.html` | [design/README.md](../design/README.md) |
-| Кубышки: эксперимент в демо | `design/demo.js`, `design/pots-model.mjs`, `design/pots-view.mjs`, `ui/amount-fields.mjs`, `design/pots.css`, `design/package-pots-preview.py` | `?pots=1`; `pots-demo.test.cjs`, `e2e/pots-demo.spec.cjs` |
-| Прогноз кубышек на шесть спринтов (только демо) | `design/forecast-model.mjs`, `design/forecast-view.mjs`, `design/demo.js` | `seedForecast`, `forecast`, `createForecastApi`; `forecast-demo.test.cjs`, `e2e/forecast-demo.spec.cjs` |
+| Кубышки: эксперимент в демо | `design/demo.js`, `design/pots-model.mjs`, `design/pots-view.mjs`, `ui/amount-fields.mjs`, `ui/pots.css`, `design/package-pots-preview.py` | `?pots=1`; `pots-demo.test.cjs`, `e2e/pots-demo.spec.cjs` |
+| Прогноз кубышек на шесть спринтов (только демо) | `design/forecast-model.mjs`, `ui/forecast-view.mjs`, `design/demo.js` | `seedForecast`, `forecast`, `createForecastApi`; `forecast-demo.test.cjs`, `e2e/forecast-demo.spec.cjs` |
 | Проверки, CI, выпуск Pages | `package.json`, `package-lock.json`, `playwright.config.cjs`, `.github/workflows/pages.yml`, `tests/package-pages.cjs` | `check`, `checks`, `package`, `deploy`; artifact `_site/` |
 | Локальный запуск без Supabase | `tests/e2e/server.cjs`, `design/preview.html`, `design/demo.js` | loopback `127.0.0.1:8138`; preview в памяти |
 

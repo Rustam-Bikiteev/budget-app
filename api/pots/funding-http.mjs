@@ -6,18 +6,19 @@ const amount=x=>typeof x==='number'&&x>=0.01&&x<=1e12&&Math.round(x*100)/100===x
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 const fail=(status,error)=>json({error},status);
 const statuses=new Map([['not_found',404],['not_member',403],['invalid_payload',400],['not_expense',400],
-  ['pots_not_initialized',409],['before_pots_cutover',409],['revision_conflict',409],
+  ['protected_goal',409],['pots_not_initialized',409],['before_pots_cutover',409],['revision_conflict',409],
   ['future_sprint',409],['savings_out_of_sync',409],['invalid_amount',400],['exceeds_unfunded_actual',409],['insufficient_pot_balance',409],['request_mismatch',409]]);
 const hasShape=(body,keys)=>body&&typeof body==='object'&&!Array.isArray(body)&&
   Object.keys(body).length===keys.length&&keys.every(k=>Object.hasOwn(body,k));
 
 export function createPotsFundingHttp({authenticate,rpc}) {
   return async request=>{
-    const url=new URL(request.url), route=/^\/v1\/pots\/(funding|contributions)(\/reverse)?$/.exec(url.pathname);
-    if(!route) return fail(404,'not_found');
-    const contributions=route[1]==='contributions', reverse=!!route[2];
+    const url=new URL(request.url), goals=url.pathname==='/v1/pots/goals';
+    const route=/^\/v1\/pots\/(funding|contributions)(\/reverse)?$/.exec(url.pathname);
+    if(!route&&!goals) return fail(404,'not_found');
+    const contributions=route?.[1]==='contributions', reverse=!!route?.[2];
     const rpcPrefix=contributions?'budget_pots_contribution':'budget_pots_funding';
-    const writeScope=contributions?'pots:contribute':'pots:fund';
+    const writeScope=goals?'pots:manage':contributions?'pots:contribute':'pots:fund';
     const read=request.method==='GET'&&!reverse;
     if(!read&&request.method!=='POST') return fail(405,'method_not_allowed');
     try{
@@ -25,7 +26,20 @@ export function createPotsFundingHttp({authenticate,rpc}) {
       if(!ctx) return fail(401,'unauthenticated');
       if(!ctx.scopes.includes('read')||(!read&&!ctx.scopes.includes(writeScope)))return fail(403,'scope_denied');
       let result;
-      if(read){
+      if(goals){
+        if(url.search)return fail(400,'invalid_payload');
+        if(read){
+          const rows=await rpc('budget_pots_list',{p_house:ctx.householdId});
+          return Array.isArray(rows)?json({goals:rows}):fail(502,'upstream_failure');
+        }
+        const key=request.headers.get('idempotency-key');
+        if(!UUID.test(key??''))return fail(400,'idempotency_key_required');
+        let b;
+        try{b=await readJson(request);}catch(e){return fail(e.status,e.status===413?'too_large':'invalid_json');}
+        if(!hasShape(b,['action','data'])||!['create','edit','transfer'].includes(b.action)||!b.data||
+           typeof b.data!=='object'||Array.isArray(b.data))return fail(400,'invalid_payload');
+        result=await rpc('budget_pots_goal_write_server',{p_house:ctx.householdId,p_request:key,p_action:b.action,p_data:b.data});
+      }else if(read){
         const params=[...url.searchParams], month=params[0]?.[1]??'';
         if(params.length!==1||params[0][0]!=='month_id'||!/^\d+$/.test(month)||!id(Number(month))) return fail(400,'invalid_payload');
         result=await rpc(rpcPrefix+'_summary_server',{p_house:ctx.householdId,p_month:Number(month)});

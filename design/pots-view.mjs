@@ -1,5 +1,5 @@
 import { amountField as currency, prepareAmounts } from '../ui/amount-fields.mjs';
-import { installForecastView } from './forecast-view.mjs';
+import { installForecastView } from '../ui/forecast-view.mjs';
 
 const fmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits:2 });
 const day = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
@@ -17,9 +17,6 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
   dialog.className='pots-dialog';
   dialog.setAttribute('aria-labelledby','pots-dialog-title');
   document.body.append(dialog);
-  const css = document.createElement('link');
-  css.rel = 'stylesheet'; css.href = 'pots.css';
-  if (!document.documentElement.hasAttribute('data-portable-pots')) document.head.append(css);
   document.documentElement.dataset.pots='true';
   document.title = 'Бюджет · Кубышки · Демо';
   const gift = document.createElement('label');

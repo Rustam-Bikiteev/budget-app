@@ -57,8 +57,8 @@ export function createForecastHttp({authenticate, loadInputs, store}) {
         if(receipt.error) return fail(statuses.get(receipt.error)??502,receipt.error);
         if(receipt.record) return json(receipt.record);
       }
-      const {after,goals,baseline}=await loadInputs(householdId);
-      const templates=emptyForecast(after,goals);
+      const {after,goals,baseline,legacyPlans}=await loadInputs(householdId);
+      const templates=emptyForecast(after,goals,legacyPlans);
       const proposed=operation==='draft'&&body.plan!==null
         ? normalizeForecast(body.plan,templates,goals) : null;
       const record=await store({householdId,operation,key,request:body?{operation,body}:null,

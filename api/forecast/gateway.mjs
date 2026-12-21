@@ -6,7 +6,7 @@ const origins = new Set([
   'https://szegeqfiitlonzlpeohx.supabase.co',
   'https://sadnicgqirsyinzaaoea.supabase.co',
 ]);
-const scopes = new Set(['read', 'forecast:draft', 'forecast:apply', 'pots:fund', 'pots:contribute']);
+const scopes = new Set(['read', 'forecast:draft', 'forecast:apply', 'pots:fund', 'pots:contribute', 'pots:manage']);
 const storeErrors = new Set(['not_found','scope_denied','revision_conflict','request_mismatch',
   'draft_missing','horizon_changed','invalid_payload']);
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -52,9 +52,10 @@ export function createForecastGateway({env,fetcher=globalThis.fetch}) {
       const data=await call(inputsEndpoint,{p_house:householdId});
       if (data?.error==='pots_not_initialized')
         throw Object.assign(new Error(),{status:409,code:'pots_not_initialized'});
-      const {after,goals,baseline}=data??{};
+      const {after,goals,baseline,legacyPlans=[]}=data??{};
       if (!object(after) || !Number.isInteger(after.year) || after.year<1900 || after.year>9998 ||
           !Number.isInteger(after.month) || after.month<1 || after.month>12 || ![1,2].includes(after.half) ||
+          !Array.isArray(legacyPlans)||legacyPlans.length>6||legacyPlans.some(x=>!x||typeof x.start!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x.start)||!money(x.amount)) ||
           !Array.isArray(goals) || typeof baseline!=='string' || !baseline || baseline.length>4096)
         throw unavailable();
       const seen=new Set();
@@ -66,7 +67,7 @@ export function createForecastGateway({env,fetcher=globalThis.fetch}) {
         seen.add(goal.id);
         return {id:goal.id,title:goal.title,balance:goal.balance,target:goal.target,due:goal.due??''};
       });
-      return {after:{year:after.year,month:after.month,half:after.half},goals:sanitized,baseline};
+      return {after:{year:after.year,month:after.month,half:after.half},goals:sanitized,baseline,legacyPlans};
     },
     store:async args=>{
       const result=await remoteStore(args);
@@ -77,7 +78,7 @@ export function createForecastGateway({env,fetcher=globalThis.fetch}) {
   return async request=>{
     const url=new URL(request.url);
     const path=url.pathname.replace(/^\/(?:functions\/v1\/)?budget-family-forecast(?=\/|$)/,'');
-    const isPots=/^\/v1\/pots\/(?:funding|contributions)(?:\/reverse)?$/.test(path);
+    const isPots=path==='/v1/pots/goals'||/^\/v1\/pots\/(?:funding|contributions)(?:\/reverse)?$/.test(path);
     if (!isPots&&(!/^\/v1\/forecast(?:\/(?:draft|apply))?$/.test(path)||url.search)) return notFound();
     url.pathname=path;
     const response=await (isPots?pots:handle)(new Request(url,request));

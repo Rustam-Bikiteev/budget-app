@@ -51,6 +51,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
     const reported = new Error(cloudErrorMessage(error));
     reported.userMessage = true;
     reported.code = error.code;
+    if(Number.isInteger(error.context?.status)) reported.httpStatus=error.context.status;
     onError(reported); return reported;
   }
   async function read(table, configure = query => query) {
@@ -91,7 +92,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       return result;
     } catch (error) {
       // SQL rejection is definitive. Transport uncertainty retains the original UUID.
-      if (error.code && !String(error.code).startsWith('PGRST')) clear();
+      if ((error.code && !String(error.code).startsWith('PGRST')) || (error.context?.status>=400&&error.context?.status<500)) clear();
       check(epoch); throw report(error);
     }
   }
@@ -108,13 +109,14 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
   async function getSprintLinks({year,month,half},id=null) {
     const epoch=ensure(), family=context;
     const start=[year,month,half===1?10:25].map((n,i)=>String(n).padStart(i?2:4,'0')).join('-');
-    const [projection,funding,contributions]=await Promise.all([
+    const [projection,funding,contributions,reserve]=await Promise.all([
       readLink('budget_forecast_sprint',{p_house:family,p_start:start},epoch),
       id==null?{data:null}:readLink('budget_pots_funding_summary',{p_house:family,p_month:id},epoch),
       id==null?{data:null}:readLink('budget_pots_contribution_summary',{p_house:family,p_month:id},epoch),
+      id==null?{data:null}:readLink('budget_pots_legacy_reserve',{p_house:family,p_month:id},epoch),
     ]);
     check(epoch);
-    return {projection:projection.data,funding:funding.data,contributions:contributions.data,unavailable:!!(projection.unavailable||funding.unavailable||contributions.unavailable)};
+    return {projection:projection.data,funding:funding.data,contributions:contributions.data,reserve:reserve.data,unavailable:!!(projection.unavailable||funding.unavailable||contributions.unavailable||reserve.unavailable)};
   }
   async function writePotFunding({month,entry,pot=null,amount=null,funding=null}) {
     const epoch=ensure(), operation=funding?'reverse':'fund';
@@ -145,6 +147,37 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       remember('months',{...cached,revision:result.month_revision,saved:result.saved});
     return result;
   }
+  async function forecastRequest(request) {
+    const epoch=ensure(), family=context;
+    const url=new URL(request.url), method=request.method;
+    const route={
+      'GET /v1/forecast':'/v1/forecast','PUT /v1/forecast/draft':'/v1/forecast/draft',
+      'POST /v1/forecast/apply':'/v1/forecast/apply',
+    }[method+' '+url.pathname];
+    if(!route||url.search) throw new Error('Недоступная операция прогноза.');
+    try{
+      const payload=method==='GET'?null:await request.json();check(epoch);
+      const send=(requestId,body)=>sb.functions.invoke('budget-member-forecast'+route,{method,
+        headers:{'X-Budget-Household':family,...(requestId?{'Idempotency-Key':requestId}:{})},
+        ...(method==='GET'?{}:{body})});
+      if(method==='GET'){
+        const data=unwrap(await send(null,null));check(epoch);
+        return Response.json(data);
+      }
+      const result=await atomic('member_forecast_'+method+'_'+route,payload,
+        (_family,requestId,body)=>send(requestId,body));
+      check(epoch);return Response.json(result);
+    }catch(error){
+      check(epoch);
+      const status=error.httpStatus??error.context?.status;
+      const message=status===409?'План изменился. Откройте свежий прогноз и повторите.':cloudErrorMessage(error);
+      return Response.json({error:message},{status:status>=400&&status<=599?status:502});
+    }
+  }
+  async function writePotGoal(action,data) {
+    return atomic('pot_goal_'+action,{data},(family,request,original)=>
+      sb.rpc('budget_pots_goal_write',{p_house:family,p_request:request,p_action:action,p_data:original.data}));
+  }
   const row = async (operation, payload) => (await atomic(operation, payload)).row;
   const entryPatch = value => ({ ...value, ...(Object.hasOwn(value, 'is_reserve') ? { is_reserve: value.is_reserve === true } : {}) });
   return {
@@ -155,7 +188,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       for (const table of Object.values(cache)) table.clear(); pending.clear();
     },
     observe(table, value) { remember(table, value); },
-    atomic, getSprintLinks, writePotFunding, writePotContribution,
+    atomic, getSprintLinks, writePotFunding, writePotContribution, writePotGoal, forecastRequest,
     listMonths: () => read('months', q => q.order('year', { ascending: false }).order('month', { ascending: false }).order('half', { ascending: false })),
     async getMonth(id) {
       const epoch = ensure();
