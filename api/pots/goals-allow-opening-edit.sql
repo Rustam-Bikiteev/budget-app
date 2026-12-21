@@ -9,7 +9,10 @@ BEGIN
   IF (length(definition)-length(replace(definition,guard,'')))<>length(guard) THEN
     RAISE EXCEPTION 'Unexpected budget_pots_private.goal_write predecessor';
   END IF;
-  EXECUTE replace(definition,guard,'');
+  EXECUTE replace(definition,guard,$metadata$      IF v_id=1 AND (
+        p_action IS DISTINCT FROM 'edit'
+        OR p_data-ARRAY['id','title','target','due']<>'{}'::jsonb
+      ) THEN RETURN jsonb_build_object('error','protected_goal'); END IF;$metadata$);
 END
 $patch$;
 COMMIT;
