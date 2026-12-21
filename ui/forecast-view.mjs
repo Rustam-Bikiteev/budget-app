@@ -43,11 +43,11 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
     const goals=new Map(result.goals.map(p=>[p.id,p]));
     const goalSummary=result.goals.filter(p=>p.target>0||p.endBalance>0);
     const warnings=result.rows.flatMap(s=>s.warnings);
-    const totalEnd=result.goals.reduce((sum,p)=>sum+p.endBalance,0);
+    const totalNow=result.goals.reduce((sum,p)=>sum+p.balance,0);
     panel.innerHTML=`
       <div class="forecast-head"><button type="button" class="pots-quiet" data-forecast="back">К кубышкам</button>
         <span class="forecast-badge ${draft?'is-draft':''}">${draft?'Черновик':'Действующий план'}</span></div>
-      <div class="lilac-asset pots-total"><span>План вперёд</span><strong>${rub(totalEnd)}</strong>
+      <div class="lilac-asset pots-total"><span>Накоплено сейчас</span><strong>${rub(totalNow)}</strong>
         <span>${range(result.start,result.end)}</span>
       </div>
       ${warnings.length ? `<p class="forecast-alert" role="status">${warning(warnings[0],goals).replace(/^<li>|<\/li>$/g,'')}${warnings.length>1?` · +${warnings.length-1}`:''}</p>` : ''}

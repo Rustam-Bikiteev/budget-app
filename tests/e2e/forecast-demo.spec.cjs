@@ -8,6 +8,9 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     const before=await page.locator('#pots-total').innerText();
     await page.getByRole('button',{name:'План вперёд',exact:true}).click();
     const periods=page.locator('.forecast-periods details');
+    const headline=page.locator('.pots-total').filter({hasText:'Накоплено сейчас'}).locator('strong');
+    await expect(headline).toHaveText(before);
+    await expect(periods.last().locator('.forecast-period-total')).not.toHaveText(before);
     const vacation=page.locator('.forecast-goal').filter({hasText:'Отпуск'});
     await expect(periods).toHaveCount(6);
     await expect(vacation).toContainText(/82\s000/);
@@ -35,6 +38,7 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await page.getByRole('button',{name:'Применить план',exact:true}).click();
     await page.getByRole('dialog',{name:'Применить прогноз?'}).getByRole('button',{name:'Применить',exact:true}).click();
     await expect(page.locator('.forecast-badge')).toHaveText('Действующий план');
+    await expect(headline).toHaveText(before);
     const future=await page.evaluate(async ()=>(await window.api.listMonths()).filter(p=>p.forecastIncome));
     expect(future).toHaveLength(6);
     expect(future.every(p=>p.saved===0&&p.income===0)).toBe(true);
@@ -50,7 +54,7 @@ test('forecast date is a separate line with the production stylesheet scope',asy
   await page.getByRole('button',{name:'План вперёд',exact:true}).click();
   // Production uses this same view, without the demo-only data-pots attribute.
   await page.evaluate(()=>document.documentElement.removeAttribute('data-pots'));
-  const summary=page.locator('.pots-total').filter({hasText:'План вперёд'});
+  const summary=page.locator('.pots-total').filter({hasText:'Накоплено сейчас'});
   await expect(summary).toHaveCSS('display','grid');
   for(const width of [320,700,1440]){
     await page.setViewportSize({width,height:820});
@@ -71,7 +75,7 @@ test('forecast date is a separate line with the production stylesheet scope',asy
 test('forecast shows an existing balance, and an unfunded pot only in its planned sprint',async({page})=>{
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.evaluate(async()=>{
-    const {installForecastView}=await import('/ui/forecast-view.mjs?v=2');
+    const {installForecastView}=await import('/ui/forecast-view.mjs?v=3');
     const {emptyForecast,forecast}=await import('/shared/forecast.mjs');
     const goals=[{id:1,title:'Без цели',balance:0,target:0},{id:2,title:'Зубы',balance:29700,target:0},
       {id:3,title:'Подушка',balance:44000,target:44000}];
@@ -86,7 +90,7 @@ test('forecast shows an existing balance, and an unfunded pot only in its planne
   const goals=page.locator('.forecast-goals');
   await expect(goals).toContainText(/Зубы29\s700/);
   await expect(goals.getByText('Без цели',{exact:true})).toHaveCount(0);
-  await expect(page.locator('.pots-total').filter({hasText:'План вперёд'})).toContainText(/73\s700/);
+  await expect(page.locator('.pots-total').filter({hasText:'Накоплено сейчас'})).toContainText(/73\s700/);
   const periods=page.locator('.forecast-periods details');
   await periods.nth(0).locator('summary').click();
   await periods.nth(1).locator('summary').click();

@@ -1,5 +1,5 @@
 import { amountField as currency, prepareAmounts } from '../ui/amount-fields.mjs';
-import { installForecastView } from '../ui/forecast-view.mjs?v=2';
+import { installForecastView } from '../ui/forecast-view.mjs?v=3';
 
 const fmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits:2 });
 const day = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
