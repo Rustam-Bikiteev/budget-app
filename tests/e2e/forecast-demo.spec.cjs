@@ -42,3 +42,58 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await expect(page.locator('#pots-total')).toHaveText(before);
   });
 }
+
+
+test('forecast date is a separate line with the production stylesheet scope',async({page})=>{
+  await page.goto('/design/preview.html?pots=1&theme=ember');
+  await page.locator('#pots-home').click();
+  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  // Production uses this same view, without the demo-only data-pots attribute.
+  await page.evaluate(()=>document.documentElement.removeAttribute('data-pots'));
+  const summary=page.locator('.pots-total').filter({hasText:'План вперёд'});
+  await expect(summary).toHaveCSS('display','grid');
+  for(const width of [320,700,1440]){
+    await page.setViewportSize({width,height:820});
+    const boxes=await summary.evaluate(el=>[el,...el.children].map(node=>{
+      const {x,right,top,bottom}=node.getBoundingClientRect();
+      return {x,right,top,bottom};
+    }));
+    const [card,label,amount,date]=boxes;
+    expect(amount.top).toBeGreaterThan(label.bottom);
+    expect(date.top).toBeGreaterThan(amount.bottom);
+    expect(date.x).toBe(amount.x);
+    expect(date.right).toBeLessThan(card.right);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
+
+test('forecast shows an existing balance, and an unfunded pot only in its planned sprint',async({page})=>{
+  await page.goto('/design/preview.html?pots=1&theme=ember');
+  await page.evaluate(async()=>{
+    const {installForecastView}=await import('/ui/forecast-view.mjs?v=2');
+    const {emptyForecast,forecast}=await import('/shared/forecast.mjs');
+    const goals=[{id:1,title:'Без цели',balance:0,target:0},{id:2,title:'Зубы',balance:29700,target:0},
+      {id:3,title:'Подушка',balance:44000,target:44000}];
+    const active=emptyForecast({year:2026,month:12,half:1},goals,[{start:'2026-12-25',amount:52600}]);
+    const panel=document.createElement('section');
+    document.body.append(panel);
+    document.querySelector('#app').hidden=true;
+    const view=installForecastView({panel,request:async()=>Response.json({active,result:forecast(active,goals)}),
+      flash:message=>{throw new Error(message);}});
+    await view.open();
+  });
+  const goals=page.locator('.forecast-goals');
+  await expect(goals).toContainText(/Зубы29\s700/);
+  await expect(goals.getByText('Без цели',{exact:true})).toHaveCount(0);
+  await expect(page.locator('.pots-total').filter({hasText:'План вперёд'})).toContainText(/73\s700/);
+  const periods=page.locator('.forecast-periods details');
+  await periods.nth(0).locator('summary').click();
+  await periods.nth(1).locator('summary').click();
+  const ledger=periods.nth(0).locator('.forecast-ledger');
+  await expect(ledger).toContainText(/\+52\s600/);
+  await expect(ledger.locator('[data-balance="1"]')).toHaveText('—');
+  expect(await ledger.evaluate(el=>[...el.children].slice(0,3).map(x=>x.getBoundingClientRect().bottom)))
+    .toEqual(await ledger.evaluate(el=>Array(3).fill(el.children[0].getBoundingClientRect().bottom)));
+  await expect(periods.nth(1).locator('.forecast-ledger').getByText('Без цели',{exact:true})).toHaveCount(0);
+});

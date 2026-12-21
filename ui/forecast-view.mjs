@@ -41,7 +41,7 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
     if(!visible||!snapshot) return;
     const {result,draft,active}=snapshot, plan=draft??active;
     const goals=new Map(result.goals.map(p=>[p.id,p]));
-    const relevant=new Set(plan.flatMap(s=>s.contributions.filter(row=>row.amount).map(row=>row.id).concat(s.payment?[s.payment.id]:[])));
+    const goalSummary=result.goals.filter(p=>p.target>0||p.endBalance>0);
     const warnings=result.rows.flatMap(s=>s.warnings);
     const totalEnd=result.goals.reduce((sum,p)=>sum+p.endBalance,0);
     panel.innerHTML=`
@@ -51,8 +51,8 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
         <span>${range(result.start,result.end)}</span>
       </div>
       ${warnings.length ? `<p class="forecast-alert" role="status">${warning(warnings[0],goals).replace(/^<li>|<\/li>$/g,'')}${warnings.length>1?` · +${warnings.length-1}`:''}</p>` : ''}
-      <h2 class="forecast-title">По целям</h2>
-      <div class="forecast-goals">${result.goals.filter(p=>p.target||relevant.has(p.id)).map(g=>{
+      <h2 class="forecast-title" ${goalSummary.length?'':'hidden'}>По целям</h2>
+      <div class="forecast-goals">${goalSummary.map(g=>{
         const gap=g.target?Math.max(0,g.target-(g.atDeadline??g.endBalance)):null;
         return `<div class="forecast-goal"><div><strong>${esc(g.title)}</strong><b>${rub(g.endBalance)}</b></div>
           ${g.target?`<progress value="${Math.min(g.target,g.endBalance)}" max="${g.target}" aria-label="Прогресс: ${esc(g.title)}"></progress>
@@ -63,12 +63,12 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
       <div class="forecast-periods">${result.rows.map((r,i)=>{
         const s=plan[i], contributions=new Map(s.contributions.filter(x=>x.amount>0).map(x=>[x.id,x.amount]));
         const total=Object.values(r.balances).reduce((a,b)=>a+b,0);
-        const shown=result.goals.filter(g=>g.target||g.balance||relevant.has(g.id));
+        const shown=result.goals.filter(g=>r.balances[g.id]>0||contributions.has(g.id)||s.payment?.id===g.id);
         return `<details data-period="${i}" ${details.has(i)?'open':''}>
           <summary><strong>${encRange(s)}</strong><b class="forecast-period-total" aria-label="Накоплено к концу спринта: ${rub(total)}">${rub(total)}</b></summary>
           <div class="forecast-body"><div class="forecast-ledger">
             <span></span><b>Накопится</b><span>Взнос</span>
-            ${shown.map(g=>`<span>${esc(g.title)}</span><b data-balance="${g.id}">${rub(r.balances[g.id])}</b>
+            ${shown.map(g=>`<span>${esc(g.title)}</span><b data-balance="${g.id}">${r.balances[g.id]>0?rub(r.balances[g.id]):'—'}</b>
               <span>${contributions.has(g.id)?'+'+rub(contributions.get(g.id)):'—'}</span>`).join('')}
           </div><dl>
             <div><dt>Всего взносов</dt><dd>${rub(r.planned)}</dd></div>
