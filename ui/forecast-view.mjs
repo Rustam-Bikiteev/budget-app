@@ -45,7 +45,7 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
     const {result,draft,active}=snapshot, plan=draft??active;
     const autoStarts=new Set(snapshot.autoStarts??[]);
     const goals=new Map(result.goals.map(p=>[p.id,p]));
-    const goalSummary=result.goals.filter(p=>p.target>0||p.due||p.balance>0||p.endBalance>0||
+    const goalSummary=result.goals.filter(p=>p.target>0||p.due||p.balance>0||
       (onEditGoal&&(p.id!==1||p.title!=='Без цели')));
     const warnings=result.rows.flatMap(s=>s.warnings);
     const totalNow=result.goals.reduce((sum,p)=>sum+p.balance,0);
@@ -60,13 +60,13 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
           data-half="${half}">С ${half===1?'10-го':'25-го'}${snapshot.rolling.halves[half]?' ✓':''}</button>`).join('')}</div>
       </details>`:''}
       ${warnings.length ? `<p class="forecast-alert" role="status">${warning(warnings[0],goals).replace(/^<li>|<\/li>$/g,'')}${warnings.length>1?` · +${warnings.length-1}`:''}</p>` : ''}
-      <h2 class="forecast-title" ${goalSummary.length?'':'hidden'}>Прогноз по кубышкам</h2>
+      <h2 class="forecast-title" ${goalSummary.length?'':'hidden'}>Кубышки сейчас</h2>
       <div class="forecast-goals">${goalSummary.map(g=>{
         const caption=goalCaption(g);
-        return `<div class="forecast-goal"><div class="forecast-goal-line"><strong>${esc(g.title)}</strong><b>${rub(g.endBalance)}</b>
+        return `<div class="forecast-goal"><div class="forecast-goal-line"><strong>${esc(g.title)}</strong><b>${rub(g.balance)}</b>
           ${onEditGoal?`<button type="button" class="confirm-cancel forecast-goal-settings" data-forecast="goal-settings"
             data-id="${g.id}" aria-label="Настройки: ${esc(g.title)}">⚙</button>`:''}</div>
-          ${g.target>0?`<progress value="${Math.min(g.target,g.endBalance)}" max="${g.target}" aria-label="Прогресс: ${esc(g.title)}"></progress>`:''}
+          ${g.target>0?`<progress value="${Math.min(g.target,g.balance)}" max="${g.target}" aria-label="Прогресс: ${esc(g.title)}"></progress>`:''}
           ${caption?`<small class="forecast-meta">${esc(caption)}</small>`:''}</div>`;
       }).join('')}</div>
       <h2 class="forecast-title">Шесть спринтов</h2>
@@ -75,8 +75,10 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
         const total=Object.values(r.balances).reduce((a,b)=>a+b,0);
         const shown=result.goals.filter(g=>r.balances[g.id]>0||contributions.has(g.id)||s.payment?.id===g.id);
         return `<details data-period="${i}" ${details.has(i)?'open':''}>
-          <summary><strong>${encRange(s)}</strong><b class="forecast-period-total" aria-label="Накоплено к концу спринта: ${rub(total)}">${rub(total)}</b>${autoStarts.has(s.start)?'<small>Из шаблона</small>':''}</summary>
-          <div class="forecast-body"><div class="forecast-ledger">
+          <summary><strong>${encRange(s)}</strong>${autoStarts.has(s.start)?'<small>Из шаблона</small>':''}</summary>
+          <div class="forecast-body">
+          <div class="forecast-edit-total"><span>К концу спринта</span><strong class="forecast-period-total">${rub(total)}</strong></div>
+          <div class="forecast-ledger">
             <span></span><b>Накопится</b><span>Взнос</span>
             ${shown.map(g=>`<span>${esc(g.title)}</span><b data-balance="${g.id}">${r.balances[g.id]>0?rub(r.balances[g.id]):'—'}</b>
               <span>${contributions.has(g.id)?'+'+rub(contributions.get(g.id)):'—'}</span>`).join('')}

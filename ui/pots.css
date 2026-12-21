@@ -99,7 +99,6 @@ html[data-pots] .pots-sprint thead{color:var(--muted)}
 .pots-dialog:has(.pad-overlay:not(.hidden)){overflow:hidden}
 .forecast-meta{color:var(--muted);font-size:.93rem}
 .forecast-goal progress{width:100%;height:6px;accent-color:var(--viz-saved);vertical-align:middle}
-.forecast-period-total{float:right;margin-left:4px;font-size:1.02em}
 .forecast-ledger{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.95fr);align-items:center;
   gap:0 6px;font-size:.94rem;font-variant-numeric:tabular-nums;margin:5px 0 8px}
 .forecast-ledger>*{min-width:0;overflow-wrap:anywhere;border-bottom:1px solid var(--border);padding-block:7px}

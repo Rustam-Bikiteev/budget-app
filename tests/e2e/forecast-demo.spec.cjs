@@ -10,10 +10,17 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     const periods=page.locator('.forecast-periods details');
     const headline=page.locator('.pots-total').filter({hasText:'Накоплено сейчас'}).locator('strong');
     await expect(headline).toHaveText(before);
-    await expect(periods.last().locator('.forecast-period-total')).not.toHaveText(before);
     const vacation=page.locator('.forecast-goal').filter({hasText:'Отпуск'});
+    const last=periods.last();
+    const predicted=last.locator('[data-balance="5"]');
     await expect(periods).toHaveCount(6);
-    await expect(vacation).toContainText(/82\s000/);
+    await expect(vacation).toContainText(/22\s000/);
+    await expect(vacation.locator('progress')).toHaveAttribute('value','22000');
+    await expect(last.locator('.forecast-period-total')).toBeHidden();
+    await expect(predicted).toBeHidden();
+    await last.locator('summary').click();
+    await expect(last.locator('.forecast-period-total')).toBeVisible();
+    await expect(predicted).toHaveText(/82\s000/);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await periods.first().locator('summary').click();
     await periods.first().getByRole('button',{name:'Изменить спринт'}).click();
@@ -30,7 +37,12 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await expect(dialog.locator('[data-edit-balance="5"]')).toHaveText(/42\s000/);
     await dialog.getByRole('button',{name:'Сохранить черновик'}).click();
     await expect(page.locator('.forecast-badge')).toHaveText('Черновик');
-    await expect(vacation).toContainText(/92\s000/);
+    await expect(vacation).toContainText(/22\s000/);
+    await expect(vacation.locator('progress')).toHaveAttribute('value','22000');
+    await expect(predicted).toHaveText(/92\s000/);
+    await last.locator('summary').click();
+    await expect(last.locator('.forecast-period-total')).toBeHidden();
+    await expect(predicted).toBeHidden();
     await page.getByRole('button',{name:'К кубышкам',exact:true}).click();
     await expect(page.locator('#pots-total')).toHaveText(before);
     await page.getByRole('button',{name:'План вперёд',exact:true}).click();
@@ -75,7 +87,7 @@ test('forecast date is a separate line with the production stylesheet scope',asy
 test('forecast shows an existing balance, and an unfunded pot only in its planned sprint',async({page})=>{
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.evaluate(async()=>{
-    const {installForecastView}=await import('/ui/forecast-view.mjs?v=5');
+    const {installForecastView}=await import('/ui/forecast-view.mjs?v=6');
     const {emptyForecast,forecast}=await import('/shared/forecast.mjs');
     const goals=[{id:1,title:'Без цели',balance:0,target:0},{id:2,title:'Зубы',balance:29700,target:0},
       {id:3,title:'Подушка',balance:44000,target:44000}];
@@ -107,7 +119,9 @@ test('two repeat templates can be saved without editing the saved forecast',asyn
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.locator('#pots-home').click();
   await page.getByRole('button',{name:'План вперёд',exact:true}).click();
-  const forecast=page.locator('.forecast-periods details').last().locator('.forecast-period-total');
+  const period=page.locator('.forecast-periods details').last();
+  await period.locator('summary').click();
+  const forecast=period.locator('.forecast-period-total');
   const before=await forecast.innerText();
   for(const [half,amount] of [['10-го','49000'],['25-го','45000']]){
     await page.locator('.forecast-templates summary').click();
