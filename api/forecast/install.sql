@@ -18,7 +18,12 @@ CREATE TABLE budget_forecast_private.receipts (
 ALTER TABLE budget_forecast_private.plans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE budget_forecast_private.receipts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON ALL TABLES IN SCHEMA budget_forecast_private FROM PUBLIC, anon, authenticated;
-CREATE ROLE budget_forecast_worker NOLOGIN;
+CREATE ROLE budget_forecast_worker NOLOGIN NOINHERIT NOBYPASSRLS;
+-- Managed Supabase's postgres can administer roles but is not a superuser.
+-- It needs SET membership for ALTER OWNER; the worker gets CREATE only
+-- long enough to own the function in this transaction.
+GRANT budget_forecast_worker TO postgres WITH SET TRUE;
+GRANT CREATE ON SCHEMA public TO budget_forecast_worker;
 GRANT USAGE ON SCHEMA budget_forecast_private TO budget_forecast_worker;
 GRANT SELECT, INSERT, UPDATE ON budget_forecast_private.plans TO budget_forecast_worker;
 GRANT SELECT, INSERT ON budget_forecast_private.receipts TO budget_forecast_worker;
@@ -87,6 +92,7 @@ BEGIN
   RETURN output;
 END $$;
 ALTER FUNCTION public.budget_forecast_store(uuid,text,uuid,jsonb,bigint,jsonb,date,text) OWNER TO budget_forecast_worker;
+REVOKE CREATE ON SCHEMA public FROM budget_forecast_worker;
 REVOKE ALL ON FUNCTION public.budget_forecast_store(uuid,text,uuid,jsonb,bigint,jsonb,date,text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.budget_forecast_store(uuid,text,uuid,jsonb,bigint,jsonb,date,text) TO service_role;
 COMMIT;

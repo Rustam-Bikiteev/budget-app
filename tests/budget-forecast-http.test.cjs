@@ -16,6 +16,10 @@ test('forecast through TCP HTTP and isolated PostgreSQL: scope, draft, publish, 
     await db.exec(read(name));
   await db.exec('CREATE ROLE service_role NOLOGIN');
   await db.exec(read('api/forecast/install.sql'));
+  const grant=(await db.query(`SELECT pg_has_role('postgres','budget_forecast_worker','SET') AS can_set,
+    has_schema_privilege('budget_forecast_worker','public','CREATE') AS can_create,
+    rolsuper,rolbypassrls FROM pg_roles WHERE rolname='budget_forecast_worker'`)).rows[0];
+  assert.deepEqual(grant,{can_set:true,can_create:false,rolsuper:false,rolbypassrls:false});
   const a=randomUUID(), b=randomUUID();
   await db.query("INSERT INTO public.households(id,name) VALUES($1,'Forecast A'),($2,'Forecast B')",[a,b]);
   const ids=(await db.query("INSERT INTO public.months(household_id,year,month,half,income,saved) VALUES($1,2026,12,1,10000,1500),($2,2026,12,1,4000,500) RETURNING id",[a,b])).rows;
