@@ -3,7 +3,7 @@
 (async () => {
   const allowed = ['coral','lime','lilac','pastel'];
   const requested = new URLSearchParams(location.search).get('theme');
-  const isEmber = requested === 'ember';
+  const isEmber = requested === 'ember' || (!requested && new URLSearchParams(location.search).get('pots') === '1');
   document.documentElement.dataset.theme = isEmber ? 'lilac' : allowed.includes(requested) ? requested : 'coral';
   if (isEmber) document.documentElement.dataset.palette = 'ember';
   const isLilac = document.documentElement.dataset.theme === 'lilac';
@@ -46,7 +46,7 @@
     document.querySelectorAll('.nav-btn')[1].setAttribute('aria-label','Следующий спринт');
     document.querySelector('header h1').innerHTML='<span class="app-brand-mark">б.</span>Бюджет';
     await styled;
-    await import('./demo.js?v=12');
+    await import('./demo.js?v=14');
 
   } catch(error) {
     document.body.replaceChildren();

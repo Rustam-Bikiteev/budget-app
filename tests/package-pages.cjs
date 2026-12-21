@@ -14,7 +14,7 @@ const files = ['index.html', 'app.js', 'app.css', 'shared', 'storage/supabase.mj
   for (const file of files) {
     await fs.cp(path.join(root, file), path.join(target, file), {
       recursive: true,
-      filter: source => !source.endsWith('.md'),
+      filter: source => !/\.(?:md|py)$/.test(source),
     });
   }
   await fs.writeFile(path.join(target, '.nojekyll'), '');

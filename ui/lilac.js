@@ -27,7 +27,7 @@ function installAppearance(account, persistPalette){
   });
   account.prepend(appearance);
 }
-export function installLilacView({ persistPalette = false } = {}) {
+export function installLilacView({ persistPalette = false, renderSavings, onSummary } = {}) {
 installAmountPads();
 /* Reference-led presentation. Storage, mutations and calculations remain native. */
 const lilacIcons={
@@ -168,6 +168,7 @@ async function saveTotalSavings(target) {
 const savingsAmount = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 const savingsDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
 function lilacRenderSavings() {
+  if (renderSavings) { renderSavings(); return; }
   const periods = savingsPeriods();
   totalSavingsInput.disabled = !periods.length;
   totalSavingsInput.value = savingsAmount.format(savingsThroughPeriod(periods, periods[0] || state));
@@ -191,6 +192,7 @@ function lilacRender(){
   set('lilac-total-remaining',money(k.remaining));
   lilacRenderPlan(k,{totPlan,totActual,totRem});
   document.documentElement.dataset.lilacEmpty=String(!state.monthId);
+  onSummary?.();
 }
 function lilacRenderPlan(k,{totPlan,totActual,totRem}){
   const rows=[

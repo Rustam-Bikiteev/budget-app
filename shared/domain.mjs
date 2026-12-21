@@ -54,14 +54,16 @@ export function localSummary({ income, saved, entries }) {
   return { mandatory, spent, allowed, remain: allowed - spent };
 }
 
-export function cloudSummary({ income, saved, entries }) {
+export function cloudSummary({ income, saved, entries, savingsDetail }) {
   const mandatory = entries.filter(row => row.type === 'mandatory'), planned = entries.filter(row => row.type === 'planned');
   const mand = sumBy(mandatory, row => isReserve(row) ? reserveLeft(row) : row.planned);
   const mandPaid = sumBy(mandatory.filter(isPaid), row => row.planned);
   const mandActual = sumBy(mandatory.filter(row => !isReserve(row)), row => row.actual);
-  const life = income - mand - saved, allocated = sumBy(planned, used), spent = sumBy(planned, row => row.actual);
+  const available = income + (savingsDetail?.funding ?? 0);
+  const life = available - mand - saved - (savingsDetail?.toSetAside ?? 0);
+  const allocated = sumBy(planned, used), spent = sumBy(planned, row => row.actual);
   return { mand, mandPaid, mandActual, life, allocated, spent, free: life - allocated,
-    remaining: income - saved - mandActual - spent };
+    remaining: available - saved - mandActual - spent };
 }
 
 export function savingsThroughPeriod(months, period) {

@@ -176,6 +176,7 @@ async function loadCurrentMonth() {
     $('empty-state').classList.remove('hidden');
     $('budget-view').classList.add('hidden');
     state.monthId = null; state.entries = [];
+    delete state.savingsDetail;
     renderPeriodLabel();
     renderBacklog();
     viewHooks.loaded();
@@ -192,6 +193,8 @@ async function loadCurrentMonth() {
   renderPeriodLabel();
   state.income  = data.month.income;
   state.saved   = data.month.saved;
+  if (data.savingsDetail) state.savingsDetail = data.savingsDetail;
+  else delete state.savingsDetail;
   state.entries = data.entries;
   upsert(state.allMonths, { ...found, ...data.month });
 

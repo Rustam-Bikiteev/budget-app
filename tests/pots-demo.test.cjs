@@ -1,0 +1,33 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+test('demo pots distinguish plan from fact and reconcile funded expenses', async () => {
+  const {createPots} = await import('../design/pots-model.mjs');
+  const {cloudSummary} = await import('../shared/domain.mjs');
+  const model = createPots([{title:'Лечение',balance:58000}, {title:'Авто',balance:2000}]);
+  model.setAllocations(1,[{id:1,plan:33600,actual:0},{id:2,plan:2500,actual:1000}]);
+  let summary=model.summary(1);
+  assert.deepEqual(summary,{plan:36100,actual:1000,toSetAside:35100,funding:0});
+  assert.equal(model.list()[0].balance,58000);
+  const spend = (entries=[])=>cloudSummary({income:100000,saved:summary.actual,entries,savingsDetail:summary});
+  const before=spend();
+  model.debit({goal:1,period:1,entry:21,amount:33100,title:'Приём'});
+  assert.equal(model.list()[0].balance,24900);
+  summary=model.summary(1);
+  const after=spend([{type:'planned',planned:33100,actual:33100}]);
+  assert.equal(after.spent,33100);
+  assert.equal(after.remaining,before.remaining);
+  assert.equal(after.free,before.free);
+  assert.throws(()=>model.debit({goal:2,period:1,entry:22,amount:3001}),/недостаточно/);
+  assert.throws(()=>model.adjustExpense(21,100),/меньше/);
+  model.adjustExpense(21,0);
+  assert.equal(model.summary(1).funding,0);
+  assert.equal(model.list()[0].balance,58000);
+  model.copyPlan(1,2);
+  assert.equal(model.summary(2).actual,0);
+  assert.equal(model.summary(2).plan,36100);
+  model.saveGoal(1,{ title:'Лечение',target:100000,due:'2027-03-25',balance:60000,period:1 });
+  assert.equal(model.list()[0].balance,60000);
+  assert.equal(model.summary(1).actual,1000);
+  assert.equal(model.history(1).at(-1).title,'Сверка остатка');
+});

@@ -1,0 +1,44 @@
+const {test,expect}=require('./fixtures.cjs');
+test.setTimeout(120000);
+for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
+  test(`one six-sprint draft applies only plan, ${theme} ${width}px`,async({page})=>{
+    await page.setViewportSize({width,height:820});
+    await page.goto('/design/preview.html?pots=1&theme='+theme);
+    await page.locator('#pots-home').click();
+    const before=await page.locator('#pots-total').innerText();
+    await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+    const periods=page.locator('.forecast-periods details');
+    const vacation=page.locator('.forecast-goal').filter({hasText:'Отпуск'});
+    await expect(periods).toHaveCount(6);
+    await expect(vacation).toContainText(/82\s000/);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await periods.first().locator('summary').click();
+    await periods.first().getByRole('button',{name:'Изменить спринт'}).click();
+    const dialog=page.getByRole('dialog',{name:/Спринт/});
+    await expect(dialog.locator('[data-edit-balance="5"]')).toHaveText(/32\s000/);
+    await dialog.getByText('Доходы и расходы',{exact:true}).click();
+    await dialog.getByRole('button',{name:'На жизнь',exact:true}).click();
+    await expect(page.locator('#pad-overlay')).toBeVisible();
+    await page.keyboard.type('-10000');
+    await page.locator('#pad-ok').click();
+    await dialog.getByRole('button',{name:'Взнос: Отпуск',exact:true}).click();
+    await page.keyboard.type('20000');
+    await page.locator('#pad-ok').click();
+    await expect(dialog.locator('[data-edit-balance="5"]')).toHaveText(/42\s000/);
+    await dialog.getByRole('button',{name:'Сохранить черновик'}).click();
+    await expect(page.locator('.forecast-badge')).toHaveText('Черновик');
+    await expect(vacation).toContainText(/92\s000/);
+    await page.getByRole('button',{name:'К кубышкам',exact:true}).click();
+    await expect(page.locator('#pots-total')).toHaveText(before);
+    await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+    await expect(page.locator('.forecast-badge')).toHaveText('Черновик');
+    await page.getByRole('button',{name:'Применить план',exact:true}).click();
+    await page.getByRole('dialog',{name:'Применить прогноз?'}).getByRole('button',{name:'Применить',exact:true}).click();
+    await expect(page.locator('.forecast-badge')).toHaveText('Действующий план');
+    const future=await page.evaluate(async ()=>(await window.api.listMonths()).filter(p=>p.forecastIncome));
+    expect(future).toHaveLength(6);
+    expect(future.every(p=>p.saved===0&&p.income===0)).toBe(true);
+    await page.getByRole('button',{name:'К кубышкам',exact:true}).click();
+    await expect(page.locator('#pots-total')).toHaveText(before);
+  });
+}

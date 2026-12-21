@@ -104,7 +104,8 @@ function cloudRenderSummary() {
   const parts = budgetBreakdown(k);
   const { remaining } = k;
 
-  $('h-income').textContent = money(state.income);
+  const funding = state.savingsDetail?.funding ?? 0;
+  $('h-income').textContent = money(state.income + funding) + (funding ? ` (${money(funding)} из накоплений)` : '');
   $('h-free').textContent = money(remaining);
   $('h-free').classList.toggle('neg', remaining < 0);
   $('h-free-label').textContent = remaining < 0 ? 'Дефицит' : 'Остаток по факту';
@@ -142,6 +143,7 @@ function renderBudgetChart(ringId, legendId, parts, label) {
   parts = chartPalette(ringId, parts);
   const total = sumBy(parts, p => Math.max(0, p.value));
   const showShares = ringId === 'h-ring';
+  const chartIncome = state.income + (state.savingsDetail?.funding ?? 0);
   let angle = 0;
   const ringShares = [];
   const visible = parts.filter(p => p.value > 0);
@@ -153,16 +155,16 @@ function renderBudgetChart(ringId, legendId, parts, label) {
       const midpoint = (start + (angle - start - gap) / 2) * Math.PI / 180;
       const x = 50 + 42 * Math.sin(midpoint);
       const y = 50 - 42 * Math.cos(midpoint);
-      ringShares.push(`<span class="budget-ring-share" aria-hidden="true" style="left:${x}%;top:${y}%;background:${p.color}">${chartShare(p.value, state.income)}</span>`);
+      ringShares.push(`<span class="budget-ring-share" aria-hidden="true" style="left:${x}%;top:${y}%;background:${p.color}">${chartShare(p.value, chartIncome)}</span>`);
     }
     return `${p.color} ${start}deg ${angle - gap}deg, var(--surface) ${angle - gap}deg ${angle}deg`;
   });
   const ring = $(ringId);
   if (showShares) ring.innerHTML = ringShares.join('');
   ring.style.background = total > 0 ? `conic-gradient(${stops.join(',')})` : 'var(--border)';
-  ring.setAttribute('aria-label', `${label}. ${parts.map(p => `${p.label}: ${money(p.value)}${showShares ? `, ${chartShare(p.value, state.income)}` : ''}`).join('. ')}`);
+  ring.setAttribute('aria-label', `${label}. ${parts.map(p => `${p.label}: ${money(p.value)}${showShares ? `, ${chartShare(p.value, chartIncome)}` : ''}`).join('. ')}`);
   $(legendId).innerHTML =
-    parts.map(p => `<div><dt><i aria-hidden="true" style="background:${p.color}"></i>${p.label}</dt><dd>${money(p.value)}${showShares ? `<small class="chart-share">${chartShare(p.value, state.income)}</small>` : ''}</dd></div>`).join('');
+    parts.map(p => `<div><dt><i aria-hidden="true" style="background:${p.color}"></i>${p.label}</dt><dd>${money(p.value)}${showShares ? `<small class="chart-share">${chartShare(p.value, chartIncome)}</small>` : ''}</dd></div>`).join('');
 }
 
 // ── обязательные ─────────────────────────────────────────────────────────────
@@ -404,6 +406,7 @@ function cloudEntryToBacklog(eid) {
 let coverId = null;
 
 function coverSources() {
+  if (api.listPots) return api.listPots().map(pot => ({ id: 'pot-' + pot.id, title: pot.title, avail: pot.balance, empty: 'В кубышке нет денег' }));
   return [
     { id: 'saved', title: 'Из отложенных', avail: state.saved,
       empty: 'отложенных нет' },
@@ -424,7 +427,7 @@ function openCover(eid) {
     const sub = amt <= 0 ? s.empty
       : `Спишется ${money(amt)} · останется отложено ${money(s.avail - amt)} · остаток перерасхода ${money(over - amt)}`;
     return `<button type="button" class="cover-opt" ${amt <= 0 ? 'disabled' : ''} onclick="runSaveAction(() => coverFrom('${s.id}'))">
-      <b>${s.title}</b><span>${sub}</span></button>`;
+      <b>${esc(s.title)}</b><span>${sub}</span></button>`;
   }).join('');
   openModal($('cover-overlay'));
 }
@@ -432,6 +435,12 @@ function openCover(eid) {
 function closeCover() { closeModal($('cover-overlay')); coverId = null; }
 
 async function coverFrom(src) {
+  if (src.startsWith('pot-') && api.coverFromPot) {
+    await api.coverFromPot(coverId, Number(src.slice(4)));
+    closeCover();
+    await refreshData();
+    return;
+  }
   if (src !== 'saved') return;
   const e = state.entries.find(x => x.id === coverId);
   if (!e) return;
@@ -486,6 +495,14 @@ function quickSources() {
   return [{ id: 'free', title: 'Из свободных', avail: Math.max(0, calc().free) }, ...coverSources()];
 }
 
+function populatePotSources() {
+  const field = $('q-purchase-pot');
+  if (!field || !api.listPots) return;
+  field.innerHTML = '<option value="">Из бюджета спринта</option>' + api.listPots().map(p =>
+    `<option value="${p.id}">${esc(p.title)} · ${money(p.balance)}</option>`).join('');
+  field.value = '';
+}
+
 function purchaseEntry() {
   return state.entries.find(entry => entry.type === 'planned' && entry.planned > 0
     && String(entry.id) === $('q-entry').value);
@@ -515,7 +532,12 @@ function updateQuickSource() {
     $('q-purchase-preview').textContent = purchaseAttempt ? 'Повтор подтвердит ту же покупку, не запишет её дважды.'
       : entry ? `${entry.name || 'Без названия'}${amount > 0 ? ' → +' + fmtAbs(amount) : ''} → ${label} ${fmtAbs(Math.abs(left))}` : '';
     $('q-entry').disabled = $('q-purchase-sum').disabled = quickSaving || !!purchaseAttempt;
-    $('q-save').disabled = quickSaving || (!purchaseAttempt && (!entry || !(amount > 0)));
+    const potField = $('q-purchase-pot');
+    const chosenPot = potField?.value && api.listPots?.().find(p => String(p.id) === potField.value);
+    const shortage = chosenPot && amount > chosenPot.balance;
+    if (potField) potField.disabled = quickSaving || !!purchaseAttempt;
+    if (shortage && !purchaseAttempt) $('q-purchase-preview').textContent = 'Не хватает в кубышке: ' + money(amount - chosenPot.balance);
+    $('q-save').disabled = quickSaving || (!purchaseAttempt && (!entry || !(amount > 0) || shortage));
     return;
   }
   const outsidePlan = $('q-offplan').checked;
@@ -541,9 +563,10 @@ function openQuick(outsidePlan = false, preferPurchase = false) {
   $('q-name').value = '';
   if (!quickBlocked) clearQuickError();
   $('q-source').innerHTML = quickSources().map(s =>
-    `<option value="${s.id}" ${s.id !== 'free' && s.avail <= 0 ? 'disabled' : ''}>${s.title} · ${money(s.avail)}</option>`
+    `<option value="${s.id}" ${s.id !== 'free' && s.avail <= 0 ? 'disabled' : ''}>${esc(s.title)} · ${money(s.avail)}</option>`
   ).join('');
   $('q-source').value = 'free';
+  populatePotSources();
   const entries = state.entries.filter(entry => entry.type === 'planned' && entry.planned > 0);
   const target = $('q-entry');
   if (purchaseAttempt && purchaseAttempt.monthId !== state.monthId) purchaseAttempt = null;
@@ -644,7 +667,9 @@ async function savePurchase() {
   const context = cloudContext, monthId = quickMonthId;
   const entry = purchaseEntry();
   const amount = parseSum($('q-purchase-sum').value, 0);
-  if (!purchaseAttempt && (!entry || !(amount > 0))) return false;
+  const selectedPot = $('q-purchase-pot')?.value;
+  const pot = selectedPot && api.listPots?.().find(p => String(p.id) === selectedPot);
+  if (!purchaseAttempt && (!entry || !(amount > 0) || (pot && amount > pot.balance))) return false;
   const attempt = purchaseAttempt ||= {
     id: entry.id, monthId, amount, revision: entry.revision,
     actual: Math.round((entry.actual + amount) * 100) / 100,
@@ -654,7 +679,8 @@ async function savePurchase() {
   $('quick-title').focus();
   updateQuickSource();
   try {
-    await api.updateEntry(attempt.id, { actual: attempt.actual }, attempt.revision);
+    if (selectedPot && api.payFromPot) await api.payFromPot(attempt.id, Number(selectedPot), attempt.amount);
+    else await api.updateEntry(attempt.id, { actual: attempt.actual }, attempt.revision);
     if (context !== cloudContext) return false;
     purchaseAttempt = null;
     quickSaving = false;
@@ -854,6 +880,7 @@ let pad = null;
 function bindAmountPad(input, title, getLabel, commit) {
   const open = () => openPad(input, { title, label: getLabel(), commit });
   input.addEventListener('click', open);
+  if (input.tagName === 'BUTTON') return;
   input.addEventListener('keydown', event => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
@@ -944,7 +971,7 @@ function renderPad() {
   $('pad-title').textContent = pad.editor?.title || it?.name || 'Без названия';
   const fieldLabel = pad.editor?.label ?? (isPlan ? (pad.field === 'planned' ? 'План' : 'Факт')
     : pad.kind === 'backlog' ? 'Сумма' : 'Сумма платежа');
-  $('pad-tabs').innerHTML = `<span class="pad-tab active">${fieldLabel}</span>`;
+  $('pad-tabs').innerHTML = `<span class="pad-tab active">${esc(fieldLabel)}</span>`;
   const v = pad.expr === '' ? null : parseSum(pad.expr, old);
   $('pad-display').innerHTML = pad.expr === ''
     ? `<span class="pad-ph">${old ? fmtAbs(old) : '0 ₽'}</span>`

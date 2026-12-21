@@ -1,0 +1,55 @@
+"""Bundle the isolated Budget pots preview as one offline HTML file."""
+from pathlib import Path
+import base64
+import json
+import posixpath
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+MODULES = (
+    "app.js", "design/demo.js", "design/pots-model.mjs", "design/pots-view.mjs",
+    "design/pots-amount.mjs", "design/forecast-model.mjs", "design/forecast-view.mjs",
+    "shared/core.js", "shared/domain.mjs", "shared/forecast.mjs", "shared/inline-bridge.mjs", "ui/lilac.js",
+)
+
+def data_url(mime, content):
+    return "data:" + mime + ";base64," + base64.b64encode(content).decode("ascii")
+
+def js_module(path):
+    code = (ROOT / path).read_text(encoding="utf-8")
+    def dependency(match):
+        spec = match[2].split("?", 1)[0]
+        target = posixpath.normpath(posixpath.join(posixpath.dirname(path), spec))
+        if target not in MODULES:
+            raise ValueError(f"{path}: unbundled module {target}")
+        return f"{match[1]}'demo/{target}'"
+    code = re.sub(r"(\bfrom\s*)['\"]([.][^'\"]+)['\"]", dependency, code)
+    if path == "app.js":
+        assets = {name: data_url("image/png", (ROOT / f"ui/category-icons/{name}.png").read_bytes())
+                  for name in ("rustam", "nastya", "shared")}
+        anchor = 'new URL("./ui/category-icons/" + expenseCategoryImages[key] + ".png", import.meta.url)'
+        if code.count(anchor) != 1:
+            raise ValueError("Category image URL guard did not match")
+        code = code.replace(anchor, f"new URL(({json.dumps(assets)})[expenseCategoryImages[key]])")
+    return data_url("text/javascript", code.encode("utf-8"))
+
+def build():
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    html = re.sub(r"<script\b[^>]*>.*?</script\s*>", "", html, flags=re.S | re.I)
+    html = re.sub(r'<link[^>]+rel="(?:manifest|apple-touch-icon|icon)"[^>]*>', "", html, flags=re.I)
+    def inline_style(match):
+        path = match[1].split("?", 1)[0]
+        return "<style>\n" + (ROOT / path).read_text(encoding="utf-8") + "\n</style>"
+    html = re.sub(r'<link rel="stylesheet" href="([^"]+)">', inline_style, html)
+    html = html.replace('data-theme="lilac"', 'data-theme="lilac" data-palette="ember" data-portable-pots', 1)
+    html = html.replace('<title>Бюджет</title>', '<title>Бюджет · План накоплений · Демо</title>')
+    html = html.replace('</head>', '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' data:; style-src \'unsafe-inline\'; img-src data:;">\n'
+                        + '<style>' + (ROOT / 'design/pots.css').read_text(encoding="utf-8") + '</style>\n</head>')
+    mapping = json.dumps({"imports": {f"demo/{path}": js_module(path) for path in MODULES}}, separators=(",",":"))
+    html = html.replace('</body>', '<script type="importmap">'+mapping+'</script>\n'
+                        '<script type="module">import "demo/design/demo.js";</script>\n</body>')
+    return html
+
+if __name__ == "__main__":
+    Path(sys.argv[1]).write_text(build(), encoding="utf-8")

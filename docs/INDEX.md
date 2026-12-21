@@ -38,6 +38,7 @@
 | HTTP API v1, `/purchases`, `/amounts`, сводка, скоупы | `api/budget-v1.mjs`, `api/postgrest.mjs`, `api/assistant-access.mjs`, `docs/budget-api-v1.openapi.json` | `createBudgetApi`, `createPostgrestStore`, `createAssistantAccess` (временные ключи) |
 | Пробное облачное развёртывание API | `api/staging/index.mjs`, `api/staging/setup.mjs`, `api/staging/grants.sql` | Edge Function только для отдельного тестового Supabase, не входит в Pages |
 | Семейный API только на чтение | `api/family-read/index.mjs`, `api/family-read/install.sql` | `GET /v1/snapshot`; одна привязка семьи, временный ключ, общие формулы |
+| HTTP-прогноз (кандидат, без live шлюза) | `api/forecast/http.mjs`, `api/forecast/postgrest.mjs`, `api/forecast/install.sql`, `shared/forecast.mjs` | `createForecastHttp`, `budget_forecast_store`, [контракт](../api/forecast/README.md), `budget-forecast-http.test.cjs` |
 | Семейный API ограниченной записи | `api/family-write/index.mjs`, `api/family-write/install.sql` | `/v1/entries/:id/purchases`, `/v1/entries/:id/amounts`, краткоживущие ключи и квитанции |
 | Ежедневные операции семейного API | `api/family-actions/index.mjs`, `api/family-actions/install.sql` | `undo`, `new_expense`, `payment`, `reallocate`; сценарии и права в архитектуре |
 | Supabase CRUD/revisions/retry | `storage/supabase.mjs` | `createSupabaseAdapter`, `atomic`, `setContext`, `revision`, `read`, `cloudErrorMessage` |
@@ -56,6 +57,8 @@
 | SQL, правка накоплений | `supabase/migrations/003_savings_adjustment.sql` | `months.savings_opening_balance`, `budget_mutate` → `update_month`; проверка в `database.test.cjs` |
 | SQL legacy migration / backup / rollback | `supabase/legacy/prepare.sql`, `supabase/legacy/import.sql`; `docs/ARCHITECTURE.md` | `import_legacy`, `budget_legacy`, preflight, `legacy_unsupported_real_amount`; `supabase_setup.sql` отключён; `supabase_add_transferred.sql` только историческая одиночная колонка |
 | Демо, темы, референс | `design/preview.js`, `design/demo.js`, `design/themes.css`, `ui/ember.css` (`?theme=ember` или выбор оформления), `design/reference.html` | [design/README.md](../design/README.md) |
+| Кубышки: эксперимент в демо | `design/demo.js`, `design/pots-model.mjs`, `design/pots-view.mjs`, `design/pots-amount.mjs`, `design/pots.css`, `design/package-pots-preview.py` | `?pots=1`; `pots-demo.test.cjs`, `e2e/pots-demo.spec.cjs` |
+| Прогноз кубышек на шесть спринтов (только демо) | `design/forecast-model.mjs`, `design/forecast-view.mjs`, `design/demo.js` | `seedForecast`, `forecast`, `createForecastApi`; `forecast-demo.test.cjs`, `e2e/forecast-demo.spec.cjs` |
 | Проверки, CI, выпуск Pages | `package.json`, `package-lock.json`, `playwright.config.cjs`, `.github/workflows/pages.yml`, `tests/package-pages.cjs` | `check`, `checks`, `package`, `deploy`; artifact `_site/` |
 | Локальный запуск без Supabase | `tests/e2e/server.cjs`, `design/preview.html`, `design/demo.js` | loopback `127.0.0.1:8138`; preview в памяти |
 
@@ -76,6 +79,7 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 | Изоляция семейного API, снимок и сверка формул | `budget-family-read.test.cjs` | `api/family-read/`, тестовые семьи и ACL в PGlite |
 | Изоляция семейной записи, повторы, ревизии и защитные ответы | `budget-family-write.test.cjs` | `api/family-write/`, тестовые семьи и ACL в PGlite |
 | Частые операции API: область доступа, отмена, атомарность, квитанции | `budget-family-actions.test.cjs` | `api/family-actions/`, синтетические записи и роли в PGlite |
+| Суммы, перенос и списания кубышек, условия релиза | `savings-release-gate.test.cjs`, [условия выпуска](savings-release-gate.md) | `design/pots-model.mjs`, `shared/domain.mjs` |
 | Чистый domain / периоды / резерв / категории | `domain.test.cjs` | `shared/domain.mjs` |
 | Storage contract через PostgreSQL RPC, filters/revisions/retry/context, atomic quick/cover, безопасные ошибки | `storage.test.cjs` | `storage/supabase.mjs`, `storage-contract.mjs`, `supabase-fixture.cjs`, PGlite и auth/SQL fixtures |
 | PostgreSQL fresh/legacy, RLS семей, RPC, invite, revision/idempotency/rollback, quick matching/delete_month, перенос удалённых категорий, сохранение чужих sequence ACL | `database.test.cjs`, `fixtures/budget-auth.sql`, `fixtures/budget-legacy.sql` | `supabase/migrations/001_households.sql`, `supabase/migrations/002_category_removal.sql`, `supabase/legacy/prepare.sql`, `supabase/legacy/import.sql`; настоящий SET ROLE, JWT claims fixture |

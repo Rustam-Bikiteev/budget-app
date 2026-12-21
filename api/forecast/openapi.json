@@ -1,0 +1,141 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "Budget forecast candidate", "version": "0.1.0", "description": "Тестовый сетевой контракт. Не подключён к семейному Budget. Apply публикует только сценарий."},
+  "security": [{"budgetBearer": []}],
+  "paths": {
+    "/v1/forecast": {
+      "get": {
+        "operationId": "readForecast",
+        "x-budget-scope": "read",
+        "responses": {
+          "200": {"description": "Сценарий", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Snapshot"}}}},
+          "401": {"description": "Нет доступа к шлюзу", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Нет права на операцию", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "502": {"description": "Хранилище недоступно", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/v1/forecast/draft": {
+      "put": {
+        "operationId": "saveForecastDraft",
+        "x-budget-scope": "forecast:draft",
+        "parameters": [{"in": "header", "name": "Idempotency-Key", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "integer", "minimum": 0}, "plan": {"oneOf": [{"$ref": "#/components/schemas/Plan"}, {"type": "null"}]}}, "required": ["revision", "plan"], "additionalProperties": false}}}},
+        "responses": {
+          "200": {"description": "Сценарий", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Saved"}}}},
+          "401": {"description": "Нет доступа к шлюзу", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Нет права на операцию", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "502": {"description": "Хранилище недоступно", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "400": {"description": "Неверные данные", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Устаревший прогноз или повтор с другим телом", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "413": {"description": "Тело больше 32 КиБ", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/v1/forecast/apply": {
+      "post": {
+        "operationId": "publishForecast",
+        "x-budget-scope": "forecast:apply",
+        "parameters": [{"in": "header", "name": "Idempotency-Key", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"revision": {"type": "integer", "minimum": 0}}, "required": ["revision"], "additionalProperties": false}}}},
+        "responses": {
+          "200": {"description": "Сценарий", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Saved"}}}},
+          "401": {"description": "Нет доступа к шлюзу", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Нет права на операцию", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "502": {"description": "Хранилище недоступно", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "400": {"description": "Неверные данные", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Устаревший прогноз или повтор с другим телом", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "413": {"description": "Тело больше 32 КиБ", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {"budgetBearer": {"type": "http", "scheme": "bearer"}},
+    "schemas": {
+      "Flow": {
+        "type": "object",
+        "properties": {
+          "date": {"type": "string", "format": "date"},
+          "amount": {"type": "number", "minimum": 0, "maximum": 100000000, "multipleOf": 0.01}
+        },
+        "required": ["date", "amount"],
+        "additionalProperties": false
+      },
+      "Contribution": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer", "minimum": 1},
+          "amount": {"type": "number", "minimum": 0, "maximum": 100000000, "multipleOf": 0.01}
+        },
+        "required": ["id", "amount"],
+        "additionalProperties": false
+      },
+      "Payment": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer", "minimum": 1},
+          "date": {"type": "string", "format": "date"},
+          "amount": {"type": "number", "minimum": 0, "maximum": 100000000, "multipleOf": 0.01}
+        },
+        "required": ["id", "date", "amount"],
+        "additionalProperties": false
+      },
+      "Sprint": {
+        "type": "object",
+        "properties": {
+          "year": {"type": "integer", "minimum": 1900, "maximum": 9999},
+          "month": {"type": "integer", "minimum": 1, "maximum": 12},
+          "half": {"type": "integer", "enum": [1, 2]},
+          "start": {"type": "string", "format": "date"},
+          "end": {"type": "string", "format": "date"},
+          "income": {"type": "array", "items": {"$ref": "#/components/schemas/Flow"}, "minItems": 2, "maxItems": 2},
+          "mandatory": {"$ref": "#/components/schemas/Flow"},
+          "living": {"$ref": "#/components/schemas/Flow"},
+          "transferDate": {"type": "string", "format": "date"},
+          "contributions": {"type": "array", "items": {"$ref": "#/components/schemas/Contribution"}},
+          "payment": {"oneOf": [{"$ref": "#/components/schemas/Payment"}, {"type": "null"}]}
+        },
+        "required": ["year", "month", "half", "start", "end", "income", "mandatory", "living", "transferDate", "contributions", "payment"],
+        "additionalProperties": false
+      },
+      "Plan": {
+        "type": "array",
+        "items": {"$ref": "#/components/schemas/Sprint"},
+        "minItems": 6,
+        "maxItems": 6
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {"type": "string"}
+        },
+        "required": ["error"],
+        "additionalProperties": false
+      },
+      "Saved": {
+        "type": "object",
+        "properties": {
+          "revision": {"type": "integer", "minimum": 0},
+          "active": {"oneOf": [{"$ref": "#/components/schemas/Plan"}, {"type": "null"}]},
+          "draft": {"oneOf": [{"$ref": "#/components/schemas/Plan"}, {"type": "null"}]}
+        },
+        "required": ["revision", "active", "draft"],
+        "additionalProperties": false
+      },
+      "Snapshot": {
+        "type": "object",
+        "properties": {
+          "revision": {"type": "integer", "minimum": 0},
+          "active": {"$ref": "#/components/schemas/Plan"},
+          "draft": {"oneOf": [{"$ref": "#/components/schemas/Plan"}, {"type": "null"}]},
+          "windowChanged": {"type": "boolean"},
+          "goals": {"type": "array", "items": {"type": "object"}},
+          "result": {"type": "object"}
+        },
+        "required": ["revision", "active", "draft", "windowChanged", "goals", "result"],
+        "additionalProperties": false
+      }
+    }
+  }
+}

@@ -1,0 +1,163 @@
+import { amountField as amount, prepareAmounts } from './pots-amount.mjs';
+import { forecast } from './forecast-model.mjs';
+const fmt = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
+const days = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
+const short = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short'});
+const date = value=>new Date(value+'T12:00:00');
+const pretty = value=>short.format(date(value));
+const range = (start,end)=>days.formatRange(date(start),date(end));
+const rub = value=>fmt.format(value)+' ₽';
+const esc = value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+const dateField = (name,value,s,label)=>`<input name="${name}" type="date" min="${s.start}" max="${s.end}" value="${value}" aria-label="${esc(label)}" required>`;
+
+export function installForecastView({panel,request,onBack,afterApply,flash}) {
+  let snapshot, visible=false;
+  const details = new Set();
+  const dialog = document.createElement('dialog');
+  dialog.className='pots-dialog forecast-dialog';
+  dialog.setAttribute('aria-labelledby','forecast-dialog-title');
+  document.body.append(dialog);
+
+  async function call(path='/v1/forecast', method='GET', body) {
+    // All operations are handled by the in-memory demo router, never fetch.
+    const response=await request(new Request('https://budget-demo.invalid'+path,{ method,
+      ...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}));
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error);
+    return data;
+  }
+  function warning(w, goals) {
+    const title=goals.get(w.id)?.title;
+    if(w.kind==='cash') return `<li>${pretty(w.date)} · Нехватка ${rub(w.amount)}</li>`;
+    return `<li>${pretty(w.date)} · ${esc(title)} · ${w.kind==='payment'?'Оплата':'Взнос'}: −${rub(w.amount)}</li>`;
+  }
+  function render() {
+    if(!visible||!snapshot) return;
+    const {result,draft,active}=snapshot, plan=draft??active;
+    const goals=new Map(result.goals.map(p=>[p.id,p]));
+    const relevant=new Set(plan.flatMap(s=>s.contributions.filter(row=>row.amount).map(row=>row.id).concat(s.payment?[s.payment.id]:[])));
+    const warnings=result.rows.flatMap(s=>s.warnings);
+    const totalEnd=result.goals.reduce((sum,p)=>sum+p.endBalance,0);
+    panel.innerHTML=`
+      <div class="forecast-head"><button type="button" class="pots-quiet" data-forecast="back">К кубышкам</button>
+        <span class="forecast-badge ${draft?'is-draft':''}">${draft?'Черновик':'Действующий план'}</span></div>
+      <div class="lilac-asset pots-total"><span>План вперёд</span><strong>${rub(totalEnd)}</strong>
+        <span>${range(result.start,result.end)}</span>
+      </div>
+      ${warnings.length ? `<p class="forecast-alert" role="status">${warning(warnings[0],goals).replace(/^<li>|<\/li>$/g,'')}${warnings.length>1?` · +${warnings.length-1}`:''}</p>` : ''}
+      <h2 class="forecast-title">По целям</h2>
+      <div class="forecast-goals">${result.goals.filter(p=>p.target||relevant.has(p.id)).map(g=>{
+        const gap=g.target?Math.max(0,g.target-(g.atDeadline??g.endBalance)):null;
+        return `<div class="forecast-goal"><div><strong>${esc(g.title)}</strong><b>${rub(g.endBalance)}</b></div>
+          ${g.target?`<progress value="${Math.min(g.target,g.endBalance)}" max="${g.target}" aria-label="Прогресс: ${esc(g.title)}"></progress>
+            <div class="forecast-meta"><span>${rub(g.target)}${g.due?' · '+pretty(g.due):''}</span>
+            <span>${gap>0?'−'+rub(gap):'✓'}</span></div>`:''}</div>`;
+      }).join('')}</div>
+      <h2 class="forecast-title">Шесть спринтов</h2>
+      <div class="forecast-periods">${result.rows.map((r,i)=>{
+        const s=plan[i], contributions=new Map(s.contributions.filter(x=>x.amount>0).map(x=>[x.id,x.amount]));
+        const total=Object.values(r.balances).reduce((a,b)=>a+b,0);
+        const shown=result.goals.filter(g=>g.target||g.balance||relevant.has(g.id));
+        return `<details data-period="${i}" ${details.has(i)?'open':''}>
+          <summary><strong>${encRange(s)}</strong><b class="forecast-period-total" aria-label="Накоплено к концу спринта: ${rub(total)}">${rub(total)}</b></summary>
+          <div class="forecast-body"><div class="forecast-ledger">
+            <span></span><b>Накопится</b><span>Взнос</span>
+            ${shown.map(g=>`<span>${esc(g.title)}</span><b data-balance="${g.id}">${rub(r.balances[g.id])}</b>
+              <span>${contributions.has(g.id)?'+'+rub(contributions.get(g.id)):'—'}</span>`).join('')}
+          </div><dl>
+            <div><dt>Всего взносов</dt><dd>${rub(r.planned)}</dd></div>
+            ${r.paid?`<div><dt>Оплаты из кубышек</dt><dd>${rub(r.paid)}</dd></div>`:''}
+            <div><dt>Свободно</dt><dd>${rub(r.closing)}</dd></div></dl>
+          ${r.warnings.length?`<ul class="forecast-warnings">${r.warnings.map(x=>warning(x,goals)).join('')}</ul>`:''}
+          <button type="button" class="pots-quiet" data-forecast="edit" data-index="${i}">Изменить спринт</button></div></details>`;
+      }).join('')}</div>
+      ${draft?`<div class="forecast-toolbar"><button type="button" class="pots-quiet" data-forecast="discard">Отменить черновик</button>
+      <button type="button" class="forecast-primary" data-forecast="apply">Применить план</button></div>`:''}`;
+    panel.querySelectorAll('details[data-period]').forEach(el=>el.addEventListener('toggle',()=>{
+      if (!el.isConnected) return;
+      if(el.open) details.add(Number(el.dataset.period));else details.delete(Number(el.dataset.period));
+    }));
+  }
+  function encRange(s){return esc(range(s.start,s.end));}
+  function showDialog(title, body, primary, submit) {
+    dialog.innerHTML=`<form><h2 id="forecast-dialog-title">${title}</h2>${body}
+      <p class="pots-error" role="alert"></p>
+      <div class="pots-actions"><button type="button" data-close>Отмена</button><button type="submit">${primary}</button></div></form>`;
+    const form=dialog.firstElementChild, button=form.querySelector('button[type=submit]');
+    form.querySelector('[data-close]').onclick=()=>dialog.close();
+    form.onsubmit=async event=>{
+      event.preventDefault();button.disabled=true;
+      try{await submit(new FormData(form));dialog.close();render();if(primary==='Применить')await afterApply();}
+      catch(error){if(dialog.open) form.querySelector('.pots-error').textContent=error.message;else flash(error.message,true);}
+      finally{button.disabled=false;}
+    };
+    prepareAmounts(dialog, dialog.querySelector('h2').textContent);
+    dialog.showModal();
+    return form;
+  }
+  function edit(i) {
+    const plan=structuredClone(snapshot.draft??snapshot.active), s=plan[i];
+    const fields=(title,key,row)=>`<div class="forecast-input-row"><strong>${title}</strong>${amount('a'+key,row.amount,title)}${dateField('d'+key,row.date,s,'Дата: '+title)}</div>`;
+    const revision=snapshot.revision;
+    function read(f) {
+      const row = key=>({amount:Number(f.get('a'+key)||0),date:f.get('d'+key)});
+      return {...s,income:[row('i0'),row('i1')],mandatory:row('m'),living:row('l'),transferDate:f.get('transfer'),
+        contributions:snapshot.goals.map(g=>({id:g.id,amount:Number(f.get('c'+g.id)||0)})),
+        payment:Number(f.get('aw'))>0&&f.get('pot')?{id:Number(f.get('pot')),...row('w')}:null};
+    }
+    const form=showDialog('Спринт · '+encRange(s),`
+      <div class="forecast-edit-total"><span>Накопится</span><strong data-edit-total></strong></div>
+      <details class="pots-movements" open><summary>Взносы</summary>
+        <div class="forecast-ledger">
+        <span></span><b>Накопится</b><span>Взнос</span>
+        ${snapshot.goals.map(g=>`<span>${esc(g.title)}</span><b data-edit-balance="${g.id}"></b>
+          <div>${amount('c'+g.id,s.contributions.find(c=>c.id===g.id)?.amount||'','Взнос: '+g.title)}</div>`).join('')}</div>
+        <label>Дата взносов ${dateField('transfer',s.transferDate,s,'Дата взносов')}</label>
+      </details>
+      <details><summary>Доходы и расходы</summary><div class="forecast-input-grid">
+        ${fields('Поступление 1','i0',s.income[0])}${fields('Поступление 2','i1',s.income[1])}
+        ${fields('Обязательные','m',s.mandatory)}${fields('На жизнь','l',s.living)}
+      </div></details>
+      <details class="pots-movements"><summary>Оплата из кубышки</summary>
+        <label>Кубышка <select name="pot" aria-label="Кубышка для оплаты"><option value="">Не запланирована</option>
+        ${snapshot.goals.map(g=>`<option value="${g.id}" ${s.payment?.id===g.id?'selected':''}>${esc(g.title)}</option>`).join('')}</select></label>
+        ${fields('Оплата','w',s.payment??{amount:0,date:s.end})}</details>`,'Сохранить черновик',async f=>{
+      const next=read(f);
+      if(Number(f.get('aw'))>0&&!next.payment) throw new Error('Выберите кубышку для оплаты.');
+      plan[i]=next;
+      snapshot=await call('/v1/forecast/draft','PUT',{revision,plan});
+      flash('Черновик сохранён');
+    });
+    function update() {
+      const next=plan.map((period,j)=>j===i?read(new FormData(form)):period);
+      const {balances}=forecast(next,snapshot.goals).rows[i];
+      form.querySelector('[data-edit-total]').textContent=rub(Object.values(balances).reduce((a,b)=>a+b,0));
+      for(const cell of form.querySelectorAll('[data-edit-balance]')) cell.textContent=rub(balances[cell.dataset.editBalance]);
+    }
+    form.oninput=update;update();
+  }
+  panel.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-forecast]');
+    if(!button) return;
+    switch(button.dataset.forecast) {
+      case 'open': await open();break;
+      case 'back': visible=false;onBack();break;
+      case 'edit': edit(Number(button.dataset.index));break;
+      case 'discard':
+        try {snapshot=await call('/v1/forecast/draft','PUT',{revision:snapshot.revision,plan:null});render();}
+        catch(e){flash(e.message,true);}
+        break;
+      case 'apply': {
+        const revision=snapshot.revision;
+        showDialog('Применить прогноз?', '<p>Изменятся планы на шесть будущих спринтов. Фактические суммы и балансы кубышек не изменятся.</p>', 'Применить',
+          async ()=>{snapshot=await call('/v1/forecast/apply','POST',{revision});flash('Применён только план');});
+        break;
+      }
+    }
+  });
+  async function open(){
+    try{snapshot=await call();visible=true;render();window.scrollTo(0,0);}
+    catch(e){flash(e.message,true);}
+  }
+  return { get visible(){return visible;}, render };
+}

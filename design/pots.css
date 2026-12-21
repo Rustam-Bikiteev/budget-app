@@ -1,0 +1,108 @@
+html[data-pots] .pots-total{display:grid;gap:6px;margin-bottom:14px}
+.pots-total strong{font-size:clamp(28px,6vw,42px);font-variant-numeric:tabular-nums}
+.pots-total small,.pots-muted,.pots-card-meta,.pots-card-plan,.pots-movements small{color:var(--muted);font-size:.875rem}
+.pots-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 7px}
+.pots-heading h2{font-size:1.04rem;margin:0}
+.pots-list{display:grid;gap:7px}
+.pots-card,.pots-sprint{border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);min-width:0}
+.pots-card{display:grid;gap:6px;padding:10px 12px;text-align:left;width:100%;font:inherit;cursor:pointer}
+.pots-card-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.pots-card-head b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.pots-card-head strong{overflow-wrap:anywhere}
+.pots-card progress{width:100%;height:6px;border:0;border-radius:20px;overflow:hidden;background:var(--border);color:var(--viz-saved);appearance:none}
+.pots-card progress::-webkit-progress-bar{background:var(--border)}
+.pots-card progress::-webkit-progress-value{background:var(--viz-saved)}
+.pots-card progress::-moz-progress-bar{background:var(--viz-saved)}
+.pots-sprint{margin-top:13px;padding:10px 12px}
+.pots-sprint summary{cursor:pointer;line-height:1.65}
+.pots-sprint summary small{display:inline-block;margin-left:6px;color:var(--muted)}
+.pots-sprint table{border-collapse:collapse;width:100%;font-size:.875rem;font-variant-numeric:tabular-nums;margin:6px 0}
+.pots-sprint td,.pots-sprint th{padding:7px 3px;text-align:right;border-top:1px solid var(--border)}
+.pots-sprint td{white-space:nowrap}
+.pots-sprint th:first-child{text-align:left;overflow-wrap:anywhere}
+.pots-quiet,.pots-link{font:inherit;background:transparent;color:var(--text);border:0;cursor:pointer;min-height:40px;padding:0 6px}
+.pots-link{text-decoration:underline;text-underline-offset:3px;min-height:24px;padding:0}
+.pots-quiet:hover,.pots-link:hover{text-decoration:underline}
+.pots-home .pots-muted{text-align:left}
+.pots-dialog{max-height:calc(100dvh - 24px);width:min(510px,calc(100% - 24px));padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);box-sizing:border-box}
+.pots-dialog::backdrop{background:#0008}
+.pots-dialog form,.pots-dialog label{display:grid;gap:7px;min-width:0}
+.pots-dialog h2{margin:0 0 4px;font-size:1.16rem}
+.pots-dialog p{margin:3px 0}
+.pots-dialog p:empty{display:none}
+.pots-dialog input{width:100%;box-sizing:border-box;min-height:40px;padding:6px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+.pots-pair,.pots-allocation{display:grid;align-items:center;gap:7px;min-width:0}
+.pots-pair{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.pots-allocation{grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr));font-size:.875rem}
+.pots-allocation span{overflow-wrap:anywhere}
+.pots-actions{display:flex;gap:7px;justify-content:flex-end}
+.pots-actions button{min-height:42px;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);font:inherit}
+.pots-actions button[type=submit]{background:var(--blue);color:var(--on-action,#fff)}
+.pots-error{color:var(--red)}
+.pots-movements ul{margin:4px 0 0;padding:0;list-style:none}
+.pots-movements li{display:flex;justify-content:space-between;gap:6px;padding:6px 0;border-top:1px solid var(--border)}
+.pots-movements small{display:block}
+.pots-purchase-source{display:grid;gap:5px;margin-top:8px}
+[data-pots][data-theme=lilac] .lilac-stat-pills{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-pots][data-theme=lilac] .pots-home{display:grid;grid-template-rows:1fr auto;gap:3px;min-width:0;text-align:left;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:18px;padding:8px 10px;cursor:pointer;font:inherit;font-size:var(--metric-label-size)}
+[data-pots][data-theme=lilac] .pots-home span{text-decoration:underline;text-underline-offset:3px}
+[data-pots][data-theme=lilac][data-lilac-page=savings] .lilac-top-actions{display:flex}
+.forecast-open{justify-self:start;text-decoration:underline;text-underline-offset:3px;padding-inline:0}
+.forecast-head,.forecast-toolbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-block:0 10px}
+.forecast-badge{border-radius:20px;padding:4px 10px;background:var(--blue-light);color:var(--text);font-size:.875rem}
+.forecast-badge.is-draft{background:var(--amber-light);color:var(--text)}
+.forecast-alert,.forecast-warnings{border:1px solid var(--border);border-radius:12px;padding:8px 10px;color:var(--text);background:var(--amber-light);margin:7px 0;font-size:.875rem}
+.forecast-warnings{padding-inline-start:24px}
+.forecast-title{margin:12px 0 6px;font-size:1.04rem}
+.forecast-goals,.forecast-periods{display:grid;gap:7px}
+.forecast-goal,.forecast-periods details{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:9px 10px}
+.forecast-goal>div,.forecast-body dl>div{display:flex;justify-content:space-between;gap:10px}
+.forecast-goal small,.forecast-periods small{color:var(--muted);font-size:.875rem}
+.forecast-goal small{display:block;margin-top:3px}
+.forecast-goal b,.forecast-body dd{white-space:nowrap;font-variant-numeric:tabular-nums}
+.forecast-periods summary{cursor:pointer;line-height:1.55}
+.forecast-periods summary small{display:block;margin-left:12px}
+.forecast-body{padding-top:4px}
+.forecast-body dl{font-size:.875rem;display:grid;gap:5px;margin:6px 0}
+.forecast-body dd{margin:0}
+.forecast-body p{margin-block:7px}
+.forecast-toolbar{margin-block:10px 0}
+.forecast-primary{border:0;border-radius:12px;padding:8px 13px;background:var(--blue);color:var(--on-action,#fff);min-height:44px;font:inherit;cursor:pointer}
+.forecast-input-grid,.forecast-contributions{display:grid;gap:8px}
+.forecast-input-row{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,.6fr) minmax(0,1.05fr);gap:5px;align-items:center;font-size:.875rem}
+.forecast-input-row input[type=date]{padding-inline:3px}
+.forecast-dialog details{margin-top:5px;border:1px solid var(--border);border-radius:10px;padding:7px}
+.forecast-dialog summary{cursor:pointer;margin-bottom:3px}
+.forecast-dialog select{width:100%;min-height:40px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;font:inherit}
+.forecast-contributions{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:7px}
+.forecast-contributions label{font-size:.875rem}
+@media (max-width:380px){
+  .forecast-input-row{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}
+  .forecast-input-row strong{grid-column:1/-1}
+}
+/* Contributions and projections use the palette rather than demo table striping. */
+html[data-pots] .pots-sprint :is(thead,tbody,tr,th,td){background:transparent;color:inherit}
+html[data-pots] .pots-sprint thead{color:var(--muted)}
+.pots-sprint tbody th{font-weight:600}
+.pots-row-name,.pots-row-fact{padding:0;text-align:inherit;font-weight:inherit}
+.pots-status{display:inline-block;min-width:1em;font-size:1.04em;font-weight:700}
+.pots-status.done{color:var(--green,#668446)}
+.pots-status.partial{color:var(--muted)}
+.pots-goal-top,.pots-goal-fact,.forecast-edit-total{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.pots-goal-top strong,.forecast-edit-total strong{font-size:clamp(23px,6vw,32px)}
+.pots-amount{width:100%;min-height:42px;padding:4px 5px;border:1px solid var(--border);border-radius:8px;
+  background:var(--bg);color:var(--text);font:inherit;font-variant-numeric:tabular-nums;cursor:pointer;overflow-wrap:anywhere}
+.pots-amount:hover{background:var(--blue-light)}
+.pots-allocation,.pots-sprint table,.pots-card-plan,.forecast-body dl{font-size:.94rem}
+.pots-dialog .pad-overlay{z-index:2}
+.pots-dialog:has(.pad-overlay:not(.hidden)){overflow:hidden}
+.forecast-meta{color:var(--muted);font-size:.93rem}
+.forecast-goal progress{width:100%;height:6px;accent-color:var(--viz-saved);vertical-align:middle}
+.forecast-period-total{float:right;margin-left:4px;font-size:1.02em}
+.forecast-ledger{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.95fr);align-items:center;
+  gap:0 6px;font-size:.94rem;font-variant-numeric:tabular-nums;margin:5px 0 8px}
+.forecast-ledger>*{min-width:0;overflow-wrap:anywhere;border-bottom:1px solid var(--border);padding-block:7px}
+.forecast-ledger>:not(:nth-child(3n+1)){text-align:right}
+.forecast-ledger>:nth-child(3n){color:var(--muted)}
+.pots-sprint tbody th{font-size:inherit;text-transform:none;letter-spacing:normal;white-space:normal}
+.pots-sprint thead th{font-size:.8rem;text-transform:none;letter-spacing:normal}
