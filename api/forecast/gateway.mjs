@@ -1,11 +1,12 @@
 import { createForecastHttp } from './http.mjs';
 import { createForecastStore } from './postgrest.mjs';
+import { createPotsFundingHttp } from '../pots/funding-http.mjs';
 
 const origins = new Set([
   'https://szegeqfiitlonzlpeohx.supabase.co',
   'https://sadnicgqirsyinzaaoea.supabase.co',
 ]);
-const scopes = new Set(['read', 'forecast:draft', 'forecast:apply']);
+const scopes = new Set(['read', 'forecast:draft', 'forecast:apply', 'pots:fund', 'pots:contribute']);
 const storeErrors = new Set(['not_found','scope_denied','revision_conflict','request_mismatch',
   'draft_missing','horizon_changed','invalid_payload']);
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -32,8 +33,7 @@ export function createForecastGateway({env,fetcher=globalThis.fetch}) {
   };
 
   const remoteStore=createForecastStore({projectUrl,serverKey,fetcher});
-  const handle=createForecastHttp({
-    authenticate:async request => {
+  const authenticate=async request => {
       const token=/^Bearer ([0-9a-f]{64})$/.exec(request.headers.get('authorization')??'')?.[1];
       if (!token) return null;
       const sum=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
@@ -44,7 +44,10 @@ export function createForecastGateway({env,fetcher=globalThis.fetch}) {
           !Array.isArray(grant.scopes) || !grant.scopes.every(scope=>scopes.has(scope)))
         throw unavailable();
       return {householdId:grant.householdId,scopes:grant.scopes.includes('read')?grant.scopes:[]};
-    },
+    };
+  const pots=createPotsFundingHttp({authenticate,rpc:(name,body)=>call(new URL('/rest/v1/rpc/'+name,projectUrl),body)});
+  const handle=createForecastHttp({
+    authenticate,
     loadInputs:async householdId => {
       const data=await call(inputsEndpoint,{p_house:householdId});
       if (data?.error==='pots_not_initialized')
@@ -74,9 +77,10 @@ export function createForecastGateway({env,fetcher=globalThis.fetch}) {
   return async request=>{
     const url=new URL(request.url);
     const path=url.pathname.replace(/^\/(?:functions\/v1\/)?budget-family-forecast(?=\/|$)/,'');
-    if (!/^\/v1\/forecast(?:\/(?:draft|apply))?$/.test(path) || url.search) return notFound();
+    const isPots=/^\/v1\/pots\/(?:funding|contributions)(?:\/reverse)?$/.test(path);
+    if (!isPots&&(!/^\/v1\/forecast(?:\/(?:draft|apply))?$/.test(path)||url.search)) return notFound();
     url.pathname=path;
-    const response=await handle(new Request(url,request));
+    const response=await (isPots?pots:handle)(new Request(url,request));
     return new Response(response.body,{status:response.status,headers:{'Content-Type':'application/json',...noStore}});
   };
 }

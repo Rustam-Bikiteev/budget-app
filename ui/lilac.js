@@ -27,7 +27,7 @@ function installAppearance(account, persistPalette){
   });
   account.prepend(appearance);
 }
-export function installLilacView({ persistPalette = false, renderSavings, onSummary } = {}) {
+export function installLilacView({ persistPalette = false, renderSavings, renderSavingsIfLinked, onSummary } = {}) {
 installAmountPads();
 /* Reference-led presentation. Storage, mutations and calculations remain native. */
 const lilacIcons={
@@ -169,6 +169,7 @@ const savingsAmount = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 
 const savingsDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
 function lilacRenderSavings() {
   if (renderSavings) { renderSavings(); return; }
+  if (renderSavingsIfLinked?.()) return;
   const periods = savingsPeriods();
   totalSavingsInput.disabled = !periods.length;
   totalSavingsInput.value = savingsAmount.format(savingsThroughPeriod(periods, periods[0] || state));

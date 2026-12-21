@@ -407,6 +407,7 @@ let coverId = null;
 
 function coverSources() {
   if (api.listPots) return api.listPots().map(pot => ({ id: 'pot-' + pot.id, title: pot.title, avail: pot.balance, empty: 'В кубышке нет денег' }));
+  if (state.sprintLinks?.funding?.pots?.length) return []; // old aggregate source is frozen after cutover
   return [
     { id: 'saved', title: 'Из отложенных', avail: state.saved,
       empty: 'отложенных нет' },
@@ -416,6 +417,14 @@ function coverSources() {
 function openCover(eid) {
   const e = state.entries.find(x => x.id === eid);
   if (!e || e.actual <= e.planned) return;
+  if(state.sprintLinks?.funding?.pots?.length){
+    const button=$('linked-pot-funding')?.querySelector('button');
+    if(!button||button.parentElement.hidden){flash('Нет доступного покрытия из кубышек.',true);return;}
+    button.dataset.entry=e.id;
+    button.dataset.amount=Math.round((e.actual-e.planned)*100)/100;
+    button.click();
+    return;
+  }
   coverId = eid;
   const over = e.actual - e.planned;
   $('cover-title').textContent = offPlan(e) ? `Вне плана ${money(over)}` : `Перерасход ${money(over)}`;

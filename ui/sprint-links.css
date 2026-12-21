@@ -1,0 +1,28 @@
+#linked-sprint-plan{margin:0 0 12px;padding:12px 14px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text)}
+html[data-lilac-page]:not([data-lilac-page=home]) #linked-sprint-plan{display:none}
+#linked-sprint-plan summary{cursor:pointer;font-weight:600}
+#linked-sprint-plan dl{display:grid;gap:8px;margin:12px 0 0}
+#linked-sprint-plan dl div{display:flex;justify-content:space-between;gap:8px}
+#linked-sprint-plan dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+#linked-pot-funding{margin:10px 0}
+#linked-pot-funding .add-btn{width:100%}
+#linked-funding-dialog{box-sizing:border-box;width:min(510px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text)}
+#linked-funding-dialog::backdrop{background:#0008}
+#linked-funding-dialog:has(.pad-overlay:not(.hidden)){overflow:hidden}
+#linked-funding-dialog form,#linked-funding-dialog label{display:grid;gap:8px;min-width:0}
+#linked-funding-dialog h2,#linked-funding-dialog p{margin:0}
+#linked-funding-dialog p:empty{display:none}
+#linked-funding-dialog p{color:var(--red)}
+#linked-funding-dialog select,#linked-funding-dialog .pots-amount{width:100%;min-height:44px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;padding-inline:8px;font:inherit}
+#linked-funding-dialog .linked-fundings{padding:0;margin:6px 0;list-style:none}
+#linked-funding-dialog .linked-fundings li{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;border-top:1px solid var(--border);padding-block:5px}
+.linked-pots-total{display:grid;gap:4px;margin-bottom:12px}
+.linked-pots-total strong,.linked-pots-balance{font-size:clamp(23px,6vw,32px)}
+.linked-pots-list{display:grid;gap:8px}
+.linked-pot{display:grid;gap:7px;width:100%;text-align:left}
+.linked-pot>span{display:flex;justify-content:space-between;gap:4px}
+.linked-pot progress{width:100%;height:6px;accent-color:var(--viz-saved)}
+.linked-pot .linked-pot-progress{justify-content:flex-end;color:var(--muted)}
+.linked-pot-progress i{font-style:normal;color:var(--green)}
+.linked-savings-link{border:0;background:transparent;color:inherit;font:inherit;min-height:44px;text-align:right;cursor:pointer}
+#saved-inp[hidden]{display:none!important}

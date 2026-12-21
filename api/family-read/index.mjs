@@ -44,8 +44,8 @@ Deno.serve(async request=>{
     const data=await response.json();
     if (data===null) return error(401,'unauthenticated');
     if (!data.period) return error(404,'period_not_found');
-    const {entries,period,categories} = data;
-    const totals = cloudSummary({...period,entries});
+    const {entries,period,categories,savingsDetail} = data;
+    const totals = cloudSummary({...period,entries,savingsDetail});
     const range = periodRange(year,month,half);
     const categoryTotals = [...new Set(entries.filter(row=>row.type==='planned').map(row=>row.category))].map(id=>{
       const {totPlan,totActual,totRem} = plannedTotalsFor(entries,id);

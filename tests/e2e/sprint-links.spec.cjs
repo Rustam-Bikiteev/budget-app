@@ -1,0 +1,87 @@
+const {test,expect}=require('./fixtures.cjs');
+const {postgrestFixture}=require('../supabase-fixture.cjs');
+const {cloudSdkFixture}=require('./cloud-fixture.cjs');
+const {initialPeriod,shiftPeriod,periodRange}=require('../../shared/domain.mjs');
+const house='00000000-0000-0000-0000-000000000010', user='00000000-0000-0000-0000-000000000001';
+const date=d=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map((n,i)=>String(n).padStart(i?2:4,'0')).join('-');
+
+test('forecast-only future sprint and funding of an existing expense, no second purchase',async({page})=>{
+  test.setTimeout(90000);
+  const current=initialPeriod(new Date(),'cloud'), next=shiftPeriod(current,1);
+  const bounds=periodRange(next.year,next.month,next.half);
+  const household={id:house,name:'Тестовая семья',role:'owner',revision:1,
+    settings:{categories:[{id:'general',name:'Общие',color:'#64748b',default:true}]},members:[{user_id:user,role:'owner'}]};
+  const month={id:1,...current,income:10000,saved:0,transferred:null,household_id:house,revision:1};
+  const item={id:21,month_id:1,household_id:house,type:'planned',category:'general',planned:3000,actual:3000,name:'Стоматолог',revision:1};
+  const projection={revision:2,periodStart:date(bounds.start),periodEnd:date(bounds.end),
+    plannedIncome:25000,mandatoryPlan:7000,livingPlan:10000,potTargets:[{id:1,amount:1500}],paymentForecast:null};
+  const config={households:[household],details:{[house]:household},session:{user:{id:user,email:'tester@example.invalid'}},
+    tables:{months:[month],entries:[item],backlog:[]},forecasts:{[house]:{[projection.periodStart]:projection}},
+    contributions:{[house]:{1:{actual:0,contributions:[]}}},potFunding:{[house]:{1:{pots:[{id:1,title:'Зубы',balance:4500}],funding:0,fundings:[]}}}};
+  await page.route('**/vendor/supabase-js/*/supabase.js', route=>route.fulfill({
+    contentType:'text/javascript',
+    body:`window.supabase={createClient(){return (${cloudSdkFixture.toString()})(${postgrestFixture.toString()},${JSON.stringify(config)})}};`,
+  }));
+  await page.setViewportSize({width:390,height:840});
+  await page.goto('/');
+  const balance=page.locator('#lilac-total-remaining');
+  await expect(balance).toHaveText(/7\s000/);
+  await page.locator('#month-label').click();
+  await page.getByRole('button',{name:'Следующий спринт',exact:true}).click();
+  await expect(page.locator('#empty-state')).toBeVisible();
+  const forecast=page.locator('#linked-sprint-plan');
+  await forecast.locator('summary').click();
+  await expect(forecast).toContainText(/25\s000/);
+  await expect(forecast).toContainText(/1\s500/);
+  await expect(page.getByRole('button',{name:'Добавить трату',exact:true})).toBeDisabled();
+  await page.locator('#month-label').click();
+  await page.getByRole('button',{name:'Предыдущий спринт',exact:true}).click();
+  await expect(balance).toHaveText(/7\s000/);
+  await expect(forecast).toBeHidden();
+  await page.keyboard.press('Escape');
+  await page.locator('.lilac-bottom-nav [data-page=planned]').click();
+  await page.locator('#linked-pot-funding button').click();
+  const dlg=page.getByRole('dialog',{name:'Из кубышки'});
+  await dlg.getByRole('button',{name:'Сумма из кубышки'}).click();
+  await page.keyboard.type('2000');
+  await page.locator('#pad-ok').click();
+  await page.evaluate(({house})=>{
+    const f=window.cloudTest;
+    f.potFunding[house][1]={pots:[{id:1,title:'Зубы',balance:2500}],funding:2000,
+      fundings:[{id:'00000000-0000-0000-0000-000000000099',entry_id:21,pot_id:1,amount:2000}]};
+    f.fixture.tables.entries[0].revision=2;
+    f.fixture.tables.months[0].revision=2;
+    f.replies.push({name:'budget_pots_funding_write',data:{entry_revision:2,month_revision:2}});
+  },{house});
+  await dlg.getByRole('button',{name:'Покрыть',exact:true}).click();
+  await expect(dlg).toBeHidden();
+  await expect(page.locator('#planned-body .expense-name-display')).toHaveText(['Стоматолог']);
+  await expect(page.getByRole('textbox',{name:'Факт: Стоматолог'})).toHaveValue('3000');
+  await expect(balance).toHaveText(/9\s000/);
+  await page.locator('.lilac-bottom-nav [data-page=savings]').click();
+  await page.getByRole('button',{name:'Внести: Зубы',exact:true}).click();
+  const deposit=page.getByRole('dialog',{name:'Зубы'});
+  await deposit.getByRole('button',{name:'Сумма взноса'}).click();
+  await page.keyboard.type('500');
+  await page.locator('#pad-ok').click();
+  await page.evaluate(({house})=>{
+    const f=window.cloudTest;
+    f.potFunding[house][1].pots[0].balance=3000;
+    f.contributions[house][1]={actual:500,contributions:[{id:'00000000-0000-0000-0000-000000000033',pot_id:1,amount:500}]};
+    f.fixture.tables.months[0].revision=3;
+    f.fixture.tables.months[0].saved=500;
+    f.replies.push({name:'budget_pots_contribution_write',data:{month_revision:3,saved:500}});
+  },{house});
+  await deposit.getByRole('button',{name:'Внести',exact:true}).click();
+  await expect(deposit).toBeHidden();
+  await expect(page.getByRole('button',{name:'Внести: Зубы',exact:true})).toContainText(/3\s000/);
+  await page.locator('.lilac-bottom-nav [data-page=home]').click();
+  await expect(balance).toHaveText(/8\s500/);
+  const deposits=await page.evaluate(()=>window.cloudTest.fixture.calls.filter(c=>c.rpc==='budget_pots_contribution_write'));
+  expect(deposits).toHaveLength(1);
+  expect(deposits[0].args).toMatchObject({p_house:house,p_month:1,p_month_revision:2,p_action:'record',p_pot:1,p_amount:500});
+  const writes=await page.evaluate(()=>window.cloudTest.fixture.calls.filter(c=>c.rpc==='budget_pots_funding_write'));
+  expect(writes).toHaveLength(1);
+  expect(writes[0].args).toMatchObject({p_house:house,p_month:1,p_entry:21,p_entry_revision:1,p_action:'fund',p_pot:1,p_amount:2000});
+  expect(await page.evaluate(()=>window.cloudTest.fixture.calls.some(c=>c.args?.operation==='create_month'))).toBe(false);
+});

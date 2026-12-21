@@ -57,6 +57,7 @@
 <link rel="stylesheet" href="ui/base.css?v=3">
 <link rel="stylesheet" href="ui/lilac.css?v=40">
 <link rel="stylesheet" href="ui/ember.css?v=2">
+<link rel="stylesheet" href="ui/sprint-links.css">
 </head>
 <body>
 
@@ -203,6 +204,7 @@
 </div>
 
 <main>
+  <details id="linked-sprint-plan" hidden></details>
 
   <!-- Empty state -->
   <div id="empty-state" class="empty-state hidden">
@@ -283,6 +285,7 @@
       <div class="expense-key" aria-label="Колонки трат"><span class="key-plan">План</span><span class="key-actual">Факт</span><span class="key-left">Осталось</span></div>
       <div class="thead r-plan"><div></div><div>Название</div><div class="r">План</div><div class="r">Факт</div><div class="r">Осталось</div><div></div><div></div></div>
       <div id="planned-body"></div>
+      <div id="linked-pot-funding" hidden><button type="button" class="add-btn">Из кубышки</button></div>
       <div class="tfoot r-plan hidden" id="planned-foot"></div>
       <div class="add-row split">
         <button class="add-btn" onclick="runSaveAction(() => addEntry('planned'))">+ Запланировать</button>
@@ -313,6 +316,8 @@
 
 </div><!-- /app -->
 
+<dialog id="linked-funding-dialog" aria-labelledby="linked-funding-title"></dialog>
+
 <script src="vendor/supabase-js/2.58.0/supabase.js"></script>
 <script type="module">
 import * as core from './shared/core.js';
@@ -320,6 +325,7 @@ import { registerInlineHandlers } from './shared/inline-bridge.mjs';
 import * as cloudView from './app.js?v=21';
 import { installLilacView } from './ui/lilac.js?v=30';
 import { createSupabaseAdapter } from './storage/supabase.mjs';
+import { installSprintLinks } from './ui/sprint-links.mjs';
 import { installFamily } from './ui/family.mjs?v=p3';
 const sb = window.supabase.createClient('https://szegeqfiitlonzlpeohx.supabase.co', 'sb_publishable_DW_bjZP12NIX2HJA8IVy2w__lffl5yi', {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -338,7 +344,8 @@ const doSignup = event => family.login(event, true);
 const doLogout = () => family.logout();
 core.configureCore({ storage, categories: [], reload: core.loadAll, escape: cloudView.onEscape, refresh: refreshData, logout: doLogout, mode: 'cloud' });
 cloudView.installCloudView();
-const lilacHandlers = installLilacView({ persistPalette: true });
+const sprintLinks = installSprintLinks({state:core.state,storage,refresh:core.loadAll,flash:core.flash});
+const lilacHandlers = installLilacView({ persistPalette: true,onSummary:sprintLinks.render,renderSavingsIfLinked:sprintLinks.renderSavings });
 family = installFamily({ client: sb, storage });
 registerInlineHandlers({ ...core.inlineHandlers, ...cloudView.cloudInlineHandlers, ...lilacHandlers, state: core.state, api: core.api, doLogin, doSignup, doLogout, refreshData });
 family.start();

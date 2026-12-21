@@ -54,6 +54,12 @@ export function localSummary({ income, saved, entries }) {
   return { mandatory, spent, allowed, remain: allowed - spent };
 }
 
+export function remainingPotTargets(targets=[],contributions=[]) {
+  const actual=new Map();
+  for(const row of contributions) actual.set(String(row.pot_id),(actual.get(String(row.pot_id))??0)+Math.round(Number(row.amount)*100));
+  return targets.reduce((sum,row)=>sum+Math.max(0,Math.round(Number(row.amount)*100)-(actual.get(String(row.id))??0)),0)/100;
+}
+
 export function cloudSummary({ income, saved, entries, savingsDetail }) {
   const mandatory = entries.filter(row => row.type === 'mandatory'), planned = entries.filter(row => row.type === 'planned');
   const mand = sumBy(mandatory, row => isReserve(row) ? reserveLeft(row) : row.planned);

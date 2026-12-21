@@ -5,6 +5,13 @@ export function cloudErrorMessage(error) {
   const messages = [
     ['revision_conflict', 'Данные изменились на другом устройстве. Ввод сохранён. Нажмите «Обновить данные», затем повторите правку.'],
     ['insufficient_funds', 'В выбранном источнике не хватает денег. Обновите данные и выберите другой источник.'],
+    ['entry_has_pot_funding', 'Сначала отмените списание из кубышки.'],
+    ['exceeds_unfunded_actual', 'Сумма превышает непокрытую часть траты.'],
+    ['insufficient_pot_balance', 'В кубышке недостаточно денег.'],
+    ['before_pots_cutover', 'Этот спринт закрыт до переноса кубышек.'],
+    ['pots_legacy_savings_locked', 'Вносите накопления через кубышки.'],
+    ['month_has_savings_history', 'В этом спринте есть история накоплений. Его нельзя удалить.'],
+    ['future_sprint', 'Фактический взнос можно внести после начала спринта.'],
     ['not_member', 'Нет доступа к семейному бюджету. Войдите заново.'],
     ['owner_required', 'Это действие доступно владельцу семьи.'],
     ['not_found', 'Запись уже удалена. Обновите данные; введённые значения останутся в черновике.'],
@@ -29,7 +36,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
   requestStore = globalThis.sessionStorage, uuid = () => crypto.randomUUID() } = {}) {
   let context = householdId, userId = null, generation = 0;
   const cache = { months: new Map(), entries: new Map(), backlog: new Map() };
-  const pending = new Map();
+  const pending = new Map(), missingLinks = new Set();
   const contextError = () => new Error('Контекст изменился. Откройте бюджет заново.');
   function ensure() { if (!context) throw new Error('Семья не выбрана'); return generation; }
   function check(epoch) { if (epoch !== generation) throw contextError(); }
@@ -53,7 +60,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       check(epoch); return remember(table, result);
     } catch (error) { check(epoch); throw report(error); }
   }
-  async function atomic(operation, payload) {
+  async function atomic(operation, payload, custom) {
     const epoch = ensure(), family = context;
     const intent = Object.fromEntries(Object.entries(payload).filter(([key]) => !key.startsWith('expected_')));
     const key = 'budget-request:' + JSON.stringify([userId, family, operation, intent]);
@@ -68,7 +75,11 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       try { if (JSON.parse(requestStore?.getItem(key) || 'null')?.id === requestId) requestStore.removeItem(key); } catch {}
     };
     try {
-      const result = unwrap(await sb.rpc('budget_mutate', { household_id: family, request_id: requestId, operation, payload }));
+      const result = unwrap(await (custom ? custom(family,requestId,payload) :
+        sb.rpc('budget_mutate', { household_id: family, request_id: requestId, operation, payload })));
+      if(result?.error) {
+        const error=new Error(result.error);error.code='PT409';throw error;
+      }
       clear(); check(epoch);
       if (result.month) remember('months', result.month);
       const table = operation.includes('backlog') && operation !== 'backlog_to_entry' ? 'backlog'
@@ -84,6 +95,56 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       check(epoch); throw report(error);
     }
   }
+  async function readLink(name,payload,epoch) {
+    if(missingLinks.has(name)) return {data:null};
+    try {
+      const result = await sb.rpc(name,payload);
+      check(epoch);
+      if (['PGRST202','42883'].includes(result.error?.code)) {missingLinks.add(name);return {data:null};}
+      if(result.error||result.data?.error) return {data:null,unavailable:true};
+      return {data:result.data};
+    } catch {check(epoch);return {data:null,unavailable:true};}
+  }
+  async function getSprintLinks({year,month,half},id=null) {
+    const epoch=ensure(), family=context;
+    const start=[year,month,half===1?10:25].map((n,i)=>String(n).padStart(i?2:4,'0')).join('-');
+    const [projection,funding,contributions]=await Promise.all([
+      readLink('budget_forecast_sprint',{p_house:family,p_start:start},epoch),
+      id==null?{data:null}:readLink('budget_pots_funding_summary',{p_house:family,p_month:id},epoch),
+      id==null?{data:null}:readLink('budget_pots_contribution_summary',{p_house:family,p_month:id},epoch),
+    ]);
+    check(epoch);
+    return {projection:projection.data,funding:funding.data,contributions:contributions.data,unavailable:!!(projection.unavailable||funding.unavailable||contributions.unavailable)};
+  }
+  async function writePotFunding({month,entry,pot=null,amount=null,funding=null}) {
+    const epoch=ensure(), operation=funding?'reverse':'fund';
+    const payload={p_month:month,p_entry:entry,p_pot:pot,p_amount:amount,p_funding:funding,
+      expected_entry_revision:revision('entries',entry)};
+    const result=await atomic('pots_'+operation,payload,(family,request,original)=>{
+      const {expected_entry_revision,...fields}=original;
+      return sb.rpc('budget_pots_funding_write',{...fields,p_house:family,p_action:operation,p_request:request,p_entry_revision:expected_entry_revision});
+    });
+    check(epoch);
+    const cachedEntry=cache.entries.get(entry), cachedMonth=cache.months.get(month);
+    if(cachedEntry&&Number(cachedEntry.revision)<Number(result.entry_revision))
+      remember('entries',{...cachedEntry,revision:result.entry_revision});
+    if(cachedMonth&&Number(cachedMonth.revision)<Number(result.month_revision))
+      remember('months',{...cachedMonth,revision:result.month_revision});
+    return result;
+  }
+  async function writePotContribution({month,pot=null,amount=null,contribution=null}) {
+    const epoch=ensure(), operation=contribution?'reverse':'record';
+    const result=await atomic('contribution_'+operation,{p_month:month,p_pot:pot,p_amount:amount,
+      p_contribution:contribution,expected_month_revision:revision('months',month)},(family,request,original)=>{
+      const {expected_month_revision,...fields}=original;
+      return sb.rpc('budget_pots_contribution_write',{...fields,p_house:family,p_action:operation,p_request:request,p_month_revision:expected_month_revision});
+    });
+    check(epoch);
+    const cached=cache.months.get(month);
+    if(cached&&Number(cached.revision)<Number(result.month_revision))
+      remember('months',{...cached,revision:result.month_revision,saved:result.saved});
+    return result;
+  }
   const row = async (operation, payload) => (await atomic(operation, payload)).row;
   const entryPatch = value => ({ ...value, ...(Object.hasOwn(value, 'is_reserve') ? { is_reserve: value.is_reserve === true } : {}) });
   return {
@@ -94,7 +155,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       for (const table of Object.values(cache)) table.clear(); pending.clear();
     },
     observe(table, value) { remember(table, value); },
-    atomic,
+    atomic, getSprintLinks, writePotFunding, writePotContribution,
     listMonths: () => read('months', q => q.order('year', { ascending: false }).order('month', { ascending: false }).order('half', { ascending: false })),
     async getMonth(id) {
       const epoch = ensure();

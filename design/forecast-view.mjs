@@ -1,4 +1,4 @@
-import { amountField as amount, prepareAmounts } from './pots-amount.mjs';
+import { amountField as amount, prepareAmounts } from '../ui/amount-fields.mjs';
 import { forecast } from './forecast-model.mjs';
 const fmt = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const days = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});

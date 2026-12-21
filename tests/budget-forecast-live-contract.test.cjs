@@ -13,7 +13,7 @@ test('forecast gateway + SQL grants + preserved legacy opening, over local HTTP'
   await db.exec(read('tests/fixtures/budget-auth.sql'));
   await db.exec('CREATE ROLE service_role NOLOGIN');
   for(const name of ['supabase/migrations/001_households.sql','supabase/migrations/003_savings_adjustment.sql',
-    'api/pots/install.sql','api/forecast/install.sql','api/forecast/access.sql']) await db.exec(read(name));
+    'api/pots/install.sql','api/pots/funding.sql','api/pots/contributions.sql','api/forecast/install.sql','api/forecast/access.sql','api/forecast/sprints.sql','api/family-read/install.sql','api/pots/family-snapshot.sql']) await db.exec(read(name));
   const owner='00000000-0000-0000-0000-000000000001', other='00000000-0000-0000-0000-000000000002', a=randomUUID(), b=randomUUID();
   await db.query("INSERT INTO public.households(id,name) VALUES($1,'A'),($2,'B')",[a,b]);
   await db.query("INSERT INTO public.household_members VALUES($1,$2,'owner'),($3,$4,'owner')",[a,owner,b,other]);
@@ -23,20 +23,24 @@ test('forecast gateway + SQL grants + preserved legacy opening, over local HTTP'
   assert.equal(cutover.payload.goals[0].balance,22000);
   await db.exec('RESET ROLE');
   const digest=t=>createHash('sha256').update(t).digest('hex');
-  async function issue(house,user,draft,apply,expired=false){
+  async function issue(house,user,draft,apply,expired=false,fund=false){
     const token=randomBytes(32).toString('hex');
-    await db.query(`INSERT INTO budget_forecast_private.keys(digest,household_id,user_id,can_draft,can_apply,issued_at,expires_at)
-      VALUES($1,$2,$3,$4,$5,statement_timestamp()-interval '2 minutes',
+    await db.query(`INSERT INTO budget_forecast_private.keys(digest,household_id,user_id,can_draft,can_apply,can_fund,can_contribute,issued_at,expires_at)
+      VALUES($1,$2,$3,$4,$5,$7,$7,statement_timestamp()-interval '2 minutes',
       statement_timestamp()+CASE WHEN $6 THEN interval '-1 minute' ELSE interval '10 minutes' END)`,
-      [digest(token),house,user,draft,apply,expired]);
+      [digest(token),house,user,draft,apply,expired,fund]);
     return token;
   }
-  const viewer=await issue(a,owner,false,false), writer=await issue(a,owner,true,true),
+  const viewer=await issue(a,owner,false,false), writer=await issue(a,owner,true,true,false,true),
     expired=await issue(a,owner,true,true,true), second=await issue(b,other,true,true);
   await assert.rejects(issue(a,other,true,true),/foreign key/);
   const routes={
     budget_forecast_authorize:['p_digest'],
     budget_forecast_inputs:['p_house'],
+    budget_pots_funding_summary_server:['p_house','p_month'],
+    budget_pots_contribution_summary_server:['p_house','p_month'],
+    budget_pots_contribution_write_server:['p_house','p_month','p_month_revision','p_request','p_action','p_pot','p_amount','p_contribution'],
+    budget_pots_funding_write_server:['p_house','p_month','p_entry','p_entry_revision','p_request','p_action','p_pot','p_amount','p_funding'],
     budget_forecast_store:['p_house','p_action','p_key','p_request','p_revision','p_plan','p_horizon','p_baseline']
   };
   await db.exec('SET ROLE authenticated');
@@ -75,9 +79,9 @@ test('forecast gateway + SQL grants + preserved legacy opening, over local HTTP'
   });
   server.listen(0,'127.0.0.1'); await once(server,'listening');
   t.after(()=>new Promise(resolve=>server.close(resolve)));
-  const base='http://127.0.0.1:'+server.address().port+'/functions/v1/budget-family-forecast/v1/forecast';
-  const ask=async (token,method='GET',suffix='',body)=>{
-    const response=await fetch(base+suffix,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','Idempotency-Key':randomUUID()},
+  const base='http://127.0.0.1:'+server.address().port+'/functions/v1/budget-family-forecast/v1';
+  const ask=async (token,method='GET',suffix='',body,path='/forecast',key=randomUUID())=>{
+    const response=await fetch(base+path+suffix,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','Idempotency-Key':key},
       ...(body===undefined?{}:{body:JSON.stringify(body)})});
     return [response.status,await response.json()];
   };
@@ -104,6 +108,41 @@ test('forecast gateway + SQL grants + preserved legacy opening, over local HTTP'
   assert.equal((await ask(viewer))[1].draft,null);
   assert.equal((await ask(viewer))[1].goals[0].balance,22000);
   assert.equal((await ask(viewer))[1].result.goals[0].endBalance,82000);
+  await db.query("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:owner,role:'authenticated'})]);
+  await db.exec('SET ROLE authenticated');
+  const published=(await db.query('SELECT public.budget_forecast_sprint($1,$2) payload',[a,plan[0].start])).rows[0].payload;
+  assert.equal(published.plannedIncome,10000);
+  assert.deepEqual(published.potTargets,[{id:1,amount:10000}]);
+  await db.exec('RESET ROLE');
+  const month=(await db.query("SELECT id FROM public.months WHERE household_id=$1 AND year=2020 AND month=2 AND half=1",[a])).rows[0].id;
+  const entry=(await db.query("INSERT INTO public.entries(household_id,month_id,type,category,name,planned,actual) VALUES($1,$2,'planned','general','Fixture expense',700,700) RETURNING id",[a,month])).rows[0].id;
+  const path='/pots/funding', change={month_id:month,entry_id:entry,entry_revision:1,pot_id:1,amount:500}, key=randomUUID();
+  assert.equal((await ask(viewer,'POST','',change,path))[0],403);
+  assert.equal((await ask(second,'GET','?month_id='+month,undefined,path))[0],404);
+  assert.equal((await ask(writer,'POST','',{...change,household_id:b},path))[0],400);
+  const [funded,receipt]=await ask(writer,'POST','',change,path,key);
+  assert.equal(funded,200);
+  assert.equal(receipt.amount,500);
+  assert.deepEqual(await ask(writer,'POST','',change,path,key),[200,receipt]);
+  const [,potView]=await ask(viewer,'GET','?month_id='+month,undefined,path);
+  assert.equal(potView.funding,500);assert.equal(potView.pots[0].balance,21500);
+  assert.equal((await ask(writer,'POST','/reverse',{month_id:month,entry_id:entry,entry_revision:receipt.entry_revision,funding_id:receipt.funding_id},path))[0],200);
+  assert.equal((await ask(viewer,'GET','?month_id='+month,undefined,path))[1].funding,0);
+  const snapKey='a'.repeat(64);
+  await db.query("INSERT INTO budget_dot_read.binding(household_id) VALUES($1)",[a]);
+  await db.query("INSERT INTO budget_dot_read.keys(digest,expires_at) VALUES($1,statement_timestamp()+interval '2 minutes')",[snapKey]);
+  const mrev=(await db.query('SELECT revision FROM public.months WHERE id=$1',[month])).rows[0].revision;
+  const [depositStatus,deposit]=await ask(writer,'POST','',{month_id:month,month_revision:mrev,pot_id:1,amount:300},'/pots/contributions');
+  assert.equal(depositStatus,200);
+  assert.equal(deposit.pot_balance,22300);
+  assert.equal((await ask(viewer,'GET','?month_id='+month,undefined,'/pots/contributions'))[1].actual,300);
+  await db.exec('SET ROLE service_role');
+  const snapshot=(await db.query('SELECT public.budget_dot_snapshot($1,2020,2,1) payload',[snapKey])).rows[0].payload;
+  assert.equal(snapshot.period.saved,2300);
+  assert.deepEqual(snapshot.savingsDetail,{funding:0,toSetAside:0});
+  assert.equal((await db.query('SELECT public.budget_dot_snapshot($1,2020,2,1) payload',['b'.repeat(64)])).rows[0].payload,null);
+  await db.exec('RESET ROLE');
+  assert.deepEqual((await db.query("SELECT planned,actual FROM public.entries WHERE id=$1",[entry])).rows,[{planned:'700',actual:'700'}]);
   await db.query('DELETE FROM public.household_members WHERE household_id=$1 AND user_id=$2',[a,owner]);
   assert.deepEqual(await ask(writer),[401,{error:'unauthenticated'}]);
 });

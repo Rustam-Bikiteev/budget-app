@@ -12,7 +12,7 @@ const statuses = new Map([['not_found',404],['scope_denied',403],['revision_conf
 const fail = (status,error) => json({error},status);
 const max = 32768;
 
-async function readJson(request) {
+export async function readJson(request) {
   const reader=request.body?.getReader();
   if(!reader) throw Object.assign(new Error(),{status:400});
   const decoder=new TextDecoder('utf-8',{fatal:true});

@@ -6,6 +6,7 @@ function cloudSdkFixture(postgrestFixture, config) {
   const state = window.cloudTest = {
     fixture, replies: [], channels: [], authCalls: [],
     households: config.households || [], details: config.details || {},
+    forecasts: config.forecasts, potFunding: config.potFunding, contributions: config.contributions,
     session: config.session || null, loginError: null, confirmEmail: false,
   };
   let authListener;
@@ -25,6 +26,15 @@ function cloudSdkFixture(postgrestFixture, config) {
       if (reply.tables) Object.assign(fixture.tables, reply.tables);
       return { data: reply.data, error: reply.error };
     }
+    if (name === 'budget_forecast_sprint') return state.forecasts
+      ? {data:structuredClone(state.forecasts[args.p_house]?.[args.p_start]??null)}
+      : {error:{code:'PGRST202'}};
+    if (name === 'budget_pots_funding_summary') return state.potFunding
+      ? {data:structuredClone(state.potFunding[args.p_house]?.[args.p_month]??null)}
+      : {error:{code:'PGRST202'}};
+    if (name === 'budget_pots_contribution_summary') return state.contributions
+      ? {data:structuredClone(state.contributions[args.p_house]?.[args.p_month]??null)}
+      : {error:{code:'PGRST202'}};
     if (name === 'budget_list_households') return { data: structuredClone(state.households) };
     if (name === 'budget_household_details') return { data: structuredClone(state.details[args.household_id]) };
     throw new Error('Unscripted RPC: ' + name + '/' + (args.operation || ''));

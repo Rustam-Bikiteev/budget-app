@@ -150,6 +150,7 @@ function resetContext() {
   contextToken++;
   loadToken++;
   Object.assign(state, { monthId: null, income: 0, saved: 0, entries: [], allMonths: [], backlog: [], catFilter: 'all', prevMonthId: null });
+  delete state.savingsDetail; delete state.sprintLinks;
   savePending = 0; saveFailed = false; saveCompleted = false; renderSaveStatus();
   clearTimeout(syncTimer);
   $('sync-dot')?.classList.remove('show', 'err');
@@ -166,8 +167,17 @@ async function loadCurrentMonth() {
   };
 
   const found = state.allMonths.find(m => m.year === year && m.month === month && m.half === half);
+  const linksRequest = api.getSprintLinks?.({year,month,half},found?.id);
+  const links = linksRequest?.then(data=>({data}),error=>({error}));
+  const loadLinks = async () => {
+    const result = await links;
+    if(token !== loadToken) return false;
+    state.sprintLinks=result?.data??(result?.error?{unavailable:true}:null);
+    return true;
+  };
 
   if (!found) {
+    if(!await loadLinks()) return;
     const prev = findPrev(year, month, half);
     state.prevMonthId = prev ? prev.id : null;
     $('empty-title').textContent = `Бюджет на ${MN[month-1].toLowerCase()} ${year} (${half === 1 ? '1-я пол.' : '2-я пол.'}) не создан`;
@@ -184,7 +194,7 @@ async function loadCurrentMonth() {
   }
 
   const data = await api.getMonth(found.id);
-  if (token !== loadToken) return; // пока читали, пользователь переключил период
+  if (!await loadLinks()) return; // пока читали, пользователь переключил период
 
   $('empty-state').classList.add('hidden');
   $('budget-view').classList.remove('hidden');
@@ -194,6 +204,10 @@ async function loadCurrentMonth() {
   state.income  = data.month.income;
   state.saved   = data.month.saved;
   if (data.savingsDetail) state.savingsDetail = data.savingsDetail;
+  else if(state.sprintLinks?.funding?.pots?.length) state.savingsDetail={
+    funding:state.sprintLinks.funding.funding,
+    toSetAside:finance.remainingPotTargets(state.sprintLinks.projection?.potTargets,state.sprintLinks.contributions?.contributions),
+  };
   else delete state.savingsDetail;
   state.entries = data.entries;
   upsert(state.allMonths, { ...found, ...data.month });

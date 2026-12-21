@@ -1,4 +1,4 @@
-import { amountField as currency, prepareAmounts } from './pots-amount.mjs';
+import { amountField as currency, prepareAmounts } from '../ui/amount-fields.mjs';
 import { installForecastView } from './forecast-view.mjs';
 
 const fmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits:2 });
