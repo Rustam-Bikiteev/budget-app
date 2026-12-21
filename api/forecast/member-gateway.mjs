@@ -10,6 +10,7 @@ const routes = new Map([
   ['/v1/forecast', 'GET'],
   ['/v1/forecast/draft', 'PUT'],
   ['/v1/forecast/apply', 'POST'],
+  ['/v1/forecast/template', 'PUT'],
 ]);
 const requestHeaders = ['Authorization', 'Content-Type', 'X-Budget-Household', 'Idempotency-Key', 'apikey', 'x-client-info'];
 const lowerHeaders = new Set(requestHeaders.map(header => header.toLowerCase()));
@@ -24,7 +25,7 @@ const parseRecord = value => {
   if (!object(value) || !Number.isSafeInteger(value.revision) || value.revision < 0 ||
       ![value.active, value.draft].every(plan => plan === null || Array.isArray(plan) && plan.length === 6))
     throw unavailable();
-  return {revision:value.revision,active:value.active,draft:value.draft};
+  return {revision:value.revision,active:value.active,draft:value.draft,...(value.rolling&&{rolling:value.rolling})};
 };
 
 export function createMemberForecastGateway({env,fetcher=globalThis.fetch}) {
@@ -111,7 +112,7 @@ export function createMemberForecastGateway({env,fetcher=globalThis.fetch}) {
         loadInputs,
         store:async args=>{
           // Recheck after validating the draft, before starting its private mutation.
-          if (['draft','apply'].includes(args.operation) && !await checkMember(authorization,householdId))
+          if (['draft','apply','template'].includes(args.operation) && !await checkMember(authorization,householdId))
             return {error:'scope_denied'};
           const result=await privateStore(args);
           if (result.error) {

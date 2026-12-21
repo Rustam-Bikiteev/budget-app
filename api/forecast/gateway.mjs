@@ -79,7 +79,7 @@ export function createForecastGateway({env,fetcher=globalThis.fetch}) {
     const url=new URL(request.url);
     const path=url.pathname.replace(/^\/(?:functions\/v1\/)?budget-family-forecast(?=\/|$)/,'');
     const isPots=path==='/v1/pots/goals'||/^\/v1\/pots\/(?:funding|contributions)(?:\/reverse)?$/.test(path);
-    if (!isPots&&(!/^\/v1\/forecast(?:\/(?:draft|apply))?$/.test(path)||url.search)) return notFound();
+    if (!isPots&&(!/^\/v1\/forecast(?:\/(?:draft|apply|template))?$/.test(path)||url.search)) return notFound();
     url.pathname=path;
     const response=await (isPots?pots:handle)(new Request(url,request));
     return new Response(response.body,{status:response.status,headers:{'Content-Type':'application/json',...noStore}});

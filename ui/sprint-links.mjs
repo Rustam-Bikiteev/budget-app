@@ -1,6 +1,6 @@
 import {amountField,prepareAmounts} from './amount-fields.mjs';
 import {esc} from '../shared/core.js';
-import {installForecastView} from './forecast-view.mjs?v=3';
+import {installForecastView} from './forecast-view.mjs?v=4';
 
 const rubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2,minimumFractionDigits:0});
 const money=n=>rubles.format(Number(n)||0);

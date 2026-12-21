@@ -110,3 +110,8 @@ html[data-pots] .pots-sprint thead{color:var(--muted)}
 
 .forecast-body .forecast-ledger{align-items:stretch;column-gap:0}
 .forecast-body .forecast-ledger>*{display:grid;align-content:center;padding-inline:3px}
+
+.forecast-templates{margin-bottom:10px}
+.forecast-templates summary{cursor:pointer}
+.forecast-template-fields{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:6px;align-items:center}
+.forecast-template-fields span{overflow-wrap:anywhere}

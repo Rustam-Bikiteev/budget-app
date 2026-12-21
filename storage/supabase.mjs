@@ -156,6 +156,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
     const url=new URL(request.url), method=request.method;
     const route={
       'GET /v1/forecast':'/v1/forecast','PUT /v1/forecast/draft':'/v1/forecast/draft',
+      'PUT /v1/forecast/template':'/v1/forecast/template',
       'POST /v1/forecast/apply':'/v1/forecast/apply',
     }[method+' '+url.pathname];
     if(!route||url.search) throw new Error('Недоступная операция прогноза.');

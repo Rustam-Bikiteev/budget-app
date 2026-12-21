@@ -6,7 +6,7 @@ import { openCover, closeCover, openQuick, closeQuick, renderWho, openPad, close
 import { installLilacView } from '../ui/lilac.js?v=31';
 import { registerInlineHandlers } from '../shared/inline-bridge.mjs';
 import { createPots } from './pots-model.mjs';
-import { installPotsView } from './pots-view.mjs?v=3';
+import { installPotsView } from './pots-view.mjs?v=4';
 import { createForecastApi, seedForecast } from './forecast-model.mjs';
 /* In-memory implementation of the existing storage contract. No production API. */
 const initialCategories = [
@@ -160,7 +160,12 @@ if (demoPots) {
     }
   }
   applyPlan(seed);
-  forecastRequest=createForecastApi({seed,pots:demoPots.list,planStamp,onApply:applyPlan});
+  const rolled=new URLSearchParams(location.search).get('rolling')==='1'||
+    document.documentElement.hasAttribute('data-portable-rolling');
+  const template=half=>({income:[165000,half===1?49000:45000],mandatory:34000,living:100000,
+    contributions:demoPots.list().filter(p=>p.title==='Подушка').map(p=>({id:p.id,amount:15000}))});
+  forecastRequest=createForecastApi({seed,pots:demoPots.list,planStamp,onApply:applyPlan,
+    ...(rolled?{after:finance.shiftPeriod(demoPeriod,1),halves:{1:template(1),2:template(2)}}:{})});
 }
 function init(){return loadAll();}
 async function refreshData(){await init();flash('Тестовый бюджет обновлён');}

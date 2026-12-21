@@ -167,6 +167,11 @@ test('member gateway fails closed on revoked access before mutation and unbound 
   assert.equal(response.status,403);
   assert.deepEqual(await response.json(),{error:'scope_denied'});
   assert.ok(!calls.some(c=>c.body?.p_action==='draft'));
+  const another=await setup();
+  another.fixture.revokeAtInputs=true;
+  const template=await another.call('PUT',read+'/template',{body:{revision:0,half:2,template:null}});
+  assert.equal(template.status,403);
+  assert.ok(!another.calls.some(c=>c.body?.p_action==='template'));
   for (const [name,value] of [
     ['SUPABASE_URL','https://unbound.invalid'],
     ['BUDGET_PUBLISHABLE_KEY',serverKey],

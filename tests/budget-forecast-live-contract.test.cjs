@@ -13,7 +13,7 @@ test('forecast gateway + SQL grants + preserved legacy opening, over local HTTP'
   await db.exec(read('tests/fixtures/budget-auth.sql'));
   await db.exec('CREATE ROLE service_role NOLOGIN');
   for(const name of ['supabase/migrations/001_households.sql','supabase/migrations/003_savings_adjustment.sql',
-    'api/pots/install.sql','api/pots/funding.sql','api/pots/contributions.sql','api/forecast/install.sql','api/forecast/access.sql','api/forecast/sprints.sql','api/family-read/install.sql','api/pots/family-snapshot.sql','api/pots/plan-rollover.sql','api/pots/family-snapshot-rollover.sql','api/pots/contribution-batch.sql']) await db.exec(read(name));
+    'api/pots/install.sql','api/pots/funding.sql','api/pots/contributions.sql','api/forecast/install.sql','api/forecast/access.sql','api/forecast/sprints.sql','api/family-read/install.sql','api/pots/family-snapshot.sql','api/pots/plan-rollover.sql','api/pots/family-snapshot-rollover.sql','api/pots/contribution-batch.sql','api/forecast/templates.sql']) await db.exec(read(name));
   const owner='00000000-0000-0000-0000-000000000001', other='00000000-0000-0000-0000-000000000002', a=randomUUID(), b=randomUUID();
   await db.query("INSERT INTO public.households(id,name) VALUES($1,'A'),($2,'B')",[a,b]);
   await db.query("INSERT INTO public.household_members VALUES($1,$2,'owner'),($3,$4,'owner')",[a,owner,b,other]);
@@ -108,6 +108,20 @@ test('forecast gateway + SQL grants + preserved legacy opening, over local HTTP'
   assert.equal((await ask(viewer))[1].draft,null);
   assert.equal((await ask(viewer))[1].goals[0].balance,22000);
   assert.equal((await ask(viewer))[1].result.goals[0].endBalance,82000);
+  const template={income:[165000,45000],mandatory:34000,living:100000,contributions:[{id:1,amount:15000}]};
+  const templateRequest={revision:0,half:2,template}, templateKey=randomUUID();
+  assert.equal((await ask(viewer,'PUT','/template',templateRequest))[0],403);
+  const [templateStatus,templateSaved]=await ask(writer,'PUT','/template',templateRequest,'/forecast',templateKey);
+  assert.equal(templateStatus,200);
+  assert.equal(templateSaved.revision,3); // template revision is independent of the active plan
+  assert.deepEqual(templateSaved.rolling,{revision:1,halves:{2:template}});
+  assert.deepEqual(await ask(writer,'PUT','/template',templateRequest,'/forecast',templateKey),[200,templateSaved]);
+  assert.deepEqual(await ask(writer,'PUT','/template',{...templateRequest,template:null}),[409,{error:'revision_conflict'}]);
+  const afterTemplate=(await ask(viewer))[1];
+  assert.deepEqual(afterTemplate.rolling,templateSaved.rolling);
+  assert.deepEqual(afterTemplate.active,templateSaved.active);
+  assert.equal(afterTemplate.draft,null);
+  assert.deepEqual(afterTemplate.autoStarts,[]);
   await db.query("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:owner,role:'authenticated'})]);
   await db.exec('SET ROLE authenticated');
   const published=(await db.query('SELECT public.budget_forecast_sprint($1,$2) payload',[a,plan[0].start])).rows[0].payload;

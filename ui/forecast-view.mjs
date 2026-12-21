@@ -27,8 +27,11 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
     if(method!=='GET'&&!data.result&&snapshot) {
       // The write already succeeded. Render the receipt without retrying a write
       // if an optional read or the separate app refresh fails.
-      const active=data.active??snapshot.active;
-      return {...snapshot,...data,active,result:forecast(data.draft??active,snapshot.goals)};
+      try{return await call();}catch{
+        const active=data.active??snapshot.active;
+        return {...snapshot,...data,active,autoStarts:[],hasSavedDraft:!!data.draft,needsSave:false,
+          result:forecast(data.draft??active,snapshot.goals)};
+      }
     }
     return data;
   }
@@ -40,6 +43,7 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
   function render() {
     if(!visible||!snapshot) return;
     const {result,draft,active}=snapshot, plan=draft??active;
+    const autoStarts=new Set(snapshot.autoStarts??[]);
     const goals=new Map(result.goals.map(p=>[p.id,p]));
     const goalSummary=result.goals.filter(p=>p.target>0||p.endBalance>0);
     const warnings=result.rows.flatMap(s=>s.warnings);
@@ -50,6 +54,10 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
       <div class="lilac-asset pots-total"><span>Накоплено сейчас</span><strong>${rub(totalNow)}</strong>
         <span>${range(result.start,result.end)}</span>
       </div>
+      ${snapshot.rolling?`<details class="forecast-templates"><summary>Шаблоны</summary>
+        <div class="forecast-toolbar">${[1,2].map(half=>`<button type="button" class="confirm-cancel" data-forecast="template"
+          data-half="${half}">С ${half===1?'10-го':'25-го'}${snapshot.rolling.halves[half]?' ✓':''}</button>`).join('')}</div>
+      </details>`:''}
       ${warnings.length ? `<p class="forecast-alert" role="status">${warning(warnings[0],goals).replace(/^<li>|<\/li>$/g,'')}${warnings.length>1?` · +${warnings.length-1}`:''}</p>` : ''}
       <h2 class="forecast-title" ${goalSummary.length?'':'hidden'}>По целям</h2>
       <div class="forecast-goals">${goalSummary.map(g=>{
@@ -65,7 +73,7 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
         const total=Object.values(r.balances).reduce((a,b)=>a+b,0);
         const shown=result.goals.filter(g=>r.balances[g.id]>0||contributions.has(g.id)||s.payment?.id===g.id);
         return `<details data-period="${i}" ${details.has(i)?'open':''}>
-          <summary><strong>${encRange(s)}</strong><b class="forecast-period-total" aria-label="Накоплено к концу спринта: ${rub(total)}">${rub(total)}</b></summary>
+          <summary><strong>${encRange(s)}</strong><b class="forecast-period-total" aria-label="Накоплено к концу спринта: ${rub(total)}">${rub(total)}</b>${autoStarts.has(s.start)?'<small>Из шаблона</small>':''}</summary>
           <div class="forecast-body"><div class="forecast-ledger">
             <span></span><b>Накопится</b><span>Взнос</span>
             ${shown.map(g=>`<span>${esc(g.title)}</span><b data-balance="${g.id}">${r.balances[g.id]>0?rub(r.balances[g.id]):'—'}</b>
@@ -77,7 +85,7 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
           ${r.warnings.length?`<ul class="forecast-warnings">${r.warnings.map(x=>warning(x,goals)).join('')}</ul>`:''}
           <button type="button" class="pots-quiet" data-forecast="edit" data-index="${i}">Изменить спринт</button></div></details>`;
       }).join('')}</div>
-      ${draft?`<div class="forecast-toolbar"><button type="button" class="pots-quiet" data-forecast="discard">Отменить черновик</button>
+      ${draft?`<div class="forecast-toolbar">${(snapshot.hasSavedDraft??!!draft)?`<button type="button" class="pots-quiet" data-forecast="discard">Отменить черновик</button>`:''}
       <button type="button" class="forecast-primary" data-forecast="apply">Применить план</button></div>`:''}`;
     panel.querySelectorAll('details[data-period]').forEach(el=>el.addEventListener('toggle',()=>{
       if (!el.isConnected) return;
@@ -142,6 +150,37 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
     }
     form.oninput=update;update();
   }
+  function editTemplate(half){
+    const settings=snapshot.rolling;
+    if(!settings||![1,2].includes(half))return;
+    const template=settings.halves[half];
+    const fields=[
+      ['i0','Первое поступление',template?.income[0]],['i1','Второе поступление',template?.income[1]],
+      ['m','Обязательные',template?.mandatory],['l','На жизнь',template?.living],
+      ...snapshot.goals.map(g=>['c'+g.id,'Взнос: '+g.title,template?.contributions.find(c=>c.id===g.id)?.amount]),
+    ];
+    const save=async value=>{
+      snapshot=await call('/v1/forecast/template','PUT',{revision:settings.revision,half,template:value});
+    };
+    const form=showDialog('Шаблон с '+(half===1?'10-го':'25-го'),`
+      <div class="forecast-template-fields">${fields.map(([key,title,value])=>
+        `<span>${esc(title)}</span>${amount(key,value||'',title)}`).join('')}</div>
+      ${template?`<button type="button" class="pots-quiet" data-disable-template>Отключить шаблон</button>`:''}`,
+    'Сохранить шаблон',async f=>{
+      const value=key=>Number(f.get(key)||0);
+      await save({income:[value('i0'),value('i1')],mandatory:value('m'),living:value('l'),
+        contributions:snapshot.goals.map(g=>({id:g.id,amount:value('c'+g.id)})).filter(c=>c.amount)});
+      flash('Шаблон сохранён');
+    });
+    const disable=form.querySelector('[data-disable-template]');
+    if(disable)disable.onclick=async()=>{
+      const submit=form.querySelector('button[type=submit]');
+      disable.disabled=submit.disabled=true;
+      try{await save(null);dialog.close();render();flash('Шаблон отключён');}
+      catch(e){if(dialog.open)form.querySelector('[role=alert]').textContent=e.message;}
+      finally{disable.disabled=submit.disabled=false;}
+    };
+  }
   panel.addEventListener('click',async event=>{
     const button=event.target.closest('[data-forecast]');
     if(!button) return;
@@ -149,14 +188,22 @@ export function installForecastView({panel,request,onBack,afterApply,flash}) {
       case 'open': await open();break;
       case 'back': visible=false;onBack();break;
       case 'edit': edit(Number(button.dataset.index));break;
+      case 'template': editTemplate(Number(button.dataset.half));break;
       case 'discard':
         try {snapshot=await call('/v1/forecast/draft','PUT',{revision:snapshot.revision,plan:null});render();}
         catch(e){flash(e.message,true);}
         break;
       case 'apply': {
-        const revision=snapshot.revision;
+        const {revision,draft,needsSave}=snapshot;
         showDialog('Применить прогноз?', '<p>Изменятся планы на шесть будущих спринтов. Фактические суммы и балансы кубышек не изменятся.</p>', 'Применить',
-          async ()=>{snapshot=await call('/v1/forecast/apply','POST',{revision});flash('Применён только план');});
+          async ()=>{
+            let draftRevision=revision;
+            if(needsSave){
+              const {revision:savedRevision}=await call('/v1/forecast/draft','PUT',{revision,plan:draft});
+              draftRevision=savedRevision;
+            }
+            snapshot=await call('/v1/forecast/apply','POST',{revision:draftRevision});flash('Применён только план');
+          });
         break;
       }
     }

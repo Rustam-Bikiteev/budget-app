@@ -62,6 +62,7 @@
 | Демо, темы, референс | `design/preview.js`, `design/demo.js`, `design/themes.css`, `ui/ember.css` (`?theme=ember` или выбор оформления), `design/reference.html` | [design/README.md](../design/README.md) |
 | Кубышки: эксперимент в демо | `design/demo.js`, `design/pots-model.mjs`, `design/pots-view.mjs`, `ui/amount-fields.mjs`, `ui/pots.css`, `design/package-pots-preview.py` | `?pots=1`; `pots-demo.test.cjs`, `e2e/pots-demo.spec.cjs` |
 | Прогноз кубышек на шесть спринтов (только демо) | `design/forecast-model.mjs`, `ui/forecast-view.mjs`, `design/demo.js` | `seedForecast`, `forecast`, `createForecastApi`; `forecast-demo.test.cjs`, `e2e/forecast-demo.spec.cjs` |
+| Шаблоны и скользящий прогноз | `api/forecast/templates.sql`, `api/forecast/http.mjs`, `shared/forecast.mjs`, `ui/forecast-view.mjs` | `rollingForecast`, `normalizeSprintTemplate`, `editTemplate`; `forecast-rolling.test.cjs`, `e2e/forecast-demo.spec.cjs` |
 | Проверки, CI, выпуск Pages | `package.json`, `package-lock.json`, `playwright.config.cjs`, `.github/workflows/pages.yml`, `tests/package-pages.cjs` | `check`, `checks`, `package`, `deploy`; artifact `_site/` |
 | Локальный запуск без Supabase | `tests/e2e/server.cjs`, `design/preview.html`, `design/demo.js` | loopback `127.0.0.1:8138`; preview в памяти |
 

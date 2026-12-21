@@ -75,7 +75,7 @@ test('forecast date is a separate line with the production stylesheet scope',asy
 test('forecast shows an existing balance, and an unfunded pot only in its planned sprint',async({page})=>{
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.evaluate(async()=>{
-    const {installForecastView}=await import('/ui/forecast-view.mjs?v=3');
+    const {installForecastView}=await import('/ui/forecast-view.mjs?v=4');
     const {emptyForecast,forecast}=await import('/shared/forecast.mjs');
     const goals=[{id:1,title:'Без цели',balance:0,target:0},{id:2,title:'Зубы',balance:29700,target:0},
       {id:3,title:'Подушка',balance:44000,target:44000}];
@@ -100,4 +100,48 @@ test('forecast shows an existing balance, and an unfunded pot only in its planne
   expect(await ledger.evaluate(el=>[...el.children].slice(0,3).map(x=>x.getBoundingClientRect().bottom)))
     .toEqual(await ledger.evaluate(el=>Array(3).fill(el.children[0].getBoundingClientRect().bottom)));
   await expect(periods.nth(1).locator('.forecast-ledger').getByText('Без цели',{exact:true})).toHaveCount(0);
+});
+
+test('two repeat templates can be saved without editing the saved forecast',async({page})=>{
+  await page.setViewportSize({width:390,height:820});
+  await page.goto('/design/preview.html?pots=1&theme=ember');
+  await page.locator('#pots-home').click();
+  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  const forecast=page.locator('.forecast-periods details').last().locator('.forecast-period-total');
+  const before=await forecast.innerText();
+  for(const [half,amount] of [['10-го','49000'],['25-го','45000']]){
+    await page.locator('.forecast-templates summary').click();
+    await page.getByRole('button',{name:'С '+half,exact:true}).click();
+    const modal=page.getByRole('dialog',{name:'Шаблон с '+half});
+    await modal.getByRole('button',{name:'Второе поступление',exact:true}).click();
+    await page.keyboard.type(amount);
+    await page.locator('#pad-ok').click();
+    await modal.getByRole('button',{name:'Сохранить шаблон'}).click();
+    await expect(modal).toBeHidden();
+    await expect(forecast).toHaveText(before);
+    await expect(page.locator('.forecast-badge')).toHaveText('Действующий план');
+  }
+  await page.locator('.forecast-templates summary').click();
+  await expect(page.getByRole('button',{name:'С 10-го ✓'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'С 25-го ✓'})).toBeVisible();
+});
+
+test('one finished sprint brings in just one unconfirmed row from a template',async({page})=>{
+  await page.goto('/design/preview.html?pots=1&theme=ember&rolling=1');
+  await page.locator('#pots-home').click();
+  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  const badge=page.locator('.forecast-badge');
+  const periods=page.locator('.forecast-periods details');
+  await expect(badge).toHaveText('Черновик');
+  await expect(periods).toHaveCount(6);
+  await expect(periods.getByText('Из шаблона',{exact:true})).toHaveCount(1);
+  await expect(periods.last().getByText('Из шаблона',{exact:true})).toBeVisible();
+  expect(await page.evaluate(async ()=>(await window.api.listMonths()).filter(p=>p.forecastIncome).length)).toBe(6);
+  await page.getByRole('button',{name:'Применить план',exact:true}).click();
+  await page.getByRole('dialog',{name:'Применить прогноз?'}).getByRole('button',{name:'Применить',exact:true}).click();
+  await expect(badge).toHaveText('Действующий план');
+  await expect(periods.getByText('Из шаблона',{exact:true})).toHaveCount(0);
+  const rows=await page.evaluate(async ()=>(await window.api.listMonths()).filter(p=>p.forecastIncome));
+  expect(rows).toHaveLength(7);
+  expect(rows.every(p=>p.income===0&&p.saved===0)).toBe(true);
 });

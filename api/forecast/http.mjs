@@ -1,10 +1,11 @@
-import { emptyForecast, forecast, normalizeForecast } from '../../shared/forecast.mjs';
+import { emptyForecast, forecast, normalizeForecast, normalizeSprintTemplate, rollingForecast } from '../../shared/forecast.mjs';
 
 const json = (body,status=200) => Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const idempotency = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const scopes = new Map([
   ['GET /v1/forecast', ['read','read']],
   ['PUT /v1/forecast/draft', ['forecast:draft','draft']],
+  ['PUT /v1/forecast/template', ['forecast:draft','template']],
   ['POST /v1/forecast/apply', ['forecast:apply','apply']],
 ]);
 const statuses = new Map([['not_found',404],['scope_denied',403],['revision_conflict',409],
@@ -47,10 +48,10 @@ export function createForecastHttp({authenticate, loadInputs, store}) {
         if(!idempotency.test(key??'')) return fail(400,'idempotency_key_required');
         key=key.toLowerCase();
         try { body=await readJson(request); } catch(e) { return fail(e.status,e.status===413?'too_large':'invalid_json'); }
-        const keys=operation==='draft'?['revision','plan']:['revision'];
+        const keys=operation==='draft'?['revision','plan']:operation==='template'?['revision','half','template']:['revision'];
         if(!body||typeof body!=='object'||Array.isArray(body)||
           Object.keys(body).length!==keys.length||keys.some(k=>!Object.hasOwn(body,k))||
-          !Number.isSafeInteger(body.revision)||body.revision<0) return fail(400,'invalid_payload');
+          !Number.isSafeInteger(body.revision)||body.revision<0||(operation==='template'&&![1,2].includes(body.half))) return fail(400,'invalid_payload');
         // Compare original canonical request in the same transaction as the write.
         // On a retry, return the original result, even if the horizon has moved.
         const receipt=await store({householdId,operation:'receipt',key,request:{operation,body}});
@@ -60,17 +61,17 @@ export function createForecastHttp({authenticate, loadInputs, store}) {
       const {after,goals,baseline,legacyPlans}=await loadInputs(householdId);
       const templates=emptyForecast(after,goals,legacyPlans);
       const proposed=operation==='draft'&&body.plan!==null
-        ? normalizeForecast(body.plan,templates,goals) : null;
+        ? normalizeForecast(body.plan,templates,goals) : operation==='template'
+          ? {half:body.half,template:normalizeSprintTemplate(body.template,goals)} : null;
       const record=await store({householdId,operation,key,request:body?{operation,body}:null,
         revision:body?.revision,plan:proposed,horizon:templates[0].start,baseline});
       if(record.error) return fail(statuses.get(record.error)??502,record.error);
       if(record.replay) return json(record.replay);
       if(operation!=='read') return json(record);
-      const align = saved => saved && templates.map(period=>saved.find(row=>row.start===period.start)??period);
-      const active=align(record.active)??templates;
-      const draft=align(record.draft);
+      const view=rollingForecast(templates,record,goals,legacyPlans);
       const last=record.draft??record.active;
-      return json({revision:record.revision,active,draft,goals,result:forecast(draft??active,goals),
+      return json({revision:record.revision,...view,goals,rolling:record.rolling??null,
+        result:forecast(view.draft??view.active,goals),
         windowChanged:!!(last&&last[0]?.start!==templates[0].start)});
     } catch (e) {
       if(e.status===409&&e.code==='pots_not_initialized') return fail(409,e.code);

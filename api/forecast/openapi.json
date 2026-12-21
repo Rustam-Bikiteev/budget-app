@@ -32,6 +32,22 @@
         }
       }
     },
+    "/v1/forecast/template": {
+      "put": {
+        "operationId": "saveSprintTemplate",
+        "x-budget-scope": "forecast:draft",
+        "parameters": [{"in": "header", "name": "Idempotency-Key", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {
+          "revision": {"type": "integer", "minimum": 0, "description": "Rolling revision, independent of forecast revision"},
+          "half": {"enum": [1, 2]},
+          "template": {"oneOf": [{"$ref": "#/components/schemas/Template"}, {"type": "null"}]}
+        }, "required": ["revision", "half", "template"], "additionalProperties": false}}}},
+        "responses": {
+          "200": {"description": "Шаблон сохранён, сценарий не менялся", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Saved"}}}},
+          "409": {"description": "Устаревший шаблон или повтор с другим телом"}
+        }
+      }
+    },
     "/v1/forecast/apply": {
       "post": {
         "operationId": "publishForecast",
@@ -113,12 +129,34 @@
         "required": ["error"],
         "additionalProperties": false
       },
+      "Template": {
+        "type": "object",
+        "properties": {
+          "income": {"type": "array", "items": {"$ref": "#/components/schemas/Amount"}, "minItems": 2, "maxItems": 2},
+          "mandatory": {"$ref": "#/components/schemas/Amount"},
+          "living": {"$ref": "#/components/schemas/Amount"},
+          "contributions": {"type": "array", "items": {"$ref": "#/components/schemas/Contribution"}, "maxItems": 100}
+        },
+        "required": ["income", "mandatory", "living", "contributions"],
+        "additionalProperties": false
+      },
+      "Amount": {"type": "number", "minimum": 0, "maximum": 100000000, "multipleOf": 0.01},
+      "Rolling": {
+        "type": "object",
+        "properties": {
+          "revision": {"type": "integer", "minimum": 0},
+          "halves": {"type": "object", "properties": {"1": {"$ref": "#/components/schemas/Template"}, "2": {"$ref": "#/components/schemas/Template"}}, "additionalProperties": false}
+        },
+        "required": ["revision", "halves"],
+        "additionalProperties": false
+      },
       "Saved": {
         "type": "object",
         "properties": {
           "revision": {"type": "integer", "minimum": 0},
           "active": {"oneOf": [{"$ref": "#/components/schemas/Plan"}, {"type": "null"}]},
-          "draft": {"oneOf": [{"$ref": "#/components/schemas/Plan"}, {"type": "null"}]}
+          "draft": {"oneOf": [{"$ref": "#/components/schemas/Plan"}, {"type": "null"}]},
+          "rolling": {"$ref": "#/components/schemas/Rolling"}
         },
         "required": ["revision", "active", "draft"],
         "additionalProperties": false
@@ -130,6 +168,10 @@
           "active": {"$ref": "#/components/schemas/Plan"},
           "draft": {"oneOf": [{"$ref": "#/components/schemas/Plan"}, {"type": "null"}]},
           "windowChanged": {"type": "boolean"},
+          "rolling": {"oneOf": [{"$ref": "#/components/schemas/Rolling"}, {"type": "null"}]},
+          "autoStarts": {"type": "array", "items": {"type": "string", "format": "date"}},
+          "hasSavedDraft": {"type": "boolean"},
+          "needsSave": {"type": "boolean"},
           "goals": {"type": "array", "items": {"type": "object"}},
           "result": {"type": "object"}
         },

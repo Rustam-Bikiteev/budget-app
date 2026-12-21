@@ -101,3 +101,50 @@ export function normalizeForecast(next, active, pots) {
       transferDate:date(s.transferDate),contributions,payment};
   });
 }
+
+// A template deliberately has no payment and no calendar dates. The same
+// half-month pattern can cross February or a year boundary without copying
+// one-off expenses, stale dates, or bank facts.
+export function normalizeSprintTemplate(value,goals) {
+  if(value===null)return null;
+  const bad=()=>{throw problem('Проверьте суммы и кубышки шаблона.');};
+  const shape=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&
+    Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k));
+  const amount=x=>{
+    if(!Number.isFinite(x)||x<0||x>100000000||money(x)!==x)bad();
+    return x;
+  };
+  if(!shape(value,['income','mandatory','living','contributions'])||
+    !Array.isArray(value.income)||value.income.length!==2||!Array.isArray(value.contributions)||
+    value.contributions.length>100)bad();
+  const ids=new Set(goals.map(g=>g.id)), seen=new Set();
+  const contributions=value.contributions.map(row=>{
+    if(!shape(row,['id','amount'])||!ids.has(row.id)||seen.has(row.id))bad();
+    seen.add(row.id);
+    return {id:row.id,amount:amount(row.amount)};
+  }).filter(row=>row.amount);
+  return {income:value.income.map(amount),mandatory:amount(value.mandatory),
+    living:amount(value.living),contributions};
+}
+
+export function rollingForecast(skeleton,record,goals,legacyPlans=[]) {
+  const prior=new Map((record.active??[]).map(row=>[row.start,row]));
+  const working=new Map((record.draft??[]).map(row=>[row.start,row]));
+  const reserved=new Set(legacyPlans.filter(row=>row.amount>0).map(row=>row.start));
+  const ids=new Set(goals.map(g=>g.id)), autoStarts=[];
+  const active=skeleton.map(row=>prior.get(row.start)??row);
+  const projection=skeleton.map((row,i)=>{
+    const existing=working.get(row.start)??prior.get(row.start);
+    if(existing)return existing;
+    const template=record.rolling?.halves?.[row.half];
+    if(!template||reserved.has(row.start))return active[i];
+    autoStarts.push(row.start);
+    const transferDate=row.half===2?row.end:row.start;
+    return {...row,income:[{amount:template.income[0],date:row.start},{amount:template.income[1],date:transferDate}],
+      mandatory:{amount:template.mandatory,date:row.start},living:{amount:template.living,date:row.start},
+      transferDate,contributions:template.contributions.filter(c=>ids.has(c.id)),payment:null};
+  });
+  const shifted=!!record.draft&&record.draft.some((row,i)=>row.start!==skeleton[i]?.start);
+  const draft=record.draft||autoStarts.length?projection:null;
+  return {active,draft,autoStarts,hasSavedDraft:!!record.draft,needsSave:shifted||autoStarts.length>0};
+}

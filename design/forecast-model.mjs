@@ -1,5 +1,5 @@
 import { periodRange, shiftPeriod } from '../shared/domain.mjs';
-import { forecast, normalizeForecast } from '../shared/forecast.mjs';
+import { emptyForecast, forecast, normalizeForecast, normalizeSprintTemplate, rollingForecast } from '../shared/forecast.mjs';
 export { forecast };
 
 const clone = value => structuredClone(value);
@@ -25,14 +25,26 @@ export function seedForecast(after, pots) {
   });
 }
 
-export function createForecastApi({seed, pots, planStamp, onApply}) {
-  let active=clone(seed), working=null, revision=0;
-  const snapshot=()=>{const goals=pots();return {revision,active:clone(active),draft:working?clone(working.plan):null,goals,
-    result:forecast(working?.plan??active,goals)};};
+export function createForecastApi({seed, pots, planStamp, onApply, after=null, halves={}}) {
+  let active=clone(seed), working=null, revision=0, rolling={revision:0,halves:clone(halves)};
+  const skeleton=()=>after?emptyForecast(after,pots()):active;
+  const snapshot=()=>{
+    const goals=pots(), view=rollingForecast(skeleton(),{active,draft:working?.plan??null,rolling},goals);
+    return {revision,...view,goals,rolling:clone(rolling),result:forecast(view.draft??view.active,goals)};
+  };
   return async request => {
     try {
       const path=new URL(request.url).pathname;
       if(path==='/v1/forecast'&&request.method==='GET') return Response.json(snapshot());
+      if(path==='/v1/forecast/template'&&request.method==='PUT'){
+        const {half,template,revision}=await request.json();
+        if(revision!==rolling.revision)throw problem('Шаблон изменился. Откройте свежий прогноз.',409);
+        if(![1,2].includes(half))throw problem('Выберите спринт.');
+        const normalized=normalizeSprintTemplate(template,pots());
+        if(normalized===null)delete rolling.halves[half];else rolling.halves[half]=normalized;
+        rolling.revision++;
+        return Response.json(snapshot());
+      }
       if(!((path==='/v1/forecast/draft'&&request.method==='PUT')||(path==='/v1/forecast/apply'&&request.method==='POST')))
         throw problem('Операция недоступна.',404);
       const body=await request.json().catch(()=>{throw problem('Некорректное тело запроса.');});
@@ -40,7 +52,7 @@ export function createForecastApi({seed, pots, planStamp, onApply}) {
       if(request.method==='PUT'){
         if(body.plan===null) working=null;
         else {
-          const proposed=normalizeForecast(body.plan,active,pots());
+          const proposed=normalizeForecast(body.plan,skeleton(),pots());
           working={plan:proposed,base:working?.base??planStamp()};
         }
       } else {
