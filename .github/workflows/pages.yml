@@ -3,7 +3,7 @@ name: Verify and publish Pages
 on:
   pull_request:
   push:
-    branches: [master, codex/budget-release]
+    branches: [master, codex/budget-release, codex/budget-savings-forecast]
   workflow_dispatch:
 
 permissions:

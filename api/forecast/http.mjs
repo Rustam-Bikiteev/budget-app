@@ -73,6 +73,7 @@ export function createForecastHttp({authenticate, loadInputs, store}) {
       return json({revision:record.revision,active,draft,goals,result:forecast(draft??active,goals),
         windowChanged:!!(last&&last[0]?.start!==templates[0].start)});
     } catch (e) {
+      if(e.status===409&&e.code==='pots_not_initialized') return fail(409,e.code);
       return e.status===400?fail(400,'invalid_payload'):fail(502,'upstream_failure');
     }
   };

@@ -38,7 +38,7 @@
 | HTTP API v1, `/purchases`, `/amounts`, сводка, скоупы | `api/budget-v1.mjs`, `api/postgrest.mjs`, `api/assistant-access.mjs`, `docs/budget-api-v1.openapi.json` | `createBudgetApi`, `createPostgrestStore`, `createAssistantAccess` (временные ключи) |
 | Пробное облачное развёртывание API | `api/staging/index.mjs`, `api/staging/setup.mjs`, `api/staging/grants.sql` | Edge Function только для отдельного тестового Supabase, не входит в Pages |
 | Семейный API только на чтение | `api/family-read/index.mjs`, `api/family-read/install.sql` | `GET /v1/snapshot`; одна привязка семьи, временный ключ, общие формулы |
-| HTTP-прогноз (кандидат, без live шлюза) | `api/forecast/http.mjs`, `api/forecast/postgrest.mjs`, `api/forecast/install.sql`, `shared/forecast.mjs` | `createForecastHttp`, `budget_forecast_store`, [контракт](../api/forecast/README.md), `budget-forecast-http.test.cjs` |
+| HTTP-прогноз (шлюз проверен локально, в прод не подключён) | `api/forecast/gateway.mjs`, `http.mjs`, `install.sql`, `access.sql` в той же папке; `shared/forecast.mjs` | `createForecastHttp`, `budget_forecast_store`, [контракт](../api/forecast/README.md), `budget-forecast-http.test.cjs` |
 | Семейный API ограниченной записи | `api/family-write/index.mjs`, `api/family-write/install.sql` | `/v1/entries/:id/purchases`, `/v1/entries/:id/amounts`, краткоживущие ключи и квитанции |
 | Ежедневные операции семейного API | `api/family-actions/index.mjs`, `api/family-actions/install.sql` | `undo`, `new_expense`, `payment`, `reallocate`; сценарии и права в архитектуре |
 | Supabase CRUD/revisions/retry | `storage/supabase.mjs` | `createSupabaseAdapter`, `atomic`, `setContext`, `revision`, `read`, `cloudErrorMessage` |
@@ -79,6 +79,7 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 | Изоляция семейного API, снимок и сверка формул | `budget-family-read.test.cjs` | `api/family-read/`, тестовые семьи и ACL в PGlite |
 | Изоляция семейной записи, повторы, ревизии и защитные ответы | `budget-family-write.test.cjs` | `api/family-write/`, тестовые семьи и ACL в PGlite |
 | Частые операции API: область доступа, отмена, атомарность, квитанции | `budget-family-actions.test.cjs` | `api/family-actions/`, синтетические записи и роли в PGlite |
+| SQL cutover кубышек, кандидат | `api/pots/install.sql`, `tests/budget-pots-cutover.test.cjs` | `budget_pots_init`, `budget_pots_list` |
 | Суммы, перенос и списания кубышек, условия релиза | `savings-release-gate.test.cjs`, [условия выпуска](savings-release-gate.md) | `design/pots-model.mjs`, `shared/domain.mjs` |
 | Чистый domain / периоды / резерв / категории | `domain.test.cjs` | `shared/domain.mjs` |
 | Storage contract через PostgreSQL RPC, filters/revisions/retry/context, atomic quick/cover, безопасные ошибки | `storage.test.cjs` | `storage/supabase.mjs`, `storage-contract.mjs`, `supabase-fixture.cjs`, PGlite и auth/SQL fixtures |
