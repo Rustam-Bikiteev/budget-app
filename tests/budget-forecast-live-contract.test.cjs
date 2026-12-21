@@ -13,7 +13,7 @@ test('forecast gateway + SQL grants + preserved legacy opening, over local HTTP'
   await db.exec(read('tests/fixtures/budget-auth.sql'));
   await db.exec('CREATE ROLE service_role NOLOGIN');
   for(const name of ['supabase/migrations/001_households.sql','supabase/migrations/003_savings_adjustment.sql',
-    'api/pots/install.sql','api/pots/funding.sql','api/pots/contributions.sql','api/forecast/install.sql','api/forecast/access.sql','api/forecast/sprints.sql','api/family-read/install.sql','api/pots/family-snapshot.sql']) await db.exec(read(name));
+    'api/pots/install.sql','api/pots/funding.sql','api/pots/contributions.sql','api/forecast/install.sql','api/forecast/access.sql','api/forecast/sprints.sql','api/family-read/install.sql','api/pots/family-snapshot.sql','api/pots/plan-rollover.sql','api/pots/family-snapshot-rollover.sql','api/pots/contribution-batch.sql']) await db.exec(read(name));
   const owner='00000000-0000-0000-0000-000000000001', other='00000000-0000-0000-0000-000000000002', a=randomUUID(), b=randomUUID();
   await db.query("INSERT INTO public.households(id,name) VALUES($1,'A'),($2,'B')",[a,b]);
   await db.query("INSERT INTO public.household_members VALUES($1,$2,'owner'),($3,$4,'owner')",[a,owner,b,other]);
@@ -141,6 +141,15 @@ test('forecast gateway + SQL grants + preserved legacy opening, over local HTTP'
   assert.equal(snapshot.period.saved,2300);
   assert.deepEqual(snapshot.savingsDetail,{funding:0,toSetAside:0});
   assert.equal((await db.query('SELECT public.budget_dot_snapshot($1,2020,2,1) payload',['b'.repeat(64)])).rows[0].payload,null);
+  await db.exec('RESET ROLE');
+  await db.exec('SET ROLE authenticated');
+  const batch=(await db.query('SELECT public.budget_pots_contribution_batch($1,$2,$3,$4,$5,true) r',
+    [a,month,deposit.month_revision,randomUUID(),JSON.stringify([{id:1,plan:500,actual:300}])])).rows[0].r;
+  assert.equal(batch.saved,2300);
+  await db.exec('RESET ROLE; SET ROLE service_role');
+  const withPlan=(await db.query('SELECT public.budget_dot_snapshot($1,2020,2,1) payload',[snapKey])).rows[0].payload;
+  assert.equal(withPlan.period.saved,2300);
+  assert.deepEqual(withPlan.savingsDetail,{funding:0,toSetAside:200});
   await db.exec('RESET ROLE');
   assert.deepEqual((await db.query("SELECT planned,actual FROM public.entries WHERE id=$1",[entry])).rows,[{planned:'700',actual:'700'}]);
   await db.query('DELETE FROM public.household_members WHERE household_id=$1 AND user_id=$2',[a,owner]);

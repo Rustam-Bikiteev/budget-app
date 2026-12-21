@@ -116,3 +116,64 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   expect(writes[0].args).toMatchObject({p_house:house,p_month:1,p_entry:21,p_entry_revision:1,p_action:'fund',p_pot:1,p_amount:2000});
   expect(await page.evaluate(()=>window.cloudTest.fixture.calls.some(c=>c.args?.operation==='create_month'))).toBe(false);
 });
+
+for(const [theme,width] of [['ember',320],['lilac',390]]) {
+  test(`one sprint batch preserves separate plan and fact: ${theme}`,async({page})=>{
+    test.setTimeout(90000);
+    const current=initialPeriod(new Date(),'cloud');
+    const start=date(periodRange(current.year,current.month,current.half).start);
+    const household={id:house,name:'Тестовая семья',role:'owner',revision:1,
+      settings:{categories:[{id:'general',name:'Общие',color:'#64748b',default:true}]},members:[{user_id:user,role:'owner'}]};
+    const month={id:1,...current,income:10000,saved:500,transferred:null,household_id:house,revision:8};
+    const pots=[{id:1,title:'Подушка',balance:4500},{id:2,title:'Зубы',balance:5400}];
+    const config={households:[household],details:{[house]:household},session:{user:{id:user,email:'tester@example.invalid'}},
+      tables:{months:[month],entries:[],backlog:[]},forecasts:{[house]:{[start]:{plannedIncome:10000,mandatoryPlan:0,livingPlan:0,
+        potTargets:[{id:1,amount:1500},{id:2,amount:2000}],paymentForecast:null}}},
+      contributions:{[house]:{1:{can_batch:true,month_revision:8,plan:null,actual:500,contributions:[{id:'a',pot_id:1,amount:500}]}}},
+      potFunding:{[house]:{1:{pots,funding:0,fundings:[]}}}};
+    await page.route('**/vendor/supabase-js/*/supabase.js', route=>route.fulfill({
+      contentType:'text/javascript',
+      body:`window.supabase={createClient(){return (${cloudSdkFixture.toString()})(${postgrestFixture.toString()},${JSON.stringify(config)})}};`,
+    }));
+    if(theme==='ember') await page.addInitScript(()=>localStorage.setItem('budget-appearance','ember'));
+    await page.setViewportSize({width,height:820});
+    await page.goto('/');
+    if(theme==='ember')await expect(page.locator('html')).toHaveAttribute('data-palette','ember');
+    await page.locator('.lilac-bottom-nav [data-page=savings]').click();
+    const card=page.locator('.linked-sprint-contributions');
+    await card.locator('summary').click();
+    await expect(card).toContainText(/500\s₽ из 3\s500/);
+    await card.getByRole('button',{name:'Изменить взносы'}).click();
+    const dialog=page.getByRole('dialog',{name:'Взносы в спринте'});
+    await dialog.getByRole('button',{name:'План: Подушка',exact:true}).click();
+    await page.keyboard.type('1700');
+    await page.locator('#pad-ok').click();
+    await dialog.getByRole('button',{name:'Заполнить по плану'}).click();
+    const button=dialog.getByRole('button',{name:'Факт: Зубы',exact:true});
+    await expect(button).toHaveText(/2\s000/);
+    await button.click();
+    await page.keyboard.type('1900');
+    await page.locator('#pad-ok').click();
+    const before=await page.evaluate(()=>window.cloudTest.fixture.calls.filter(c=>c.rpc==='budget_pots_contribution_batch').length);
+    expect(before).toBe(0);
+    await page.evaluate(({house})=>{
+      const f=window.cloudTest, month=f.fixture.tables.months[0];
+      f.replies.push({name:'budget_pots_contribution_batch',data:{month_revision:9,saved:3600,changes:[]}});
+      Object.assign(month,{revision:9,saved:3600});
+      f.contributions[house][1]={can_batch:true,month_revision:9,
+        plan:[{id:1,amount:1700},{id:2,amount:2000}],actual:3600,
+        contributions:[{id:'x',pot_id:1,amount:1700},{id:'y',pot_id:2,amount:1900}]};
+    },{house});
+    await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
+    await expect(dialog).toBeHidden();
+    await expect(card).toContainText(/3\s600\s₽ из 3\s700/);
+    const calls=await page.evaluate(()=>window.cloudTest.fixture.calls.filter(c=>c.rpc==='budget_pots_contribution_batch'));
+    expect(calls).toHaveLength(1);
+    expect(calls[0].args).toMatchObject({p_month:1,p_revision:8,p_set_plan:true,p_rows:[
+      {id:1,plan:1700,actual:1700},{id:2,plan:2000,actual:1900}]});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.locator('.lilac-bottom-nav [data-page=home]').click();
+    await expect(page.locator('#lilac-total-remaining')).toHaveText(/6\s400/);
+    await expect(page.locator('#lilac-analytics-free')).toHaveText(/6\s300/);
+  });
+}

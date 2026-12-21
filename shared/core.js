@@ -206,8 +206,9 @@ async function loadCurrentMonth() {
   if (data.savingsDetail) state.savingsDetail = data.savingsDetail;
   else if(state.sprintLinks?.funding?.pots?.length) state.savingsDetail={
     funding:state.sprintLinks.funding.funding,
-    toSetAside:state.sprintLinks.projection
-      ? finance.remainingPotTargets(state.sprintLinks.projection.potTargets,state.sprintLinks.contributions?.contributions)
+    toSetAside:state.sprintLinks.contributions?.plan || state.sprintLinks.projection
+      ? finance.remainingPotTargets(state.sprintLinks.contributions?.plan ?? state.sprintLinks.projection.potTargets,
+        state.sprintLinks.contributions?.contributions)
       : Math.max(0,Number(state.sprintLinks.reserve?.amount??0)-Number(state.sprintLinks.contributions?.actual??0)),
   };
   else delete state.savingsDetail;

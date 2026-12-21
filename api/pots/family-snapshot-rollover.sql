@@ -18,6 +18,7 @@ BEGIN
   contributions:=budget_pots_private.contribution_summary(house,period_id);
   SELECT s.pot_targets INTO targets FROM budget_forecast_private.sprints s
     WHERE s.household_id=house AND s.period_start=make_date(p_year,p_month,CASE WHEN p_half=1 THEN 10 ELSE 25 END);
+  targets:=coalesce(nullif(contributions->'plan','null'::jsonb),targets);
   SELECT coalesce(sum(greatest(0,(t->>'amount')::numeric-coalesce(paid.amount,0))),0) INTO due
     FROM jsonb_array_elements(coalesce(targets,'[]'::jsonb)) t
     LEFT JOIN LATERAL (

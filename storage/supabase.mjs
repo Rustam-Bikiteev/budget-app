@@ -147,6 +147,13 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       remember('months',{...cached,revision:result.month_revision,saved:result.saved});
     return result;
   }
+  async function writePotBatch({month,revision,rows,setPlan}) {
+    return atomic('pot_contribution_batch',{p_month:month,expected_revision:revision,p_rows:rows,p_set_plan:setPlan},
+      (family,request,original)=>{
+        const {expected_revision,...body}=original;
+        return sb.rpc('budget_pots_contribution_batch',{...body,p_house:family,p_request:request,p_revision:expected_revision});
+      });
+  }
   async function forecastRequest(request) {
     const epoch=ensure(), family=context;
     const url=new URL(request.url), method=request.method;
@@ -188,7 +195,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       for (const table of Object.values(cache)) table.clear(); pending.clear();
     },
     observe(table, value) { remember(table, value); },
-    atomic, getSprintLinks, writePotFunding, writePotContribution, writePotGoal, forecastRequest,
+    atomic, getSprintLinks, writePotFunding, writePotContribution, writePotGoal, writePotBatch, forecastRequest,
     listMonths: () => read('months', q => q.order('year', { ascending: false }).order('month', { ascending: false }).order('half', { ascending: false })),
     async getMonth(id) {
       const epoch = ensure();
