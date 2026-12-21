@@ -35,6 +35,8 @@ html[data-lilac-page]:not([data-lilac-page=home]) #linked-sprint-plan{display:no
 #linked-funding-dialog input:not([type=hidden]){width:100%;min-height:44px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;padding-inline:8px;font:inherit}
 
 .linked-sprint-contributions :is(th,td){background:transparent;color:inherit}
+/* The shared table header and hover fills are light-only. */
+html[data-theme=lilac][data-palette=ember] .linked-sprint-contributions :is(thead tr,tbody tr:hover td){background:transparent}
 .linked-sprint-contributions th:first-child{width:37%}
 .linked-sprint-contributions td{white-space:normal;overflow-wrap:anywhere}
 .linked-sprint-contributions .pots-row-fact{color:inherit;text-align:right}

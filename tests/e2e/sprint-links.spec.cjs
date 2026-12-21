@@ -143,6 +143,15 @@ for(const [theme,width] of [['ember',320],['lilac',390]]) {
     const card=page.locator('.linked-sprint-contributions');
     await card.locator('summary').click();
     await expect(card).toContainText(/500\s₽ из 3\s500/);
+    const header=card.locator('thead tr');
+    const teeth=card.getByRole('row').filter({has:page.getByRole('rowheader',{name:'Зубы'})});
+    const transparent='rgba(0, 0, 0, 0)';
+    await expect(header).toHaveCSS('background-color',theme==='ember'?transparent:'rgb(248, 250, 252)');
+    await teeth.getByRole('rowheader').hover();
+    await expect(teeth).toHaveCSS('background-color',transparent);
+    const cellBackground=theme==='ember'?transparent:'rgb(250, 250, 250)';
+    await expect(teeth.getByRole('cell').nth(0)).toHaveCSS('background-color',cellBackground);
+    await expect(teeth.getByRole('cell').nth(1)).toHaveCSS('background-color',cellBackground);
     await card.getByRole('button',{name:'Изменить взносы'}).click();
     const dialog=page.getByRole('dialog',{name:'Взносы в спринте'});
     await dialog.getByRole('button',{name:'План: Подушка',exact:true}).click();
