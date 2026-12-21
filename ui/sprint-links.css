@@ -16,7 +16,8 @@ html[data-lilac-page]:not([data-lilac-page=home]) #linked-sprint-plan{display:no
 #linked-funding-dialog select,#linked-funding-dialog .pots-amount{width:100%;min-height:44px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;padding-inline:8px;font:inherit}
 #linked-funding-dialog .linked-fundings{padding:0;margin:6px 0;list-style:none}
 #linked-funding-dialog .linked-fundings li{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;border-top:1px solid var(--border);padding-block:5px}
-.linked-pots-total{display:grid;gap:4px;margin-bottom:12px}
+.lilac-savings-page>[hidden],#saved-inp[hidden],.linked-savings-link[hidden]{display:none!important}
+.linked-pots-total{display:grid;gap:4px;margin-bottom:12px;padding:12px 0}
 .linked-pots-total strong,.linked-pots-balance{font-size:clamp(23px,6vw,32px)}
 .linked-pots-list{display:grid;gap:8px}
 .linked-pot{display:grid;gap:7px;width:100%;text-align:left}
@@ -24,8 +25,9 @@ html[data-lilac-page]:not([data-lilac-page=home]) #linked-sprint-plan{display:no
 .linked-pot progress{width:100%;height:6px;accent-color:var(--viz-saved)}
 .linked-pot .linked-pot-progress{justify-content:flex-end;color:var(--muted)}
 .linked-pot-progress i{font-style:normal;color:var(--green)}
-.linked-savings-link{border:0;background:transparent;color:inherit;font:inherit;min-height:44px;text-align:right;cursor:pointer}
-#saved-inp[hidden]{display:none!important}
+.budget-field:has(.linked-savings-link:not([hidden])){position:relative}
+.linked-savings-link{width:100%;margin:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;min-height:44px;text-align:left;cursor:pointer}
+.linked-savings-link::after{content:"";position:absolute;inset:0}
 .linked-pot-tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .linked-pot-row{display:flex;gap:6px;align-items:center}
 .linked-pot-row>button:first-child{flex:1}

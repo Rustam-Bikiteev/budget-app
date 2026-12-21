@@ -17,7 +17,7 @@ test('forecast-only future sprint and funding of an existing expense, no second 
     plannedIncome:25000,mandatoryPlan:7000,livingPlan:10000,potTargets:[{id:1,amount:1500}],paymentForecast:null};
   const config={households:[household],details:{[house]:household},session:{user:{id:user,email:'tester@example.invalid'}},
     tables:{months:[month],entries:[item],backlog:[]},forecasts:{[house]:{[projection.periodStart]:projection}},
-    contributions:{[house]:{1:{actual:0,contributions:[]}}},potFunding:{[house]:{1:{pots:[{id:1,title:'Зубы',balance:4500}],funding:0,fundings:[]}}}};
+    contributions:{[house]:{1:{actual:0,contributions:[]}}},potFunding:{[house]:{1:{pots:[{id:1,title:'Без цели',balance:4500}],funding:0,fundings:[]}}}};
   await page.route('**/vendor/supabase-js/*/supabase.js', route=>route.fulfill({
     contentType:'text/javascript',
     body:`window.supabase={createClient(){return (${cloudSdkFixture.toString()})(${postgrestFixture.toString()},${JSON.stringify(config)})}};`,
@@ -26,6 +26,27 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   await page.goto('/');
   const balance=page.locator('#lilac-total-remaining');
   await expect(balance).toHaveText(/7\s000/);
+  const savedLink=page.getByRole('button',{name:/^Отложено:.*Открыть накопления/});
+  await expect(savedLink.locator('b')).toHaveCSS('font-size',await balance.evaluate(el=>getComputedStyle(el).fontSize));
+  await expect(savedLink.locator('b')).toHaveCSS('font-weight',await balance.evaluate(el=>getComputedStyle(el).fontWeight));
+  await savedLink.click();
+  await expect(page.getByText('Всего накоплено',{exact:true})).toHaveCount(2);
+  await expect(page.locator('.lilac-asset.lilac-savings')).toBeHidden();
+  await expect(page.locator('#linked-savings')).toContainText('Всего накоплено');
+  await page.getByRole('button',{name:'Настройки: Без цели',exact:true}).click();
+  const settings=page.getByRole('dialog',{name:'Настройки'});
+  await expect(settings.getByLabel('Название')).toHaveValue('Без цели');
+  await settings.getByLabel('Название').fill('Зубы');
+  await page.evaluate(({house})=>{
+    const f=window.cloudTest, pot=f.potFunding[house][1].pots[0];
+    pot.title='Зубы';
+    f.replies.push({name:'budget_pots_goal_write',data:{goal:pot}});
+  },{house});
+  await settings.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Внести: Зубы',exact:true})).toContainText(/4\s500/);
+  const rename=await page.evaluate(()=>window.cloudTest.fixture.calls.find(c=>c.rpc==='budget_pots_goal_write'));
+  expect(rename.args).toMatchObject({p_house:house,p_action:'edit',p_data:{id:1,title:'Зубы'}});
+  await page.locator('.lilac-bottom-nav [data-page=home]').click();
   await page.locator('#month-label').click();
   await page.getByRole('button',{name:'Следующий спринт',exact:true}).click();
   await expect(page.locator('#empty-state')).toBeVisible();

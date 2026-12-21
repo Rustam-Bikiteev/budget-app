@@ -29,7 +29,7 @@ test('goal metadata and exact, idempotent family-scoped pot transfers leave actu
   await sql("INSERT INTO public.entries(household_id,month_id,type,category,name,planned,actual) VALUES($1,$2,'planned','general','Existing expense',500,225.38)",[a,aMonth]);
   for(const id of [a,b]) await asRole('service_role',()=>scalar(
     "SELECT public.budget_pots_init($1,'2020-01-10') AS value",[id]));
-  for(const name of ['api/pots/funding.sql','api/pots/contributions.sql','api/pots/goals.sql'])
+  for(const name of ['api/pots/funding.sql','api/pots/contributions.sql','api/pots/goals.sql','api/pots/goals-allow-opening-edit.sql'])
     await db.exec(read(name));
   const history=()=>scalar(`SELECT jsonb_build_object(
     'months',(SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM public.months m),
@@ -63,7 +63,10 @@ test('goal metadata and exact, idempotent family-scoped pot transfers leave actu
   assert.deepEqual(created,{goal:{id:2,title:'Отпуск',balance:0,target:125000.25,due:'2028-02-29'}});
   assert.deepEqual(await member(a,'create',data,createKey),created);
   assert.deepEqual(await member(a,'create',{title:'Другое'},createKey),{error:'request_mismatch'});
-  assert.deepEqual(await member(a,'edit',{id:1,title:'Не менять'}),{error:'protected_goal'});
+  const renamed={...opening,title:'Стоматология',target:150000,due:'2027-03-25'};
+  assert.deepEqual(await member(a,'edit',{id:1,title:renamed.title,target:renamed.target,due:renamed.due}),{goal:renamed});
+  assert.deepEqual(await member(a,'edit',{id:1,balance:0}),{error:'invalid_payload'});
+  assert.deepEqual(await member(a,'delete',{id:1}),{error:'invalid_payload'});
   assert.deepEqual(await member(a,'edit',{id:2,balance:5500}),{error:'invalid_payload'});
   assert.deepEqual(await member(a,'edit',{id:2,title:'Море'}),{goal:{...created.goal,title:'Море'}});
   assert.deepEqual(await member(a,'edit',{id:2,target:null,due:null}),{goal:{...created.goal,title:'Море',target:0,due:''}});
@@ -84,7 +87,7 @@ test('goal metadata and exact, idempotent family-scoped pot transfers leave actu
   assert.deepEqual(await member(a,'transfer',{from:2,to:1,amount:6000.14}),{error:'insufficient_pot_balance'});
   assert.equal((await member(a,'transfer',{from:2,to:1,amount:0.13})).to_balance,1000.13);
   assert.deepEqual(await list(a),[
-    {...opening,balance:1000.13},{id:2,title:'Море',balance:6000,target:0,due:''},
+    {...renamed,balance:1000.13},{id:2,title:'Море',balance:6000,target:0,due:''},
     {id:3,title:'Подушка',balance:0,target:0,due:''},
   ]);
   assert.deepEqual(await history(),legacy);

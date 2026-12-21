@@ -14,9 +14,10 @@ export function installSprintLinks({state,storage,refresh,flash}) {
   const legacySaved=document.querySelector('#saved-inp');
   const toSavings=document.createElement('button');
   toSavings.type='button'; toSavings.className='linked-savings-link';
-  toSavings.setAttribute('aria-label','Открыть кубышки');
   toSavings.hidden=true;
   toSavings.onclick=()=>document.querySelector('.lilac-bottom-nav [data-page=savings]').click();
+  const savedTile=legacySaved.closest('.budget-field');
+  const savedLabel=savedTile.querySelector('label');
   legacySaved.after(toSavings);
   let dialogContext, forecastView, forecastGeneration;
   function rows(){
@@ -47,7 +48,10 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     legacySaved.disabled=active;
     legacySaved.hidden=active;
     toSavings.hidden=!active;
-    toSavings.textContent=money(state.saved);
+    toSavings.setAttribute('aria-label','Отложено: '+money(state.saved)+'. Открыть накопления');
+    toSavings.innerHTML=`<b>${money(state.saved)}</b>`;
+    if(active) savedLabel.removeAttribute('for');
+    else savedLabel.htmlFor=legacySaved.id;
     control.hidden=!(state.monthId&&((pots.some(x=>Number(x.balance)>0)&&available.length)||fundings.length));
     if(dialog.open&&dialogContext&&(dialogContext.month!==state.monthId||
       dialogContext.epoch!==storage.getContext().generation)) dialog.close();
@@ -131,12 +135,14 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     if(showForecast)return true;
     if(!active)return false;
     const values=recorded.contributions??[];
-    live.innerHTML=`<div class="lilac-asset linked-pots-total"><span>Всего накоплено</span>
+    const visiblePots=pots.filter(p=>p.id!==1||p.title!=='Без цели'||pots.length===1||Number(p.balance)!==0||
+      p.target>0||p.due||planned.some(x=>x.id===p.id&&x.amount>0)||values.some(x=>x.pot_id===p.id));
+    live.innerHTML=`<div class="linked-pots-total"><span>Всего накоплено</span>
       <strong>${money(pots.reduce((sum,p)=>sum+Number(p.balance),0))}</strong>
       <div class="linked-pot-tools"><button type="button" class="confirm-cancel" data-open-forecast>План вперёд</button>
       <button type="button" class="confirm-cancel" data-manage="create">+ Кубышка</button>
       ${pots.length>1?`<button type="button" class="confirm-cancel" data-manage="transfer">Перенести</button>`:''}</div></div>
-      <div class="linked-pots-list">${pots.map(p=>{
+      <div class="linked-pots-list">${visiblePots.map(p=>{
         const plan=planned.find(x=>x.id===p.id)?.amount??0;
         const actual=total(values.filter(x=>x.pot_id===p.id));
         const icon=actual>0?(actual>=plan?'✓':'◐'):'';
@@ -145,7 +151,7 @@ export function installSprintLinks({state,storage,refresh,flash}) {
           <span><strong>${esc(p.title)}</strong><b>${money(p.balance)}</b></span>
           ${p.target>0?`<progress value="${Math.min(p.target,p.balance)}" max="${p.target}" aria-label="Цель ${esc(p.title)}"></progress>`:''}
           ${actual||plan?`<span class="linked-pot-progress"><i aria-label="${label}">${icon}</i>${money(actual)}${plan?' / '+money(plan):''}</span>`:''}
-          </button>${p.id!==1?`<button type="button" class="confirm-cancel" data-manage="edit" data-id="${p.id}" aria-label="Настройки: ${esc(p.title)}">⚙</button>`:''}</div>`;
+          </button><button type="button" class="confirm-cancel" data-manage="edit" data-id="${p.id}" aria-label="Настройки: ${esc(p.title)}">⚙</button></div>`;
       }).join('')}</div>`;
     live.onclick=async e=>{
       if(e.target.closest('[data-open-forecast]')){
