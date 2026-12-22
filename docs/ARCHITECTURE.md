@@ -27,6 +27,7 @@ Supabase SDK загружается с GitHub Pages вместе с прилож
 | `shared/inline-bridge.mjs` | Единственное место записи обработчиков в window для inline HTML |
 | `storage/supabase.mjs`, `storage/indexeddb.mjs` | Factories storage adapters с явными зависимостями |
 | `shared/core.css` | Общие стили и мобильная адаптация |
+| `ui/desktop.css` | Широкая компоновка основной версии через media query; общий DOM и обработчики |
 | `index.html` | Облачная композиция модулей, SDK и refresh lifecycle |
 | `ui/family.mjs` | Auth, onboarding, выбор семьи, настройки/приглашения, Realtime и защита контекста |
 | `app.js`, `app.css` | Облачное представление, устанавливаемое через `installCloudView` |

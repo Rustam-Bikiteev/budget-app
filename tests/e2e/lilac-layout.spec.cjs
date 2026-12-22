@@ -18,8 +18,15 @@ for (const width of [320, 390, 1440]) {
 
     const fabBox = await addExpense.boundingBox();
     expect(fabBox.y).toBeGreaterThan(844 / 2);
-    expect(fabBox.y + fabBox.height).toBeLessThan((await nav.boundingBox()).y);
-    expect(fabBox.width).toBe(fabBox.height);
+    const navBox = await nav.boundingBox();
+    if (width >= 1100) {
+      expect(fabBox.x).toBeGreaterThanOrEqual(navBox.x);
+      expect(fabBox.x + fabBox.width).toBeLessThanOrEqual(navBox.x + navBox.width);
+      expect(fabBox.y + fabBox.height).toBeLessThanOrEqual(844);
+    } else {
+      expect(fabBox.y + fabBox.height).toBeLessThan(navBox.y);
+      expect(fabBox.width).toBe(fabBox.height);
+    }
 
     const expenseName = 'Оплата ремонта и дополнительных материалов для большой семейной комнаты';
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -37,7 +44,8 @@ for (const width of [320, 390, 1440]) {
     await expect(status).toBeVisible();
     expect((await status.textContent()).length).toBeLessThan(expenseName.length);
     const statusBox = await status.boundingBox();
-    expect(statusBox.y + statusBox.height).toBeLessThan((await nav.boundingBox()).y);
+    if (width >= 1100) expect(statusBox.y + statusBox.height).toBeLessThan(844 / 2);
+    else expect(statusBox.y + statusBox.height).toBeLessThan((await nav.boundingBox()).y);
 
     await nav.getByRole('button', { name: 'Траты', exact: true }).click();
     const nameField = page.getByRole('textbox', { name: `Название: ${expenseName}`, exact: true });

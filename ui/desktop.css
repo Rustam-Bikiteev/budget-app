@@ -1,0 +1,133 @@
+/* One Budget, one DOM: wide layout only for a desktop-class viewport/input.
+   The phone, touch-only tablets and narrow windows retain the mobile layout. */
+@media (min-width: 1100px) and (hover: hover) and (pointer: fine) {
+  html[data-theme=lilac][data-lilac-page] {
+    --desktop-rail: 224px;
+    --desktop-gutter: clamp(24px, 3vw, 48px);
+    --lilac-scroll-end: 32px;
+    --desktop-panel: #f3f1f5;
+    --desktop-canvas: #fcfcfc;
+  }
+  html[data-theme=lilac][data-lilac-page][data-palette=ember] {
+    --desktop-panel: var(--surface);
+    --desktop-canvas: var(--bg);
+  }
+  html[data-theme=lilac][data-lilac-page] body { padding: 0; background: var(--desktop-canvas); }
+  html[data-theme=lilac][data-lilac-page] #app {
+    width: 100%; max-width: none; min-height: 100dvh;
+    margin: 0; padding: 30px var(--desktop-gutter) 48px calc(var(--desktop-rail) + var(--desktop-gutter));
+    border-radius: 0; box-shadow: none; background: var(--desktop-canvas);
+  }
+  html[data-theme=lilac][data-lilac-page] .lilac-topbar {
+    max-width: 1600px; margin: 0 auto 30px; gap: 14px; min-height: 64px;
+  }
+  html[data-theme=lilac][data-lilac-page] .lilac-page-title { font-size: 30px; font-weight: 500; }
+  html[data-theme=lilac][data-lilac-page][data-palette=ember] .lilac-page-title { font: 400 34px/1.1 Georgia,serif; }
+  html[data-theme=lilac][data-lilac-page] .lilac-topbar .month-label-btn.period { padding: 12px 18px; min-height: 48px; }
+  html[data-theme=lilac][data-lilac-page] .period-text b { font-size: 15px; }
+  html[data-theme=lilac][data-lilac-page] .period-text span { display: block; font-size: 12px; }
+  html[data-theme=lilac][data-lilac-page] .cal-popup { position: absolute; top: calc(100% + 10px); right: 0; left: auto; transform: none; }
+  html[data-theme=lilac][data-lilac-page] main { width: 100%; max-width: 1600px; margin: 0 auto; padding: 0; }
+  html[data-theme=lilac][data-lilac-page] .lilac-bottom-nav {
+    position: fixed; inset: 0 auto 0 0; transform: none;
+    width: var(--desktop-rail); height: 100dvh; border: 0;
+    border-right: 1px solid var(--border); border-radius: 0; box-shadow: none;
+    padding: 32px 16px 100px; overflow-y: auto; background: var(--desktop-panel); color: var(--text);
+    flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 8px;
+  }
+  html[data-theme=lilac][data-lilac-page] .lilac-bottom-nav::before {
+    content: 'Бюджет'; font: 400 29px/1.2 Georgia,serif;
+    color: var(--text); padding: 4px 14px 32px;
+  }
+  html[data-theme=lilac][data-lilac-page] .lilac-bottom-nav button {
+    flex: 0 0 auto; height: 52px; padding: 0 14px; gap: 13px;
+    flex-direction: row; justify-content: flex-start; font-size: 15px;
+    border-radius: 12px; color: var(--muted); background: transparent;
+  }
+  html[data-theme=lilac][data-lilac-page] .lilac-bottom-nav button:focus-visible { --focus-color: #5c4690; }
+  html[data-theme=lilac][data-lilac-page][data-palette=ember] .lilac-bottom-nav button:focus-visible { --focus-color: #ffd29e; }
+  html[data-theme=lilac][data-lilac-page] .lilac-bottom-nav button span { max-width: none; }
+  html[data-theme=lilac][data-lilac-page] .lilac-bottom-nav button svg { width: 22px; height: 22px; }
+  html[data-theme=lilac][data-lilac-page] .lilac-bottom-nav button:hover { background: var(--blue-light); color: var(--text); }
+  html[data-theme=lilac][data-lilac-page] .lilac-bottom-nav button[aria-current=page] {
+    background: var(--blue-light); color: var(--text); font-weight: 600;
+    box-shadow: inset 3px 0 var(--blue);
+  }
+  html[data-theme=lilac][data-lilac-page][data-palette=ember] .lilac-bottom-nav button[aria-current=page] { color: var(--ember-accent); }
+  html[data-theme=lilac][data-lilac-page] .expense-fab {
+    left: 16px; right: auto; bottom: 24px; width: calc(var(--desktop-rail) - 32px); height: 52px;
+    display: flex; justify-content: center; gap: 8px; border-radius: 12px; font-size: 24px;
+  }
+  html[data-theme=lilac][data-lilac-page] .expense-fab::after { content: "Добавить трату"; font-family: inherit; font-weight: 600; font-size: 14px; line-height: 1.2; }
+  html[data-theme=lilac][data-lilac-page=home]:not([data-lilac-empty=true]) .lilac-analytics {
+    display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr);
+    gap: 18px; align-items: start;
+  }
+  html[data-theme=lilac][data-lilac-page] .lilac-analytics > :is(.lilac-available,.lilac-stat-pills,.lilac-plan-tiles) {
+    grid-column: 1; margin: 0;
+  }
+  html[data-theme=lilac][data-lilac-page] .lilac-analytics .lilac-available {
+    min-height: 188px; padding: 28px 30px; align-content: center;
+  }
+  html[data-theme=lilac][data-lilac-page] .lilac-available b { font-size: clamp(38px, 4vw, 56px); }
+  html[data-theme=lilac][data-lilac-page] .lilac-stat-pills { gap: 10px; }
+  html[data-theme=lilac][data-lilac-page] .lilac-stat-pills > div { padding: 15px; min-height: 110px; }
+  html[data-theme=lilac][data-lilac-page] .lilac-money-grid :is(.edit-num,b,.linked-savings-link) { font-size: clamp(17px, 1.55vw, 24px); }
+  html[data-theme=lilac][data-lilac-page] .lilac-plan-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  html[data-theme=lilac][data-lilac-page] .lilac-plan-tiles .lilac-plan-tile { padding: 20px; min-height: 144px; }
+  html[data-theme=lilac][data-lilac-page] .lilac-plan-total strong { font-size: 14px; }
+  html[data-theme=lilac][data-lilac-page] .lilac-plan-total b { font-size: 23px; }
+  html[data-theme=lilac][data-lilac-page] .lilac-plan-values { font-size: 12px; }
+  html[data-theme=lilac][data-lilac-page] .lilac-plan-values b { font-size: 16px; }
+  html[data-theme=lilac][data-lilac-page] .lilac-analytics #budget-disclosure {
+    grid-column: 2; grid-row: 1 / span 3; margin: 0; align-self: stretch;
+  }
+  html[data-theme=lilac][data-lilac-page] .lilac-analytics #budget-disclosure > summary { padding: 20px 24px; font-size: 17px; }
+  html[data-theme=lilac][data-lilac-page] .lilac-analytics .budget-chart {
+    display: grid; grid-template-columns: minmax(0,1fr); gap: 24px; padding: 10px 24px 24px;
+  }
+  html[data-theme=lilac][data-lilac-page] .lilac-analytics .budget-donut { width: min(100%, 230px); max-width: none; }
+  html[data-theme=lilac][data-lilac-page] .lilac-analytics .hero-val { font-size: 26px; }
+  html[data-theme=lilac][data-lilac-page] .lilac-analytics #h-legend { order: 0; gap: 12px; }
+  html[data-theme=lilac][data-lilac-page] .lilac-analytics #h-legend > div {
+    display: flex; flex-direction: row; justify-content: space-between; align-items: center;
+    border-top: 1px solid var(--border); padding-top: 10px; gap: 10px;
+  }
+  html[data-theme=lilac][data-lilac-page] .lilac-analytics #h-legend dd { margin: 0; justify-content: flex-end; text-align: right; }
+  html[data-theme=lilac][data-lilac-page] [data-lilac-panel=planned] {
+    --expense-columns: 32px minmax(0,1fr) repeat(2,minmax(104px,15%)) minmax(130px,17%) 52px;
+  }
+  html[data-theme=lilac][data-lilac-page] [data-lilac-panel] .row-wrap { margin-bottom: 6px; border-radius: 12px; }
+  html[data-theme=lilac][data-lilac-page] [data-lilac-panel] .row { min-height: 52px; }
+  html[data-theme=lilac][data-lilac-page] [data-lilac-panel=planned] .row :is(.ci,.expense-name-display,.rem) { font-size: 15px; }
+  html[data-theme=lilac][data-lilac-page] .r-mand { grid-template-columns: 42px 32px minmax(0,1fr) minmax(140px,22%) 48px; }
+  html[data-theme=lilac][data-lilac-page] .r-back { grid-template-columns: 32px minmax(0,1fr) minmax(140px,22%) 48px 48px; }
+  html[data-theme=lilac][data-lilac-page] [data-lilac-panel] .section-header .sub { font-size: 15px; }
+  html[data-theme=lilac][data-lilac-page] .expense-key { font-size: 14px; margin-bottom: 12px; }
+  html[data-theme=lilac][data-lilac-page] .tfoot.r-plan > div { font-size: 14px; }
+  html[data-theme=lilac][data-lilac-page] .add-row.split { flex-direction: row; gap: 12px; }
+  html[data-theme=lilac][data-lilac-page] [data-lilac-panel] .add-btn { max-width: 320px; }
+  html[data-theme=lilac][data-lilac-page] #linked-savings:not([hidden]) {
+    display: grid; grid-template-columns: minmax(0,1.15fr) minmax(300px,1fr);
+    gap: 16px 24px; align-items: start;
+  }
+  html[data-theme=lilac][data-lilac-page] .linked-pots-total { grid-column: 1/-1; margin: 0; }
+  html[data-theme=lilac][data-lilac-page] .linked-pots-total strong { font-size: 42px; }
+  html[data-theme=lilac][data-lilac-page] .linked-sprint-status { grid-column: 1/-1; font-size: 15px; margin: 0; }
+  html[data-theme=lilac][data-lilac-page] .linked-pots-list { grid-column: 1; gap: 10px; }
+  html[data-theme=lilac][data-lilac-page] .linked-pot { padding: 16px 18px; }
+  html[data-theme=lilac][data-lilac-page] .linked-sprint-contributions { grid-column: 2; margin: 0; padding: 16px; }
+  html[data-theme=lilac][data-lilac-page] #linked-forecast:not([hidden]) {
+    display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px 20px; align-items: start;
+  }
+  html[data-theme=lilac][data-lilac-page] #linked-forecast > * { grid-column: 1/-1; }
+  html[data-theme=lilac][data-lilac-page] #linked-forecast .forecast-year-tabs { grid-column: 1; margin: 0; align-self: center; }
+  html[data-theme=lilac][data-lilac-page] #linked-forecast .forecast-report-top { grid-column: 2; justify-self: end; width: auto; margin: 0; padding-inline: 22px; }
+  html[data-theme=lilac][data-lilac-page] #linked-forecast .pots-total { padding: 18px 0; margin: 0; min-height: 0; }
+  html[data-theme=lilac][data-lilac-page] .forecast-goals { grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr)); gap: 12px; }
+  html[data-theme=lilac][data-lilac-page] .forecast-periods { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; align-items: start; }
+  html[data-theme=lilac][data-lilac-page] .forecast-month { grid-column: 1/-1; }
+  html[data-theme=lilac][data-lilac-page] .forecast-periods details { padding: 14px 18px; }
+  html[data-theme=lilac][data-lilac-page] .forecast-report-open { width: auto; }
+  html[data-theme=lilac][data-lilac-page] .lilac-account { max-width: 640px; }
+}

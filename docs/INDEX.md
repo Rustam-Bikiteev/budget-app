@@ -68,6 +68,8 @@
 | Проверки, CI, выпуск Pages | `package.json`, `package-lock.json`, `playwright.config.cjs`, `.github/workflows/pages.yml`, `tests/package-pages.cjs`, `supabase/migration-order.json` | `check`, `checks`, `package`, `deploy`; artifact `_site/` |
 | Локальный запуск без Supabase | `tests/e2e/server.cjs`, `design/preview.html`, `design/demo.js` | loopback `127.0.0.1:8138`; preview в памяти |
 
+Широкая компоновка основной версии: `ui/desktop.css` (media query, только CSS, тот же DOM и обработчики). Проверки: `tests/e2e/desktop-layout.spec.cjs`.
+
 ## Тесты
 
 Полный набор: `node --test tests/*.test.cjs`. Один: `node --test tests/quick-expense.test.cjs`.
