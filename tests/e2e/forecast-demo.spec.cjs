@@ -169,7 +169,7 @@ test('the same goal is editable from savings and forecast; an unset amount shows
   await page.getByRole('button',{name:'План вперёд',exact:true}).click();
   const motor=page.locator('.forecast-goal').filter({hasText:'Машина'});
   await expect(motor.locator('progress')).toHaveCount(0);
-  await motor.getByRole('button',{name:'Настройки: Машина'}).click();
+  await motor.click();
   const settings=page.getByRole('dialog',{name:'Машина'});
   const rect=await settings.boundingBox();
   expect(Math.abs(rect.x+rect.width/2-512)).toBeLessThan(3);
@@ -196,7 +196,7 @@ test('the same goal is editable from savings and forecast; an unset amount shows
   await page.getByRole('button',{name:'План вперёд',exact:true}).click();
   await expect(motor).toContainText(/до 10 нояб/);
   await expect(motor.locator('progress')).toHaveCount(0);
-  await motor.getByRole('button',{name:'Настройки: Машина'}).click();
+  await motor.click();
   await settings.getByRole('button',{name:'Сбросить цель'}).click();
   await settings.getByRole('button',{name:'Сохранить',exact:true}).click();
   await expect(motor.locator('.forecast-meta')).toHaveCount(0);

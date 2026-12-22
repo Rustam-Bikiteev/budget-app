@@ -2,7 +2,7 @@
 
 `goals.sql` устанавливается после `api/pots/install.sql` и совместим с
 `funding.sql` и `contributions.sql`. Он не инициализирует кубышки и не
-переносит данные сам. Следом применяется `goals-allow-opening-edit.sql`.
+переносит данные сам. Следом применяются `goals-allow-opening-edit.sql` и `goal-balance.sql`.
 Сначала проверять на изолированной базе.
 
 С сессией Budget участник семьи читает список через
@@ -17,8 +17,9 @@
 
 | Действие | `p_data` | Результат |
 | --- | --- | --- |
-| `create` | `{title,target?,due?}` | `{goal:{id,title,balance,target,due}}`, новое с нулевым остатком |
+| `create` | `{title,target?,due?,opening_balance?}` | `{goal:{id,title,balance,target,due}}`, новое со стартовой суммой (по умолчанию ноль) |
 | `edit` | `{id,title?,target?,due?}` с хотя бы одним изменением | `{goal:{id,title,balance,target,due}}`; отсутствующие поля не меняются |
+| `adjust_balance` | `{id,expected_balance,balance}` | `{goal,previous_balance}`; корректировка текущего остатка без взноса или расхода. |
 | `transfer` | `{from,to,amount}` | `{transfer_id,from,to,amount,from_balance,to_balance}` |
 
 Цель и срок необязательны. Для очистки укажите `target:null` или
@@ -39,7 +40,9 @@
 Неуспешная попытка не записывает квитанцию. При повторном чтении учитывайте,
 что после выдачи квитанции остатки могли измениться.
 
-Ошибки: `not_member`, `pots_not_initialized`, `invalid_payload`,
+Корректировка остатка принимает ноль, проверяет предыдущий остаток под блокировкой семьи и сохраняет старое и новое значения в квитанции. Не пересчитывает фактические взносы или доход и не удаляет историю. Для неверно записанного взноса сначала скорректируйте сам факт спринта.
+
+Ошибки: `revision_conflict`, `not_member`, `pots_not_initialized`, `invalid_payload`,
 `not_found`, `insufficient_pot_balance`,
 `request_mismatch`. Ответ `{error}` означает, что операция не записана.
 

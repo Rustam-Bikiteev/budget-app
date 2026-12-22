@@ -1,7 +1,7 @@
 import {amountField,prepareAmounts,goalCaption,goalFields,bindGoalClear} from './amount-fields.mjs?v=2';
 import {esc} from '../shared/core.js';
 import {periodRange} from '../shared/domain.mjs';
-import {installForecastView} from './forecast-view.mjs?v=6';
+import {installForecastView} from './forecast-view.mjs?v=7';
 
 const rubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2,minimumFractionDigits:0});
 const money=n=>rubles.format(Number(n)||0);
@@ -161,13 +161,13 @@ export function installSprintLinks({state,storage,refresh,flash}) {
       <span>${summary}${scheduled.length&&done===scheduled.length?' <span class="pots-status done" aria-label="План выполнен">✓</span>':''}</span></div>
       <div class="linked-pots-list">${visiblePots.map(p=>{
         const caption=goalCaption(p);
-        return `<div class="linked-pot-row"><button type="button" class="lilac-plan-tile linked-pot" data-pot="${p.id}" aria-label="Внести: ${esc(p.title)}">
+        return `<div class="linked-pot-row"><button type="button" class="lilac-plan-tile linked-pot" data-pot="${p.id}" aria-label="Открыть кубышку: ${esc(p.title)}">
           <span><strong>${esc(p.title)}</strong><b>${money(p.balance)}</b></span>
           ${p.target>0?`<progress value="${Math.min(p.target,p.balance)}" max="${p.target}" aria-label="Цель ${esc(p.title)}"></progress>`:''}
           ${p.plan>0||caption?`<small class="forecast-meta linked-pot-meta">
             ${p.plan>0?`<span class="linked-pot-sprint">Спринт: ${completed(p)?money(p.actual)+' <span class="pots-status done" aria-label="План взноса выполнен">✓</span>':`${money(p.actual).replace(/\s*₽$/u,'')} / ${money(p.plan)}`}</span>`:''}
             ${caption?`<span>${esc(caption)}</span>`:''}</small>`:''}
-          </button><button type="button" class="confirm-cancel" data-manage="edit" data-id="${p.id}" aria-label="Настройки: ${esc(p.title)}">⚙</button></div>`;
+          </button></div>`;
       }).join('')}</div>
       <details class="pots-sprint linked-sprint-contributions" ${open?'open':''}>
         <summary>Взносы в спринте <small>${money(Number(recorded.actual??0))} из ${money(total(planned))}</small></summary>
@@ -181,8 +181,8 @@ export function installSprintLinks({state,storage,refresh,flash}) {
       if(e.target.closest('[data-open-forecast]')){
         if(!forecastView)forecastView=installForecastView({panel:forecastPanel,request:storage.forecastRequest,
           onBack:renderSavings,afterApply:refresh,flash,onEditGoal:id=>{
-            const current=rows().pots;
-            openGoalManager('edit',current,current.find(p=>p.id===id));
+            const goal=rows().pots.find(p=>p.id===id);
+            if(goal)openPot(goal,[],0,[],null);
           }});
         await forecastView.open();
         if(storage.getContext().generation!==generation)forecastView.close();
@@ -191,7 +191,7 @@ export function installSprintLinks({state,storage,refresh,flash}) {
       if(e.target.closest('[data-batch]')){openBatch(visiblePots,allocations,recorded.month_revision);return;}
       const manage=e.target.closest('[data-manage]');
       if(manage){
-        openGoalManager(manage.dataset.manage,pots,pots.find(p=>String(p.id)===manage.dataset.id));
+        openGoalManager(manage.dataset.manage,pots);
         return;
       }
       const hit=e.target.closest('[data-pot]');
@@ -200,7 +200,7 @@ export function installSprintLinks({state,storage,refresh,flash}) {
       if(!pot)return;
       const existing=values.filter(x=>x.pot_id===pot.id);
       const need=Math.max(0,(planned.find(x=>x.id===pot.id)?.amount??0)-total(existing));
-      openContribution(pot,existing,need);
+      openPot(pot,existing,need,allocations,recorded);
     };
     return true;
   }
@@ -244,16 +244,16 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     };
     dialog.showModal();
   }
-  function openGoalManager(action,pots,goal) {
+  function openGoalManager(action,pots) {
     const month=state.monthId, epoch=storage.getContext().generation, transfer=action==='transfer';
-    if((action==='edit'&&!goal)||(transfer&&pots.length<2))return;
+    if(!['create','transfer'].includes(action)||(transfer&&pots.length<2))return;
     dialogContext={month,epoch};
-    const title=transfer?'Перенести':goal?'Настройки':'Новая кубышка';
+    const title=transfer?'Перенести':'Новая кубышка';
     const options=pots.map(p=>`<option value="${p.id}">${esc(p.title)} · ${money(p.balance)}</option>`).join('');
     dialog.innerHTML=`<form><h2 id="linked-funding-title">${title}</h2>
       ${transfer?`<label>Откуда<select name="from">${options}</select></label><label>Куда<select name="to">${options}</select></label>
         ${amountField('sum','','Сумма переноса')}`:
-        goalFields(goal)}
+        goalFields()+`<div class="pots-goal-field"><span>Стартовая сумма</span>${amountField('opening','','Стартовая сумма')}</div>`}
       <p role="alert"></p><div class="confirm-btns"><button type="button" class="confirm-cancel" data-close>Отмена</button>
       <button class="confirm-ok" type="submit">${transfer?'Перенести':'Сохранить'}</button></div></form>`;
     const form=dialog.firstElementChild, submit=form.querySelector('button[type=submit]'), hint=form.querySelector('p');
@@ -265,54 +265,105 @@ export function installSprintLinks({state,storage,refresh,flash}) {
       e.preventDefault();
       if(submit.disabled||storage.getContext().generation!==epoch||state.monthId!==month)return;
       const data=transfer?{from:Number(form.elements.from.value),to:Number(form.elements.to.value),amount:Number(form.elements.sum.value)}:
-        {...(goal?{id:goal.id}:{}),title:form.elements.title.value.trim(),target:Number(form.elements.target.value)||null,due:form.elements.due.value||null};
+        {title:form.elements.title.value.trim(),target:Number(form.elements.target.value)||null,due:form.elements.due.value||null};
+      if(!transfer&&Number(form.elements.opening.value))data.opening_balance=Number(form.elements.opening.value);
       if(transfer&&(data.from===data.to||data.amount<=0)){hint.textContent='Выберите разные кубышки и укажите сумму.';return;}
       submit.disabled=true;
       try{
         await storage.writePotGoal(action,data);
         if(storage.getContext().generation!==epoch||state.monthId!==month)return;
         dialog.close();await refresh();
-        if(goal&&forecastView?.visible)await forecastView.reload();
         flash(transfer?'Деньги перенесены':'Кубышка сохранена');
       }catch(error){if(dialog.open&&dialog.firstElementChild===form)hint.textContent=error.message;}
       finally{submit.disabled=false;}
     };
     dialog.showModal();
   }
-  function openContribution(pot,existing,need){
+  function openPot(pot,existing,need,allocations,recorded){
     const month=state.monthId, epoch=storage.getContext().generation;
     dialogContext={month,epoch};
+    const selected=allocations.find(p=>p.id===pot.id);
+    const editable=!!(recorded?.can_batch&&selected);
+    const {start,end}=periodRange(state.year,state.month,state.half);
     dialog.innerHTML=`<form><h2 id="linked-funding-title">${esc(pot.title)}</h2>
-      <strong class="linked-pots-balance">${money(pot.balance)}</strong>
-      ${amountField('sum',need||'','Сумма взноса')}
-      ${existing.length?`<ul class="linked-fundings">${existing.map((x,i)=>`<li><span>Взнос</span><b>${money(x.amount)}</b>
-        <button type="button" class="confirm-cancel" data-undo="${i}" aria-label="Отменить взнос ${money(x.amount)}">↶</button></li>`).join('')}</ul>`:''}
-      <p role="alert"></p><div class="confirm-btns"><button type="button" class="confirm-cancel" data-close>Закрыть</button>
-      <button class="confirm-ok" type="submit">Внести</button></div></form>`;
-    const form=dialog.querySelector('form'), hint=form.querySelector('p');
-    prepareAmounts(dialog,pot.title);
+      <div class="pots-goal-top"><span>Накоплено</span><strong class="linked-pots-balance">${money(pot.balance)}</strong></div>
+      ${selected?`<section class="linked-pot-section">
+        <h3>Спринт · ${sprintDate.formatRange(start,end)}</h3>
+        <div class="pots-pair">
+          <div class="pots-goal-field"><span>План</span>${editable?amountField('plan',selected.plan,'План спринта'):money(selected.plan)}</div>
+          <div class="pots-goal-field"><span>Факт</span>${editable?amountField('fact',selected.actual,'Факт спринта'):money(selected.actual)}</div>
+        </div>
+        ${editable?`<button type="button" class="confirm-cancel" data-update-sprint>Сохранить спринт</button>`:''}
+        ${recorded.can_batch!==false?`${amountField('sum',need||'','Сумма взноса')}
+        <button class="confirm-ok" type="button" data-deposit>Внести</button>`:''}
+        ${existing.length?`<details><summary>Взносы</summary><ul class="linked-fundings">${existing.map((x,i)=>`<li><span>Взнос</span><b>${money(x.amount)}</b>
+          <button type="button" class="confirm-cancel" data-undo="${i}" aria-label="Отменить взнос ${money(x.amount)}">↶</button></li>`).join('')}</ul></details>`:''}
+        </section>`:''}
+      <section class="linked-pot-section">
+        <h3>Общая цель</h3>
+        ${goalFields(pot)}
+        <button type="button" class="confirm-cancel" data-update-goal>Сохранить цель</button>
+      </section>
+      <details class="linked-pot-section"><summary>Корректировка остатка</summary>
+        <div class="pots-goal-field"><span>Уже накоплено</span>${amountField('balance',pot.balance,'Уже накоплено')}</div>
+        <small>Без изменения взносов за спринт.</small>
+        <div class="confirm-btns"><button type="button" class="confirm-cancel" data-zero>Обнулить</button>
+          <button type="button" class="confirm-ok" data-update-balance>Сохранить остаток</button></div>
+      </details>
+      <p role="alert"></p><button type="button" class="confirm-cancel" data-close>Закрыть</button></form>`;
+    const form=dialog.firstElementChild, hint=form.querySelector('p');
+    const draw=prepareAmounts(dialog,pot.title);
+    bindGoalClear(form,draw);
     form.querySelector('[data-close]').onclick=()=>dialog.close();
+    const readAmount=name=>Number(form.elements[name].value);
+    const valid=n=>Number.isFinite(n)&&n>=0&&n<=1e12&&Math.round(n*100)/100===n;
     let busy=false;
-    async function write(fields){
+    async function write(operation,notice){
       if(busy||state.monthId!==month||storage.getContext().generation!==epoch)return;
       const actions=[...form.querySelectorAll('button:not([data-close])')];
       busy=true;actions.forEach(b=>b.disabled=true);
       try{
-        await storage.writePotContribution({month,...fields});
+        await operation();
         if(storage.getContext().generation!==epoch||state.monthId!==month)return;
         dialog.close();await refresh();
-        flash(fields.contribution?'Взнос отменён':'Взнос записан');
+        if(forecastView?.visible)await forecastView.reload();
+        flash(notice);
       }catch(error){if(dialog.open&&dialog.firstElementChild===form)hint.textContent=error.message;}
       finally{busy=false;actions.forEach(b=>b.disabled=false);}
     }
-    form.onsubmit=event=>{
-      event.preventDefault();
-      const amount=Number(form.elements.sum.value);
-      if(!Number.isFinite(amount)||amount<=0){hint.textContent='Укажите сумму.';return;}
-      write({pot:pot.id,amount});
+    form.onsubmit=event=>event.preventDefault();
+    const deposit=form.querySelector('[data-deposit]');
+    if(deposit)deposit.onclick=()=>{
+      const amount=readAmount('sum');
+      if(!valid(amount)||amount<=0){hint.textContent='Укажите сумму.';return;}
+      write(()=>storage.writePotContribution({month,pot:pot.id,amount}),'Взнос записан');
     };
     for(const action of form.querySelectorAll('[data-undo]'))
-      action.onclick=()=>write({contribution:existing[Number(action.dataset.undo)].id});
+      action.onclick=()=>write(()=>storage.writePotContribution({month,contribution:existing[Number(action.dataset.undo)].id}),'Взнос отменён');
+    const saveSprint=form.querySelector('[data-update-sprint]');
+    if(saveSprint)saveSprint.onclick=()=>{
+      const plan=readAmount('plan'),actual=readAmount('fact');
+      if(!valid(plan)||!valid(actual)){hint.textContent='Укажите неотрицательные суммы.';return;}
+      const setPlan=plan!==selected.plan;
+      if(!setPlan&&actual===selected.actual){dialog.close();return;}
+      const data=allocations.map(r=>({id:r.id,plan:r.id===pot.id?plan:r.plan,actual:r.id===pot.id?actual:r.actual}));
+      write(()=>storage.writePotBatch({month,revision:recorded.month_revision,rows:data,setPlan}),'Спринт сохранён');
+    };
+    form.querySelector('[data-update-goal]').onclick=()=>{
+      if(!form.elements.title.reportValidity()||!form.elements.due.reportValidity())return;
+      const target=readAmount('target');
+      if(!valid(target)){hint.textContent='Проверьте целевую сумму.';return;}
+      const data={id:pot.id,title:form.elements.title.value.trim(),target:target||null,due:form.elements.due.value||null};
+      write(()=>storage.writePotGoal('edit',data),'Цель сохранена');
+    };
+    form.querySelector('[data-zero]').onclick=()=>{form.elements.balance.value='0';draw();};
+    form.querySelector('[data-update-balance]').onclick=()=>{
+      const balance=readAmount('balance');
+      if(!valid(balance)){hint.textContent='Проверьте остаток.';return;}
+      if(balance===Number(pot.balance)){dialog.close();return;}
+      if(!window.confirm(`Изменить остаток с ${money(pot.balance)} на ${money(balance)}? Взносы и история не изменятся.`))return;
+      write(()=>storage.writePotGoal('adjust_balance',{id:pot.id,expected_balance:Number(pot.balance),balance}),'Остаток уточнён');
+    };
     dialog.showModal();
   }
   return {render,renderSavings};

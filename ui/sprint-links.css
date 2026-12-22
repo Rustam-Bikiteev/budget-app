@@ -29,7 +29,6 @@ html[data-lilac-page]:not([data-lilac-page=home]) #linked-sprint-plan{display:no
 .linked-pot-tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .linked-pot-row{display:flex;gap:6px;align-items:center}
 .linked-pot-row>button:first-child{flex:1}
-.linked-pot-row>button:last-child:not(:first-child){min-width:44px;padding-inline:0}
 #linked-funding-dialog input:not([type=hidden]){width:100%;min-height:44px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;padding-inline:8px;font:inherit}
 
 .linked-sprint-contributions :is(th,td){background:transparent;color:inherit}
@@ -43,3 +42,9 @@ html[data-theme=lilac][data-palette=ember] .linked-sprint-contributions :is(thea
 .linked-sprint-status{margin:0 0 8px}
 .linked-pot-meta>span{min-width:0;overflow-wrap:anywhere}
 .linked-pot-row>button:first-child{min-width:0}
+
+.linked-pot-section{display:grid;gap:8px;border-top:1px solid var(--border);padding-top:12px}
+.linked-pot-section h3{margin:0;font:inherit;font-weight:700}
+.linked-pot-section details,.linked-pot-section>summary{cursor:pointer}
+.linked-pot-section[open]>summary{margin-bottom:8px}
+.linked-pot-section small{color:var(--muted)}

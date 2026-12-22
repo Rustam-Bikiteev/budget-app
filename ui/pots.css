@@ -117,6 +117,5 @@ html[data-pots] .pots-sprint thead{color:var(--muted)}
 
 .pots-goal-field{display:grid;gap:7px;min-width:0}
 .forecast-goal .forecast-goal-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
-.forecast-goal-line:has(.forecast-goal-settings){grid-template-columns:minmax(0,1fr) auto auto}
 .forecast-goal-line strong{overflow-wrap:anywhere}
-.forecast-goal-settings{width:44px;min-height:44px;padding-inline:0}
+button.forecast-goal{width:100%;font:inherit;text-align:left;cursor:pointer}

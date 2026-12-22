@@ -6,7 +6,7 @@ const origins = new Set([
   'https://szegeqfiitlonzlpeohx.supabase.co',
   'https://sadnicgqirsyinzaaoea.supabase.co',
 ]);
-const scopes = new Set(['read', 'forecast:draft', 'forecast:apply', 'pots:fund', 'pots:contribute', 'pots:manage']);
+const scopes = new Set(['read', 'forecast:draft', 'forecast:apply', 'pots:fund', 'pots:contribute', 'pots:manage', 'pots:balance']);
 const storeErrors = new Set(['not_found','scope_denied','revision_conflict','request_mismatch',
   'draft_missing','horizon_changed','invalid_payload']);
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;

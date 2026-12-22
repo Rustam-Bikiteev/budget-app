@@ -35,8 +35,8 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   await expect(page.locator('#linked-savings')).toContainText('Всего накоплено');
   await expect(page.locator('.linked-sprint-status')).toContainText('Нет плана взносов');
   await expect(page.locator('.linked-pot-sprint')).toHaveCount(0);
-  await page.getByRole('button',{name:'Настройки: Без цели',exact:true}).click();
-  const settings=page.getByRole('dialog',{name:'Настройки'});
+  await page.getByRole('button',{name:'Открыть кубышку: Без цели',exact:true}).click();
+  const settings=page.getByRole('dialog',{name:'Без цели'});
   await expect(settings.getByLabel('Название')).toHaveValue('Без цели');
   await expect(settings.getByText('Целевая сумма',{exact:true})).toBeVisible();
   const rect=await settings.boundingBox();
@@ -47,8 +47,8 @@ test('forecast-only future sprint and funding of an existing expense, no second 
     pot.title='Зубы';
     f.replies.push({name:'budget_pots_goal_write',data:{goal:pot}});
   },{house});
-  await settings.getByRole('button',{name:'Сохранить',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Внести: Зубы',exact:true})).toContainText(/4\s500/);
+  await settings.getByRole('button',{name:'Сохранить цель',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true})).toContainText(/4\s500/);
   const rename=await page.evaluate(()=>window.cloudTest.fixture.calls.find(c=>c.rpc==='budget_pots_goal_write'));
   expect(rename.args).toMatchObject({p_house:house,p_action:'edit',p_data:{id:1,title:'Зубы'}});
   await page.locator('.lilac-bottom-nav [data-page=home]').click();
@@ -88,14 +88,19 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   await page.getByRole('button',{name:'+ Кубышка',exact:true}).click();
   const goal=page.getByRole('dialog',{name:'Новая кубышка'});
   await goal.getByLabel('Название').fill('Отпуск');
+  await goal.getByRole('button',{name:'Стартовая сумма'}).click();
+  await page.keyboard.type('1200');
+  await page.locator('#pad-ok').click();
   await page.evaluate(({house})=>{
     const f=window.cloudTest;
-    f.potFunding[house][1].pots.push({id:2,title:'Отпуск',balance:0,target:0,due:''});
-    f.replies.push({name:'budget_pots_goal_write',data:{goal:{id:2,title:'Отпуск',balance:0,target:0,due:''}}});
+    f.potFunding[house][1].pots.push({id:2,title:'Отпуск',balance:1200,target:0,due:''});
+    f.replies.push({name:'budget_pots_goal_write',data:{goal:{id:2,title:'Отпуск',balance:1200,target:0,due:''}}});
   },{house});
   await goal.getByRole('button',{name:'Сохранить',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Внести: Отпуск',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Внести: Зубы',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Открыть кубышку: Отпуск',exact:true})).toContainText(/1\s200/);
+  const created=await page.evaluate(()=>window.cloudTest.fixture.calls.find(c=>c.rpc==='budget_pots_goal_write'&&c.args.p_action==='create'));
+  expect(created.args.p_data.opening_balance).toBe(1200);
+  await page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true}).click();
   const deposit=page.getByRole('dialog',{name:'Зубы'});
   await deposit.getByRole('button',{name:'Сумма взноса'}).click();
   await page.keyboard.type('500');
@@ -110,9 +115,35 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   },{house});
   await deposit.getByRole('button',{name:'Внести',exact:true}).click();
   await expect(deposit).toBeHidden();
-  await expect(page.getByRole('button',{name:'Внести: Зубы',exact:true})).toContainText(/3\s000/);
+  await expect(page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true})).toContainText(/3\s000/);
   await expect(page.locator('.linked-sprint-status')).toContainText('Нет плана взносов');
   await expect(page.locator('.linked-pot-sprint')).toHaveCount(0);
+  // A historical balance adjustment is not an extra contribution or a change to the sprint.
+  await page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true}).click();
+  await deposit.getByText('Корректировка остатка',{exact:true}).click();
+  await deposit.getByRole('button',{name:'Уже накоплено'}).click();
+  await page.keyboard.type('58000');
+  await page.locator('#pad-ok').click();
+  await page.evaluate(({house})=>{
+    const f=window.cloudTest, pot=f.potFunding[house][1].pots[0];
+    pot.balance=58000;
+    f.replies.push({name:'budget_pots_goal_write',data:{goal:pot,previous_balance:3000}});
+  },{house});
+  page.once('dialog',d=>d.accept());
+  await deposit.getByRole('button',{name:'Сохранить остаток'}).click();
+  await expect(deposit).toBeHidden();
+  await expect(page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true})).toContainText(/58\s000/);
+  const correction=await page.evaluate(()=>window.cloudTest.fixture.calls.find(c=>c.rpc==='budget_pots_goal_write'&&c.args.p_action==='adjust_balance'));
+  expect(correction.args).toMatchObject({p_house:house,p_action:'adjust_balance',p_data:{id:1,expected_balance:3000,balance:58000}});
+  // Reset is a local input action until explicitly saved; cancellation leaves the balance unchanged.
+  await page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true}).click();
+  await deposit.getByText('Корректировка остатка',{exact:true}).click();
+  await deposit.getByRole('button',{name:'Обнулить',exact:true}).click();
+  await expect(deposit.getByRole('button',{name:'Уже накоплено'})).toHaveText(/0\s₽/);
+  page.once('dialog',d=>d.dismiss());
+  await deposit.getByRole('button',{name:'Сохранить остаток'}).click();
+  await expect(deposit).toBeVisible();
+  await deposit.getByRole('button',{name:'Закрыть',exact:true}).click();
   await page.locator('.lilac-bottom-nav [data-page=home]').click();
   await expect(balance).toHaveText(/8\s500/);
   const deposits=await page.evaluate(()=>window.cloudTest.fixture.calls.filter(c=>c.rpc==='budget_pots_contribution_write'));
@@ -150,8 +181,8 @@ for(const [theme,width] of [['ember',320],['lilac',390]]) {
     await page.locator('.lilac-bottom-nav [data-page=savings]').click();
     const card=page.locator('.linked-sprint-contributions');
     const status=page.locator('.linked-sprint-status');
-    const cushion=page.getByRole('button',{name:'Внести: Подушка',exact:true});
-    const dental=page.getByRole('button',{name:'Внести: Зубы',exact:true});
+    const cushion=page.getByRole('button',{name:'Открыть кубышку: Подушка',exact:true});
+    const dental=page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true});
     const range=periodRange(current.year,current.month,current.half);
     const title=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'}).formatRange(range.start,range.end);
     await expect(status).toContainText(title);
@@ -210,9 +241,31 @@ for(const [theme,width] of [['ember',320],['lilac',390]]) {
     expect(calls[0].args).toMatchObject({p_month:1,p_revision:8,p_set_plan:true,p_rows:[
       {id:1,plan:1700,actual:1700},{id:2,plan:2000,actual:1900}]});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await dental.click();
+    const potDialog=page.getByRole('dialog',{name:'Зубы'});
+    await expect(potDialog.getByRole('button',{name:'План спринта'})).toContainText(/2\s000/);
+    await expect(potDialog.getByRole('button',{name:'Факт спринта'})).toContainText(/1\s900/);
+    await expect(potDialog.getByRole('button',{name:'Целевая сумма'})).toContainText(/285\s000/);
+    await potDialog.getByRole('button',{name:'План спринта'}).click();
+    await page.keyboard.type('1900');
+    await page.locator('#pad-ok').click();
+    await page.evaluate(({house})=>{
+      const f=window.cloudTest, month=f.fixture.tables.months[0];
+      f.replies.push({name:'budget_pots_contribution_batch',data:{month_revision:10,saved:3600,changes:[]}});
+      month.revision=10;
+      f.contributions[house][1]={...f.contributions[house][1],month_revision:10,
+        plan:[{id:1,amount:1700},{id:2,amount:1900}]};
+    },{house});
+    await potDialog.getByRole('button',{name:'Сохранить спринт'}).click();
+    await expect(potDialog).toBeHidden();
+    await expect(status).toContainText('2 из 2 взносов');
+    await expect(status.locator('.pots-status.done')).toBeVisible();
+    const singleton=await page.evaluate(()=>window.cloudTest.fixture.calls.filter(c=>c.rpc==='budget_pots_contribution_batch').at(-1));
+    expect(singleton.args).toMatchObject({p_month:1,p_revision:9,p_set_plan:true,p_rows:[
+      {id:1,plan:1700,actual:1700},{id:2,plan:1900,actual:1900}]});
     await page.locator('.lilac-bottom-nav [data-page=home]').click();
     await expect(page.locator('#lilac-total-remaining')).toHaveText(/6\s400/);
-    await expect(page.locator('#lilac-analytics-free')).toHaveText(/6\s300/);
+    await expect(page.locator('#lilac-analytics-free')).toHaveText(/6\s400/);
     await page.locator('#month-label').click();
     await page.getByRole('button',{name:'Предыдущий спринт',exact:true}).click();
     await page.locator('.lilac-bottom-nav [data-page=savings]').click();

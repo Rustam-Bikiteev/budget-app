@@ -29,7 +29,7 @@ test('goal metadata and exact, idempotent family-scoped pot transfers leave actu
   await sql("INSERT INTO public.entries(household_id,month_id,type,category,name,planned,actual) VALUES($1,$2,'planned','general','Existing expense',500,225.38)",[a,aMonth]);
   for(const id of [a,b]) await asRole('service_role',()=>scalar(
     "SELECT public.budget_pots_init($1,'2020-01-10') AS value",[id]));
-  for(const name of ['api/pots/funding.sql','api/pots/contributions.sql','api/pots/goals.sql','api/pots/goals-allow-opening-edit.sql'])
+  for(const name of ['api/pots/funding.sql','api/pots/contributions.sql','api/pots/goals.sql','api/pots/goals-allow-opening-edit.sql','api/pots/goal-balance.sql'])
     await db.exec(read(name));
   const history=()=>scalar(`SELECT jsonb_build_object(
     'months',(SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM public.months m),
@@ -91,9 +91,24 @@ test('goal metadata and exact, idempotent family-scoped pot transfers leave actu
     {id:3,title:'Подушка',balance:0,target:0,due:''},
   ]);
   assert.deepEqual(await history(),legacy);
+  const correction={id:2,expected_balance:6000,balance:58000};
+  const adjustmentKey=randomUUID(), adjusted=await member(a,'adjust_balance',correction,adjustmentKey);
+  assert.deepEqual(adjusted,{goal:{id:2,title:'Море',balance:58000,target:0,due:''},previous_balance:6000});
+  assert.deepEqual(await member(a,'adjust_balance',correction,adjustmentKey),adjusted);
+  assert.deepEqual(await member(a,'adjust_balance',{...correction,balance:0},adjustmentKey),{error:'request_mismatch'});
+  assert.deepEqual(await member(a,'adjust_balance',correction),{error:'revision_conflict'});
+  for(const payload of [{id:2,expected_balance:58000,balance:-1},{id:2,expected_balance:58000,balance:0.001}])
+    assert.deepEqual(await member(a,'adjust_balance',payload),{error:'invalid_amount'});
+  assert.deepEqual(await member(b,'adjust_balance',{id:1,expected_balance:5100,balance:0}),{error:'not_member'});
+  assert.equal((await server(a,'adjust_balance',{id:2,expected_balance:58000,balance:0})).goal.balance,0);
+  assert.equal((await list(a))[1].balance,0);
+  assert.deepEqual(await history(),legacy);
   await pickUser(bob);
   assert.deepEqual(await member(a,'transfer',move,request),{error:'not_member'});
   assert.equal((await list(b))[0].balance,5100);
   assert.equal((await member(b,'create',{title:'Отдельная цель'},createKey)).goal.id,2);
+  const seeded=await member(b,'create',{title:'Уже накоплено',opening_balance:1234.56});
+  assert.equal(seeded.goal.balance,1234.56);
+  assert.deepEqual(await member(b,'create',{title:'Ошибка',opening_balance:-1}),{error:'invalid_amount'});
   assert.deepEqual(await history(),legacy);
 });

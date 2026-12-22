@@ -63,11 +63,10 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
       <h2 class="forecast-title" ${goalSummary.length?'':'hidden'}>Кубышки сейчас</h2>
       <div class="forecast-goals">${goalSummary.map(g=>{
         const caption=goalCaption(g);
-        return `<div class="forecast-goal"><div class="forecast-goal-line"><strong>${esc(g.title)}</strong><b>${rub(g.balance)}</b>
-          ${onEditGoal?`<button type="button" class="confirm-cancel forecast-goal-settings" data-forecast="goal-settings"
-            data-id="${g.id}" aria-label="Настройки: ${esc(g.title)}">⚙</button>`:''}</div>
+        const tag=onEditGoal?'button':'div';
+        return `<${tag} class="forecast-goal"${onEditGoal?` type="button" data-forecast="goal-settings" data-id="${g.id}" aria-label="Настройки: ${esc(g.title)}"`:''}><div class="forecast-goal-line"><strong>${esc(g.title)}</strong><b>${rub(g.balance)}</b></div>
           ${g.target>0?`<progress value="${Math.min(g.target,g.balance)}" max="${g.target}" aria-label="Прогресс: ${esc(g.title)}"></progress>`:''}
-          ${caption?`<small class="forecast-meta">${esc(caption)}</small>`:''}</div>`;
+          ${caption?`<small class="forecast-meta">${esc(caption)}</small>`:''}</${tag}>`;
       }).join('')}</div>
       <h2 class="forecast-title">Шесть спринтов</h2>
       <div class="forecast-periods">${result.rows.map((r,i)=>{

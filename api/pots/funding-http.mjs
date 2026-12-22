@@ -24,7 +24,7 @@ export function createPotsFundingHttp({authenticate,rpc}) {
     try{
       const ctx=await authenticate(request);
       if(!ctx) return fail(401,'unauthenticated');
-      if(!ctx.scopes.includes('read')||(!read&&!ctx.scopes.includes(writeScope)))return fail(403,'scope_denied');
+      if(!ctx.scopes.includes('read')||(!read&&!ctx.scopes.includes(writeScope)&&!(goals&&ctx.scopes.includes('pots:balance'))))return fail(403,'scope_denied');
       let result;
       if(goals){
         if(url.search)return fail(400,'invalid_payload');
@@ -36,8 +36,10 @@ export function createPotsFundingHttp({authenticate,rpc}) {
         if(!UUID.test(key??''))return fail(400,'idempotency_key_required');
         let b;
         try{b=await readJson(request);}catch(e){return fail(e.status,e.status===413?'too_large':'invalid_json');}
-        if(!hasShape(b,['action','data'])||!['create','edit','transfer'].includes(b.action)||!b.data||
+        if(!hasShape(b,['action','data'])||!['create','edit','transfer','adjust_balance'].includes(b.action)||!b.data||
            typeof b.data!=='object'||Array.isArray(b.data))return fail(400,'invalid_payload');
+        if(!ctx.scopes.includes(b.action==='adjust_balance'?'pots:balance':'pots:manage')||
+           (b.action==='create'&&Object.hasOwn(b.data,'opening_balance')&&!ctx.scopes.includes('pots:balance')))return fail(403,'scope_denied');
         result=await rpc('budget_pots_goal_write_server',{p_house:ctx.householdId,p_request:key,p_action:b.action,p_data:b.data});
       }else if(read){
         const params=[...url.searchParams], month=params[0]?.[1]??'';
