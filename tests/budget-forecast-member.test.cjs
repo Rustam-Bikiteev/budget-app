@@ -17,7 +17,7 @@ async function setup() {
   const people=new Map([[userToken,{id:randomUUID(),house}],[otherToken,{id:randomUUID(),house:other}]]);
   const calls=[], plans=new Map(), receipts=new Map();
   const env=new Map([['SUPABASE_URL',project],['SUPABASE_SERVICE_ROLE_KEY',serverKey],['BUDGET_PUBLISHABLE_KEY',publicKey]]);
-  const fixture={revokeAtInputs:false, baseline:'current-baseline'};
+  const fixture={revokeAtInputs:false, baseline:'current-baseline', annual:false};
   const fetcher=async (url,options)=>{
     assert.equal(url.origin,project);
     assert.equal(options.redirect,'error');
@@ -42,6 +42,7 @@ async function setup() {
     if (url.pathname==='/rest/v1/rpc/budget_forecast_inputs') {
       if (fixture.revokeAtInputs) people.get(userToken).house=null;
       return Response.json({after:{year:2026,month:12,half:1},baseline:fixture.baseline,
+        ...(fixture.annual?{horizonCount:25,history:[]}:{}),
         goals:[{id:1,title:body.p_house===house?'Отпуск':'Чужая цель',balance:22_000,target:120_000,due:null}]});
     }
     assert.equal(url.pathname,'/rest/v1/rpc/budget_forecast_store');
@@ -177,4 +178,36 @@ test('member gateway fails closed on revoked access before mutation and unbound 
     ['BUDGET_PUBLISHABLE_KEY',serverKey],
     ['SUPABASE_SERVICE_ROLE_KEY',''],
   ]) assert.throws(()=>createMemberForecastGateway({env:new Map([...env,[name,value]]),fetcher}),TypeError);
+});
+
+
+test('signed-in member opens the published 25-row calendar, saves and replays annual draft/apply',async()=>{
+  const {call,house,fixture,plans}=await setup();
+  fixture.annual=true;
+  const initial=await (await call('GET',read)).json();
+  assert.equal(initial.active.length,25);
+  const plan=structuredClone(initial.active);
+  for(const s of plan){s.income[0].amount=100000;s.contributions[0].amount=10000;}
+  // Reproduce the production failure: a stored 25-row active plan is read by
+  // the member gateway, not merely expanded from a null record in the UI.
+  plans.set(house,{revision:10,active:plan,draft:null});
+  const response=await call('GET',read);
+  assert.equal(response.status,200);
+  const snapshot=await response.json();
+  assert.equal(snapshot.active.length,25);
+  assert.equal(snapshot.active.at(-1).start,'2027-12-25');
+  assert.equal(snapshot.result.goals[0].endBalance,272000);
+  assert.deepEqual(snapshot.calendar.after,{year:2026,month:12,half:1});
+  const draftRequest={body:{revision:10,plan},key:randomUUID()};
+  const saved=await call('PUT',draft,draftRequest);
+  assert.equal(saved.status,200);
+  assert.equal((await saved.json()).draft.length,25);
+  assert.equal((await call('PUT',draft,draftRequest)).status,200);
+  const applyRequest={body:{revision:11},key:randomUUID()};
+  const applied=await call('POST',apply,applyRequest);
+  assert.equal(applied.status,200);
+  assert.equal((await applied.json()).active.length,25);
+  assert.equal((await call('POST',apply,applyRequest)).status,200);
+  plans.set(house,{revision:12,active:[...plan,plan[0]],draft:null});
+  assert.equal((await call('GET',read)).status,502);
 });

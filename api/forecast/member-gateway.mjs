@@ -24,7 +24,7 @@ const money = value => typeof value === 'number' && Number.isFinite(value) && va
 const unavailable = () => new Error('member_forecast_upstream_unavailable');
 const parseRecord = value => {
   if (!object(value) || !Number.isSafeInteger(value.revision) || value.revision < 0 ||
-      ![value.active, value.draft].every(plan => plan === null || Array.isArray(plan) && plan.length === 6))
+      ![value.active, value.draft].every(plan => plan === null || Array.isArray(plan) && plan.length >= 1 && plan.length <= 25))
     throw unavailable();
   return {revision:value.revision,active:value.active,draft:value.draft,...(value.rolling&&{rolling:value.rolling})};
 };
