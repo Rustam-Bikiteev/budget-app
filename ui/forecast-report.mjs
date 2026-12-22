@@ -38,18 +38,19 @@ const niceStep=value=>{
   return ([1,2,5,10].find(n=>n*base>=raw)??10)*base;
 };
 const chartLabel=d=>shortDate.format(date(d));
-function lineChart(m) {
-  const values=[m.balanceNow,...m.rows.map(r=>r.total)];
+function lineChart(m,g,index) {
+  const values=g?[g.balance,...m.rows.map(r=>r.balances[g.id]??0)]:[m.balanceNow,...m.rows.map(r=>r.total)];
+  const label=g?'Накопления: '+g.title:'Общая сумма накоплений по спринтам';
   const labels=['Сейчас',...m.rows.map(r=>chartLabel(r.end))];
   const step=niceStep(Math.max(...values)), max=step*4;
   const x=i=>left+plotW*i/Math.max(1,values.length-1);
   const y=n=>top+plotH*(1-n/max);
   const points=values.map((n,i)=>[x(i),y(n)]);
   const path=points.map(([x,y],i)=>(i?'L':'M')+x+' '+y).join(' ');
-  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Общая сумма накоплений по спринтам">
-      <defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--gold)" stop-opacity=".30"/><stop offset="1" stop-color="var(--gold)" stop-opacity="0"/></linearGradient></defs>
+  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">
+      <defs><linearGradient id="area-${index}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--gold)" stop-opacity=".30"/><stop offset="1" stop-color="var(--gold)" stop-opacity="0"/></linearGradient></defs>
       ${Array.from({length:5},(_,i)=>{const n=i*step;return `<line x1="${left}" y1="${y(n)}" x2="${w-right}" y2="${y(n)}" class="grid"/><text x="${left-9}" y="${y(n)+4}" text-anchor="end" class="axis">${esc(short(n))}</text>`;}).join('')}
-      <path d="${path} L${points.at(-1)[0]} ${y(0)} L${points[0][0]} ${y(0)}Z" fill="url(#area)"/>
+      <path d="${path} L${points.at(-1)[0]} ${y(0)} L${points[0][0]} ${y(0)}Z" fill="url(#area-${index})"/>
       <path d="${path}" class="line"/>
       ${points.map(([px,py],i)=>`<circle cx="${px}" cy="${py}" r="5" class="dot"><title>${esc(labels[i]+': '+rub(values[i]))}</title></circle>
         <text x="${px}" y="${Math.max(13,py-12)}" text-anchor="${i===0?'start':i===points.length-1?'end':'middle'}" class="point-label">${esc(short(values[i]))}</text>
@@ -73,16 +74,14 @@ function flowChart(m) {
     }).join('')}
   </svg>`;
 }
-function spark(values) {
-  const max=Math.max(1,...values), points=values.map((n,i)=>[6+i*208/Math.max(1,values.length-1),54-46*n/max]);
-  return `<svg viewBox="0 0 220 60" aria-hidden="true"><line x1="6" y1="54" x2="214" y2="54" class="grid"/>
-    <polyline points="${points.map(p=>p.join(',')).join(' ')}" class="spark-line"/>
-    <circle cx="${points.at(-1)[0]}" cy="${points.at(-1)[1]}" r="3" class="dot"/></svg>`;
-}
-function goalCard(g,m){
-  const values=[g.balance,...m.rows.map(r=>r.balances[g.id]??0)], last=values.at(-1);
-  return `<article class="goal-card"><h3>${esc(g.title)}</h3><div class="goal-sums"><span>${esc(rub(g.balance))}</span><strong>${esc(rub(last))}</strong></div>
-    ${spark(values)}<div class="goal-caption"><span class="${last<g.balance?'delta-negative':'delta-positive'}">${esc(signed(last-g.balance))}</span>${g.target>0?`<span>Цель ${esc(rub(g.target))}</span>`:''}</div></article>`;
+function savingsChart(m){
+  const tabs=[null,...m.goals];
+  return `<section class="section"><div class="section-title"><h2>Динамика накоплений</h2><span class="muted">Остаток к концу каждого спринта</span></div>
+    ${tabs.map((g,i)=>`<div role="tabpanel" id="chart-${i}" aria-labelledby="tab-${i}"${i?' hidden':''}>
+      <div class="chart-caption"><strong>${esc(g?.title??'Все кубышки')}</strong>${g?'<span>Сейчас '+esc(rub(g.balance))+' · К концу '+esc(rub(m.rows.at(-1)?.balances[g.id]??g.balance))+(g.target>0?' · Цель '+esc(rub(g.target)):'')+'</span>':''}</div>
+      <div class="plot">${lineChart(m,g,i)}</div></div>`).join('')}
+    <div class="chart-tabs" role="tablist" aria-label="Кубышки">${tabs.map((g,i)=>`<button role="tab" id="tab-${i}" aria-controls="chart-${i}" aria-selected="${i===0}" tabindex="${i?-1:0}" type="button">${esc(g?.title??'Все')}</button>`).join('')}</div>
+  </section>`;
 }
 function tables(m){
   if(!m.rows.length)return '';
@@ -104,31 +103,48 @@ export function forecastReportHtml(snapshot,theme='ember') {
   [data-theme=ember]{color-scheme:dark;--bg:#171411;--card:#241e19;--ink:#f6eadb;--muted:#bca893;--border:#483a30;--gold:#edbc83;--positive:#9fbe98;--negative:#df9682}
   *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
   main{max-width:1120px;margin:auto;padding:36px 22px 48px}header{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;margin-bottom:24px}
-  .eyebrow{font-size:.77rem;letter-spacing:.13em;text-transform:uppercase;color:var(--gold);font-weight:700}h1{font-size:clamp(29px,5vw,47px);letter-spacing:-.04em;line-height:1.13;margin:6px 0 9px}h2{font-size:1.22rem;letter-spacing:-.025em;margin:0 0 16px}h3{font-size:1rem;margin:0 0 8px;overflow-wrap:anywhere}
-  .muted,.goal-sums span,.goal-caption,.axis{color:var(--muted)}.chip{display:inline-block;font-size:.81rem;padding:4px 9px;border:1px solid var(--border);border-radius:100px;margin-right:8px}
+  .eyebrow{font-size:.77rem;letter-spacing:.13em;text-transform:uppercase;color:var(--gold);font-weight:700}h1{overflow-wrap:anywhere;font-size:clamp(29px,5vw,47px);letter-spacing:-.04em;line-height:1.13;margin:6px 0 9px}h2{font-size:1.22rem;letter-spacing:-.025em;margin:0 0 16px}h3{font-size:1rem;margin:0 0 8px;overflow-wrap:anywhere}
+  .muted,.chart-caption span,.axis{color:var(--muted)}.chip{display:inline-block;font-size:.81rem;padding:4px 9px;border:1px solid var(--border);border-radius:100px;margin-right:8px}
   button{font:inherit;padding:9px 16px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}button:hover{border-color:var(--gold)}
-  .metrics,.goals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}.metric,.section,.goal-card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:18px}
+  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}.metric,.section{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:18px}
   .metric span{display:block;color:var(--muted);font-size:.87rem}.metric strong{display:block;font-size:clamp(22px,3vw,31px);letter-spacing:-.025em;margin-top:3px;overflow-wrap:anywhere}.metric.primary strong{color:var(--gold)}
   .section{margin-top:16px}.section-title{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;align-items:baseline}.section-title h2{margin-bottom:10px}.legend{display:flex;gap:13px;font-size:.84rem;color:var(--muted);flex-wrap:wrap}.legend i{display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:5px}
   .plot{overflow-x:auto;overscroll-behavior-x:contain}.plot svg{display:block;width:100%;min-width:560px;height:auto}.grid{stroke:var(--border);stroke-width:1}.axis{fill:var(--muted);font-size:11px}.point-label{fill:var(--ink);font-size:11px;font-weight:650}.line{fill:none;stroke:var(--gold);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.dot{fill:var(--gold);stroke:var(--card);stroke-width:2}.inflow{fill:var(--positive)}.outflow{fill:var(--negative)}
-  .goal-card{min-width:0;padding:14px}.goal-card svg{display:block;width:100%;height:auto;margin:8px 0}.goal-sums{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.goal-sums strong{font-size:1.12rem}.spark-line{fill:none;stroke:var(--gold);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.goal-caption{display:flex;justify-content:space-between;gap:8px;font-size:.79rem;flex-wrap:wrap}.goal-caption .delta-positive{color:var(--positive)}.goal-caption .delta-negative{color:var(--negative)}
+  .chart-caption{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 0 4px}.chart-caption span{font-size:.87rem}.chart-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;border-top:1px solid var(--border);padding-top:14px}.chart-tabs button{border-radius:100px;padding:8px 15px;white-space:normal;overflow-wrap:anywhere;max-width:100%}.chart-tabs button[aria-selected="true"]{background:var(--gold);color:var(--bg);border-color:var(--gold);font-weight:700}[role=tabpanel][hidden]{display:none}
   .payment-list{padding:0;margin:0;list-style:none}.payment-list li{display:grid;grid-template-columns:100px minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--border)}.payment-list li:last-child{border-bottom:0}.payment-list time{color:var(--muted);font-size:.9rem}.payment-list b{color:var(--negative)}.payment-list small{display:block;color:var(--muted)}.notice{margin:14px 0 0;color:var(--negative)}
   summary{cursor:pointer;font-weight:650}.table-wrap{overflow-x:auto;margin-top:10px}table{border-collapse:collapse;font-size:.82rem;width:100%;white-space:nowrap}td,th{padding:8px;text-align:right;border-bottom:1px solid var(--border)}th:first-child{text-align:left}.table-total{color:var(--gold);font-weight:750}
-  @media(max-width:600px){main{padding:24px 12px 32px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metric,.section{padding:12px}.goals{grid-template-columns:repeat(2,minmax(0,1fr))}.goal-card{padding:10px}.goal-sums{display:block}.goal-sums strong{display:block}.payment-list li{grid-template-columns:minmax(0,1fr) auto}.payment-list time{grid-column:1/-1}.payment-list li{gap:2px 8px}header{align-items:flex-start}header button{padding:7px 10px}}
-  @media print{html[data-theme]{color-scheme:light;--bg:#fff;--card:#fff;--ink:#201b17;--muted:#61584f;--border:#ddd2c5;--gold:#9c652d;--positive:#527461;--negative:#af5642}main{padding:0}button{display:none}.section,.goal-card{break-inside:avoid}.plot svg{min-width:0}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+  @media(max-width:600px){main{padding:24px 12px 32px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metric,.section{padding:12px}.chart-tabs{gap:6px}.chart-tabs button{padding:7px 12px}.payment-list li{grid-template-columns:minmax(0,1fr) auto}.payment-list time{grid-column:1/-1}.payment-list li{gap:2px 8px}header{flex-wrap:wrap;align-items:flex-start}header>div{min-width:0;max-width:100%}header button{padding:7px 10px}}
+  @media print{html[data-theme]{color-scheme:light;--bg:#fff;--card:#fff;--ink:#201b17;--muted:#61584f;--border:#ddd2c5;--gold:#9c652d;--positive:#527461;--negative:#af5642}main{padding:0}button{display:none}.section{break-inside:avoid}.chart-tabs{display:none}.plot svg{min-width:0}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
   </style></head><body><main>
   <header><div><div class="eyebrow">Budget · Семейный план</div><h1>Прогноз накоплений</h1><span class="chip">${m.draft?'Черновик':'Действующий план'}</span><span class="muted">${esc(dateRange)}</span></div><button type="button" onclick="window.print()">Печать / PDF</button></header>
   <section class="metrics" aria-label="Сводка"><article class="metric"><span>Накоплено сейчас</span><strong>${esc(rub(m.balanceNow))}</strong></article>
     <article class="metric primary"><span>К последнему спринту</span><strong>${esc(rub(m.endBalance))}</strong></article>
     <article class="metric"><span>Взносы по прогнозу</span><strong>${m.contributed?'+':''}${esc(rub(m.contributed))}</strong></article>
     <article class="metric"><span>Оплаты по прогнозу</span><strong>${m.paid?'−':''}${esc(rub(m.paid))}</strong></article></section>
-  ${m.rows.length?`<section class="section"><div class="section-title"><h2>Динамика накоплений</h2><span class="muted">Остаток к концу каждого спринта</span></div><div class="plot">${lineChart(m)}</div></section>
+  ${m.rows.length?`${savingsChart(m)}
     <section class="section"><div class="section-title"><h2>Взносы и оплаты</h2><div class="legend"><span><i style="background:var(--positive)"></i>Взносы</span><span><i style="background:var(--negative)"></i>Списания</span></div></div><div class="plot">${flowChart(m)}</div>
       ${m.warnings.length?'<p class="notice">Некоторые операции не учтены из-за недостатка средств. Сверьте предупреждения в плане.</p>':''}</section>`:'<section class="section"><h2>Пока нет заполненных спринтов</h2><p class="muted">Заполните план в Budget, чтобы увидеть прогноз.</p></section>'}
-    ${m.goals.length?`<section class="section"><h2>По кубышкам</h2><div class="goals">${m.goals.map(g=>goalCard(g,m)).join('')}</div></section>`:''}
     <section class="section"><h2>Запланированные оплаты</h2>${m.payments.length?`<ul class="payment-list">${m.payments.map(p=>`<li><time datetime="${esc(p.date)}">${esc(chartLabel(p.date))}</time><span>${esc(p.title)}</span><b>−${esc(rub(p.amount))}${!p.paid?'<small>не учтено</small>':''}</b></li>`).join('')}</ul>`:'<p class="muted">Оплат из кубышек не запланировано.</p>'}</section>
   ${tables(m)}
-  </main></body></html>`;
+  </main><script>
+  const tabs=[...document.querySelectorAll('[role=tab]')];
+  function select(tab){
+    for(const t of tabs){
+      const active=t===tab;
+      t.setAttribute('aria-selected',active);
+      t.tabIndex=active?0:-1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden=!active;
+    }
+  }
+  for(const tab of tabs){
+    tab.addEventListener('click',()=>select(tab));
+    tab.addEventListener('keydown',e=>{
+      const i=tabs.indexOf(tab), next={ArrowRight:(i+1)%tabs.length,ArrowLeft:(i+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
+      if(next===undefined)return;
+      e.preventDefault();select(tabs[next]);tabs[next].focus();
+    });
+  }
+  </script></body></html>`;
 }
 
 export function openForecastReport(snapshot,theme) {

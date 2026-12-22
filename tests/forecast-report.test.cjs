@@ -29,6 +29,10 @@ test('forecast report shows actual opening, skips empty periods, and reconciles 
   assert.match(html,/не учтено/);
   assert.doesNotMatch(html,/<script>alert/);
   assert.match(html,/&lt;script&gt;/);
+  assert.match(html,/role="tab" id="tab-0" aria-controls="chart-0" aria-selected="true"/);
+  assert.match(html,/id="chart-1" aria-labelledby="tab-1" hidden/);
+  assert.match(html,/id="area-1"/);
+  assert.doesNotMatch(html,/class="goal-card"/);
   assert.equal(JSON.stringify(snapshot),original);
 });
 

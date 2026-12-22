@@ -1,6 +1,6 @@
 import { amountField as amount, prepareAmounts, goalCaption } from './amount-fields.mjs?v=3';
 import { forecast,paymentsFor } from '../shared/forecast.mjs?v=2';
-import {openForecastReport} from './forecast-report.mjs?v=1';
+import {openForecastReport} from './forecast-report.mjs?v=2';
 const fmt = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const days = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
 const short = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short'});
