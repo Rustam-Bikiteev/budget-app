@@ -87,7 +87,7 @@ test('forecast date is a separate line with the production stylesheet scope',asy
 test('forecast shows an existing balance, and an unfunded pot only in its planned sprint',async({page})=>{
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.evaluate(async()=>{
-    const {installForecastView}=await import('/ui/forecast-view.mjs?v=6');
+    const {installForecastView}=await import('/ui/forecast-view.mjs?v=8');
     const {emptyForecast,forecast}=await import('/shared/forecast.mjs');
     const goals=[{id:1,title:'Без цели',balance:0,target:0},{id:2,title:'Зубы',balance:29700,target:0},
       {id:3,title:'Подушка',balance:44000,target:44000}];
@@ -112,6 +112,44 @@ test('forecast shows an existing balance, and an unfunded pot only in its planne
   expect(await ledger.evaluate(el=>[...el.children].slice(0,3).map(x=>x.getBoundingClientRect().bottom)))
     .toEqual(await ledger.evaluate(el=>Array(3).fill(el.children[0].getBoundingClientRect().bottom)));
   await expect(periods.nth(1).locator('.forecast-ledger').getByText('Без цели',{exact:true})).toHaveCount(0);
+});
+
+test('forecast movements show planned deposits and pot payments, including skipped amounts',async({page})=>{
+  await page.setViewportSize({width:320,height:820});
+  await page.goto('/design/preview.html?pots=1&theme=ember');
+  await page.evaluate(async()=>{
+    const {installForecastView}=await import('/ui/forecast-view.mjs?v=8');
+    const {emptyForecast,forecast}=await import('/shared/forecast.mjs');
+    const goals=[{id:2,title:'Зубы',balance:20000,target:100000},{id:3,title:'Подушка',balance:44000,target:200000}];
+    const active=emptyForecast({year:2026,month:12,half:1},goals);
+    const first=active[0], second=active[1];
+    first.income[0].amount=10000;
+    first.contributions=[{id:2,amount:6000},{id:3,amount:1000}];
+    first.payment={id:2,date:first.start,amount:3000};
+    second.contributions=[{id:2,amount:5000}]; // only 3000 left in cash
+    second.payment={id:2,date:second.start,amount:30000}; // only 23000 in the pot
+    const panel=document.createElement('section');
+    document.body.append(panel);
+    document.querySelector('#app').hidden=true;
+    const view=installForecastView({panel,request:async()=>Response.json({active,result:forecast(active,goals)}),
+      flash:message=>{throw new Error(message);}});
+    await view.open();
+  });
+  const periods=page.locator('.forecast-periods details');
+  const first=periods.nth(0), second=periods.nth(1);
+  await first.locator('summary').click();
+  await second.locator('summary').click();
+  const movements=first.locator('[data-movements="2"]');
+  await expect(first).toContainText('Движение');
+  await expect(first.locator('[data-balance="2"]')).toHaveText(/23\s000/);
+  await expect(movements.locator('[data-movement="contribution"]')).toHaveText(/\+6\s000/);
+  await expect(movements.locator('[data-movement="payment"]')).toHaveText(/−3\s000/);
+  await expect(first.locator('[data-movements="3"] [data-movement="payment"]')).toHaveCount(0);
+  await expect(second.locator('[data-balance="2"]')).toHaveText(/23\s000/);
+  await expect(second.locator('[data-movements="2"] [data-movement="contribution"]')).toContainText('не учтено');
+  await expect(second.locator('[data-movements="2"] [data-movement="payment"]')).toContainText('не учтено');
+  await expect(second.locator('dl')).toContainText('Взносы по плану');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
 test('two repeat templates can be saved without editing the saved forecast',async({page})=>{

@@ -73,16 +73,26 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
         const s=plan[i], contributions=new Map(s.contributions.filter(x=>x.amount>0).map(x=>[x.id,x.amount]));
         const total=Object.values(r.balances).reduce((a,b)=>a+b,0);
         const shown=result.goals.filter(g=>r.balances[g.id]>0||contributions.has(g.id)||s.payment?.id===g.id);
+        const skipped=new Set(r.warnings.filter(w=>w.kind==='contribution').map(w=>w.id));
+        const movement=g=>{
+          const contribution=contributions.get(g.id);
+          const payment=s.payment?.id===g.id?s.payment.amount:0;
+          const items=[];
+          if(contribution)items.push(`<span data-movement="contribution">+${rub(contribution)}${skipped.has(g.id)?' <small>не учтено</small>':''}</span>`);
+          if(payment)items.push(`<span data-movement="payment" class="forecast-payment">−${rub(payment)}${!r.paid?' <small>не учтено</small>':''}</span>`);
+          return items.join('')||'—';
+        };
         return `<details data-period="${i}" ${details.has(i)?'open':''}>
           <summary><strong>${encRange(s)}</strong>${autoStarts.has(s.start)?'<small>Из шаблона</small>':''}</summary>
           <div class="forecast-body">
           <div class="forecast-edit-total"><span>К концу спринта</span><strong class="forecast-period-total">${rub(total)}</strong></div>
           <div class="forecast-ledger">
-            <span></span><b>Накопится</b><span>Взнос</span>
+            <span></span><b>Накопится</b><span>Движение</span>
             ${shown.map(g=>`<span>${esc(g.title)}</span><b data-balance="${g.id}">${r.balances[g.id]>0?rub(r.balances[g.id]):'—'}</b>
-              <span>${contributions.has(g.id)?'+'+rub(contributions.get(g.id)):'—'}</span>`).join('')}
+              <span data-movements="${g.id}">${movement(g)}</span>`).join('')}
           </div><dl>
-            <div><dt>Всего взносов</dt><dd>${rub(r.planned)}</dd></div>
+            <div><dt>Всего взносов</dt><dd>${rub(r.contributed)}</dd></div>
+            ${r.contributed!==r.planned?`<div><dt>Взносы по плану</dt><dd>${rub(r.planned)}</dd></div>`:''}
             ${r.paid?`<div><dt>Оплаты из кубышек</dt><dd>${rub(r.paid)}</dd></div>`:''}
             <div><dt>Свободно</dt><dd>${rub(r.closing)}</dd></div></dl>
           ${r.warnings.length?`<ul class="forecast-warnings">${r.warnings.map(x=>warning(x,goals)).join('')}</ul>`:''}

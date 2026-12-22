@@ -1,5 +1,5 @@
 import { amountField as currency, prepareAmounts, goalCaption, goalFields, bindGoalClear } from '../ui/amount-fields.mjs?v=2';
-import { installForecastView } from '../ui/forecast-view.mjs?v=7';
+import { installForecastView } from '../ui/forecast-view.mjs?v=8';
 
 const fmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits:2 });
 const rup = value => fmt.format(value) + ' ₽';

@@ -119,3 +119,7 @@ html[data-pots] .pots-sprint thead{color:var(--muted)}
 .forecast-goal .forecast-goal-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
 .forecast-goal-line strong{overflow-wrap:anywhere}
 button.forecast-goal{width:100%;font:inherit;text-align:left;cursor:pointer}
+
+.forecast-ledger [data-movements]{gap:3px}
+.forecast-ledger .forecast-payment{color:var(--text)}
+.forecast-ledger [data-movement] small{display:block;color:var(--muted);font-size:.77rem;line-height:1.15}
