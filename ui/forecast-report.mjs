@@ -1,0 +1,142 @@
+import {paymentsFor} from '../shared/forecast.mjs?v=2';
+
+const money = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
+const shortDate = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short'});
+const longDate = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
+const rub=n=>money.format(n)+' ₽';
+const short=n=>Math.abs(n)>=1000?money.format(Math.round(n/100)/10)+' тыс.':money.format(n);
+const date=d=>new Date(d+'T12:00:00');
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+const sum=values=>Math.round(values.reduce((a,b)=>a+Number(b||0),0)*100)/100;
+const total=balances=>sum(Object.values(balances));
+const signed=n=>n>0?'+'+rub(n):n<0?'−'+rub(-n):rub(0);
+const periodFilled=s=>s.income.some(x=>x.amount>0)||s.mandatory.amount>0||s.living.amount>0||
+  s.contributions.some(x=>x.amount>0)||paymentsFor(s).some(x=>x.amount>0);
+
+// Read-only projection. Use the already calculated result; never recalculate
+// deposits from targets or treat a failed payment as an actual debit.
+export function forecastReportModel(snapshot) {
+  const plan=snapshot.draft??snapshot.active;
+  const {result}=snapshot;
+  const rows=result.rows.map((r,i)=>({...r,sprint:plan[i],total:total(r.balances)}))
+    .filter(r=>periodFilled(r.sprint));
+  const balanceNow=sum(result.goals.map(g=>g.balance));
+  const payments=rows.flatMap(r=>(r.paymentResults??paymentsFor(r.sprint).map(p=>({...p,paid:r.paid>=p.amount?p.amount:0})))
+    .map(p=>({...p,title:result.goals.find(g=>g.id===p.id)?.title??'Кубышка'})));
+  const goals=result.goals.filter(g=>g.balance||g.target||g.due||rows.some(r=>r.balances[g.id]||
+    r.sprint.contributions.some(c=>c.id===g.id&&c.amount>0)||paymentsFor(r.sprint).some(p=>p.id===g.id&&p.amount>0)));
+  return {rows,goals,payments,balanceNow,endBalance:rows.at(-1)?.total??balanceNow,
+    contributed:sum(rows.map(r=>r.contributed)),paid:sum(rows.map(r=>r.paid)),
+    warnings:rows.flatMap(r=>r.warnings??[]),draft:!!snapshot.draft,
+    first:rows[0]?.start,last:rows.at(-1)?.end};
+}
+const chartSize={w:800,h:274,left:65,right:34,top:25,bottom:42};
+const {w,h,left,right,top,bottom}=chartSize;
+const plotW=w-left-right,plotH=h-top-bottom;
+const niceStep=value=>{
+  const raw=Math.max(1,value/4), base=10**Math.floor(Math.log10(raw));
+  return ([1,2,5,10].find(n=>n*base>=raw)??10)*base;
+};
+const chartLabel=d=>shortDate.format(date(d));
+function lineChart(m) {
+  const values=[m.balanceNow,...m.rows.map(r=>r.total)];
+  const labels=['Сейчас',...m.rows.map(r=>chartLabel(r.end))];
+  const step=niceStep(Math.max(...values)), max=step*4;
+  const x=i=>left+plotW*i/Math.max(1,values.length-1);
+  const y=n=>top+plotH*(1-n/max);
+  const points=values.map((n,i)=>[x(i),y(n)]);
+  const path=points.map(([x,y],i)=>(i?'L':'M')+x+' '+y).join(' ');
+  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Общая сумма накоплений по спринтам">
+      <defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--gold)" stop-opacity=".30"/><stop offset="1" stop-color="var(--gold)" stop-opacity="0"/></linearGradient></defs>
+      ${Array.from({length:5},(_,i)=>{const n=i*step;return `<line x1="${left}" y1="${y(n)}" x2="${w-right}" y2="${y(n)}" class="grid"/><text x="${left-9}" y="${y(n)+4}" text-anchor="end" class="axis">${esc(short(n))}</text>`;}).join('')}
+      <path d="${path} L${points.at(-1)[0]} ${y(0)} L${points[0][0]} ${y(0)}Z" fill="url(#area)"/>
+      <path d="${path}" class="line"/>
+      ${points.map(([px,py],i)=>`<circle cx="${px}" cy="${py}" r="5" class="dot"><title>${esc(labels[i]+': '+rub(values[i]))}</title></circle>
+        <text x="${px}" y="${Math.max(13,py-12)}" text-anchor="${i===0?'start':i===points.length-1?'end':'middle'}" class="point-label">${esc(short(values[i]))}</text>
+        <text x="${px}" y="${h-14}" text-anchor="${i===0?'start':i===points.length-1?'end':'middle'}" class="axis">${esc(labels[i])}</text>`).join('')}
+  </svg>`;
+}
+function flowChart(m) {
+  const values=m.rows, max=Math.max(1,...values.flatMap(r=>[r.contributed,r.paid]));
+  const mid=top+plotH/2, step=plotW/Math.max(1,values.length), bar=Math.min(32,step*.26);
+  const height=n=>n/max*(plotH/2-18);
+  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Взносы вверх, оплаты вниз по спринтам">
+    <line x1="${left}" y1="${mid}" x2="${w-right}" y2="${mid}" class="grid"/>
+    <text x="${left-9}" y="${mid+4}" text-anchor="end" class="axis">0</text>
+    ${values.map((r,i)=>{
+      const x=left+(i+.5)*step, a=height(r.contributed), p=height(r.paid);
+      return `<rect class="inflow" x="${x-bar/2}" y="${mid-a}" width="${bar}" height="${a}" rx="5"><title>${esc('Взносы '+rub(r.contributed))}</title></rect>
+        ${r.contributed?`<text class="point-label" x="${x}" y="${mid-a-10}" text-anchor="middle">+${esc(short(r.contributed))}</text>`:''}
+        <rect class="outflow" x="${x-bar/2}" y="${mid}" width="${bar}" height="${p}" rx="5"><title>${esc('Оплаты '+rub(r.paid))}</title></rect>
+        ${r.paid?`<text class="point-label" x="${x}" y="${mid+p+17}" text-anchor="middle">−${esc(short(r.paid))}</text>`:''}
+        <text x="${x}" y="${h-14}" text-anchor="middle" class="axis">${esc(chartLabel(r.end))}</text>`;
+    }).join('')}
+  </svg>`;
+}
+function spark(values) {
+  const max=Math.max(1,...values), points=values.map((n,i)=>[6+i*208/Math.max(1,values.length-1),54-46*n/max]);
+  return `<svg viewBox="0 0 220 60" aria-hidden="true"><line x1="6" y1="54" x2="214" y2="54" class="grid"/>
+    <polyline points="${points.map(p=>p.join(',')).join(' ')}" class="spark-line"/>
+    <circle cx="${points.at(-1)[0]}" cy="${points.at(-1)[1]}" r="3" class="dot"/></svg>`;
+}
+function goalCard(g,m){
+  const values=[g.balance,...m.rows.map(r=>r.balances[g.id]??0)], last=values.at(-1);
+  return `<article class="goal-card"><h3>${esc(g.title)}</h3><div class="goal-sums"><span>${esc(rub(g.balance))}</span><strong>${esc(rub(last))}</strong></div>
+    ${spark(values)}<div class="goal-caption"><span class="${last<g.balance?'delta-negative':'delta-positive'}">${esc(signed(last-g.balance))}</span>${g.target>0?`<span>Цель ${esc(rub(g.target))}</span>`:''}</div></article>`;
+}
+function tables(m){
+  if(!m.rows.length)return '';
+  return `<details class="section"><summary>Подробные суммы по спринтам</summary>
+    <div class="table-wrap"><table><thead><tr><th>Кубышка</th><th>Сейчас</th>${m.rows.map(r=>`<th>${esc(chartLabel(r.end))}</th>`).join('')}</tr></thead>
+      <tbody>${m.goals.map(g=>`<tr><th>${esc(g.title)}</th><td>${esc(rub(g.balance))}</td>${m.rows.map(r=>`<td>${esc(rub(r.balances[g.id]??0))}</td>`).join('')}</tr>`).join('')}
+      <tr class="table-total"><th>Всего накопится</th><td>${esc(rub(m.balanceNow))}</td>${m.rows.map(r=>`<td>${esc(rub(r.total))}</td>`).join('')}</tr>
+      <tr><th>Взносы</th><td>—</td>${m.rows.map(r=>`<td>${esc(rub(r.contributed))}</td>`).join('')}</tr>
+      <tr><th>Оплаты из кубышек</th><td>—</td>${m.rows.map(r=>`<td>${esc(rub(r.paid))}</td>`).join('')}</tr></tbody></table></div></details>`;
+}
+
+export function forecastReportHtml(snapshot,theme='ember') {
+  const m=forecastReportModel(snapshot), palette=theme==='ember'?'ember':'paper';
+  const dateRange=m.first?longDate.formatRange(date(m.first),date(m.last)):'Пока нет заполненных спринтов';
+  return `<!doctype html><html lang="ru" data-theme="${palette}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Budget · Прогноз накоплений</title><style>
+  :root{color-scheme:light;--bg:#f4efe5;--card:#fffdf9;--ink:#30251e;--muted:#746557;--border:#e2d5c6;--gold:#a76630;--positive:#527461;--negative:#af5642}
+  [data-theme=ember]{color-scheme:dark;--bg:#171411;--card:#241e19;--ink:#f6eadb;--muted:#bca893;--border:#483a30;--gold:#edbc83;--positive:#9fbe98;--negative:#df9682}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+  main{max-width:1120px;margin:auto;padding:36px 22px 48px}header{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;margin-bottom:24px}
+  .eyebrow{font-size:.77rem;letter-spacing:.13em;text-transform:uppercase;color:var(--gold);font-weight:700}h1{font-size:clamp(29px,5vw,47px);letter-spacing:-.04em;line-height:1.13;margin:6px 0 9px}h2{font-size:1.22rem;letter-spacing:-.025em;margin:0 0 16px}h3{font-size:1rem;margin:0 0 8px;overflow-wrap:anywhere}
+  .muted,.goal-sums span,.goal-caption,.axis{color:var(--muted)}.chip{display:inline-block;font-size:.81rem;padding:4px 9px;border:1px solid var(--border);border-radius:100px;margin-right:8px}
+  button{font:inherit;padding:9px 16px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}button:hover{border-color:var(--gold)}
+  .metrics,.goals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}.metric,.section,.goal-card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:18px}
+  .metric span{display:block;color:var(--muted);font-size:.87rem}.metric strong{display:block;font-size:clamp(22px,3vw,31px);letter-spacing:-.025em;margin-top:3px;overflow-wrap:anywhere}.metric.primary strong{color:var(--gold)}
+  .section{margin-top:16px}.section-title{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;align-items:baseline}.section-title h2{margin-bottom:10px}.legend{display:flex;gap:13px;font-size:.84rem;color:var(--muted);flex-wrap:wrap}.legend i{display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:5px}
+  .plot{overflow-x:auto;overscroll-behavior-x:contain}.plot svg{display:block;width:100%;min-width:560px;height:auto}.grid{stroke:var(--border);stroke-width:1}.axis{fill:var(--muted);font-size:11px}.point-label{fill:var(--ink);font-size:11px;font-weight:650}.line{fill:none;stroke:var(--gold);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.dot{fill:var(--gold);stroke:var(--card);stroke-width:2}.inflow{fill:var(--positive)}.outflow{fill:var(--negative)}
+  .goal-card{min-width:0;padding:14px}.goal-card svg{display:block;width:100%;height:auto;margin:8px 0}.goal-sums{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.goal-sums strong{font-size:1.12rem}.spark-line{fill:none;stroke:var(--gold);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.goal-caption{display:flex;justify-content:space-between;gap:8px;font-size:.79rem;flex-wrap:wrap}.goal-caption .delta-positive{color:var(--positive)}.goal-caption .delta-negative{color:var(--negative)}
+  .payment-list{padding:0;margin:0;list-style:none}.payment-list li{display:grid;grid-template-columns:100px minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--border)}.payment-list li:last-child{border-bottom:0}.payment-list time{color:var(--muted);font-size:.9rem}.payment-list b{color:var(--negative)}.payment-list small{display:block;color:var(--muted)}.notice{margin:14px 0 0;color:var(--negative)}
+  summary{cursor:pointer;font-weight:650}.table-wrap{overflow-x:auto;margin-top:10px}table{border-collapse:collapse;font-size:.82rem;width:100%;white-space:nowrap}td,th{padding:8px;text-align:right;border-bottom:1px solid var(--border)}th:first-child{text-align:left}.table-total{color:var(--gold);font-weight:750}
+  @media(max-width:600px){main{padding:24px 12px 32px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metric,.section{padding:12px}.goals{grid-template-columns:repeat(2,minmax(0,1fr))}.goal-card{padding:10px}.goal-sums{display:block}.goal-sums strong{display:block}.payment-list li{grid-template-columns:minmax(0,1fr) auto}.payment-list time{grid-column:1/-1}.payment-list li{gap:2px 8px}header{align-items:flex-start}header button{padding:7px 10px}}
+  @media print{html[data-theme]{color-scheme:light;--bg:#fff;--card:#fff;--ink:#201b17;--muted:#61584f;--border:#ddd2c5;--gold:#9c652d;--positive:#527461;--negative:#af5642}main{padding:0}button{display:none}.section,.goal-card{break-inside:avoid}.plot svg{min-width:0}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+  </style></head><body><main>
+  <header><div><div class="eyebrow">Budget · Семейный план</div><h1>Прогноз накоплений</h1><span class="chip">${m.draft?'Черновик':'Действующий план'}</span><span class="muted">${esc(dateRange)}</span></div><button type="button" onclick="window.print()">Печать / PDF</button></header>
+  <section class="metrics" aria-label="Сводка"><article class="metric"><span>Накоплено сейчас</span><strong>${esc(rub(m.balanceNow))}</strong></article>
+    <article class="metric primary"><span>К последнему спринту</span><strong>${esc(rub(m.endBalance))}</strong></article>
+    <article class="metric"><span>Взносы по прогнозу</span><strong>${m.contributed?'+':''}${esc(rub(m.contributed))}</strong></article>
+    <article class="metric"><span>Оплаты по прогнозу</span><strong>${m.paid?'−':''}${esc(rub(m.paid))}</strong></article></section>
+  ${m.rows.length?`<section class="section"><div class="section-title"><h2>Динамика накоплений</h2><span class="muted">Остаток к концу каждого спринта</span></div><div class="plot">${lineChart(m)}</div></section>
+    <section class="section"><div class="section-title"><h2>Взносы и оплаты</h2><div class="legend"><span><i style="background:var(--positive)"></i>Взносы</span><span><i style="background:var(--negative)"></i>Списания</span></div></div><div class="plot">${flowChart(m)}</div>
+      ${m.warnings.length?'<p class="notice">Некоторые операции не учтены из-за недостатка средств. Сверьте предупреждения в плане.</p>':''}</section>`:'<section class="section"><h2>Пока нет заполненных спринтов</h2><p class="muted">Заполните план в Budget, чтобы увидеть прогноз.</p></section>'}
+    ${m.goals.length?`<section class="section"><h2>По кубышкам</h2><div class="goals">${m.goals.map(g=>goalCard(g,m)).join('')}</div></section>`:''}
+    <section class="section"><h2>Запланированные оплаты</h2>${m.payments.length?`<ul class="payment-list">${m.payments.map(p=>`<li><time datetime="${esc(p.date)}">${esc(chartLabel(p.date))}</time><span>${esc(p.title)}</span><b>−${esc(rub(p.amount))}${!p.paid?'<small>не учтено</small>':''}</b></li>`).join('')}</ul>`:'<p class="muted">Оплат из кубышек не запланировано.</p>'}</section>
+  ${tables(m)}
+  </main></body></html>`;
+}
+
+export function openForecastReport(snapshot,theme) {
+  const url=URL.createObjectURL(new Blob([forecastReportHtml(snapshot,theme)],{type:'text/html;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+  document.body.append(link);link.click();link.remove();
+  // Give the new tab time to load; the document remains readable after
+  // releasing the transient URL. Nothing is written to app storage.
+  setTimeout(()=>URL.revokeObjectURL(url),60_000);
+}

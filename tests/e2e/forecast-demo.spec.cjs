@@ -129,7 +129,7 @@ test('forecast date is a separate line with the production stylesheet scope',asy
 test('forecast shows an existing balance, and an unfunded pot only in its planned sprint',async({page})=>{
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.evaluate(async()=>{
-    const {installForecastView}=await import('/ui/forecast-view.mjs?v=9');
+    const {installForecastView}=await import('/ui/forecast-view.mjs?v=10');
     const {emptyForecast,forecast}=await import('/shared/forecast.mjs');
     const goals=[{id:1,title:'Без цели',balance:0,target:0},{id:2,title:'Зубы',balance:29700,target:0},
       {id:3,title:'Подушка',balance:44000,target:44000}];
@@ -160,7 +160,7 @@ test('forecast movements show planned deposits and pot payments, including skipp
   await page.setViewportSize({width:320,height:820});
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.evaluate(async()=>{
-    const {installForecastView}=await import('/ui/forecast-view.mjs?v=9');
+    const {installForecastView}=await import('/ui/forecast-view.mjs?v=10');
     const {emptyForecast,forecast}=await import('/shared/forecast.mjs');
     const goals=[{id:2,title:'Зубы',balance:20000,target:100000},{id:3,title:'Подушка',balance:44000,target:200000}];
     const active=emptyForecast({year:2026,month:12,half:1},goals);
@@ -282,4 +282,30 @@ test('the same goal is editable from savings and forecast; an unset amount shows
   await expect(motor.locator('.forecast-meta')).toHaveCount(0);
   await expect(motor.locator('progress')).toHaveCount(0);
   await expect(page.locator('.forecast-badge')).toHaveText('Действующий план');
+});
+
+test('forecast report opens a self-contained HTML tab, with no change to the plan',async({page,context})=>{
+  await page.setViewportSize({width:390,height:820});
+  await page.goto('/design/preview.html?pots=1&theme=ember');
+  await page.locator('#pots-home').click();
+  const before=await page.locator('#pots-total').innerText();
+  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  const [report]=await Promise.all([
+    context.waitForEvent('page'),
+    page.getByRole('button',{name:/График накоплений и оплат/}).click()
+  ]);
+  await report.waitForLoadState();
+  await expect(report.locator('h1')).toHaveText('Прогноз накоплений');
+  await expect(report.locator('html')).toHaveAttribute('data-theme','ember');
+  expect(report.url()).toMatch(/^blob:/);
+  await expect(report.getByRole('img',{name:'Общая сумма накоплений по спринтам'})).toBeVisible();
+  await expect(report.getByRole('img',{name:'Взносы вверх, оплаты вниз по спринтам'})).toBeVisible();
+  await expect(report.getByRole('heading',{name:'Запланированные оплаты'})).toBeVisible();
+  await expect(report.locator('.metric').first().locator('strong')).toHaveText(before);
+  await report.getByText('Подробные суммы по спринтам',{exact:true}).click();
+  await expect(report.getByRole('table')).toBeVisible();
+  await report.setViewportSize({width:320,height:820});
+  expect(await report.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await expect(page.locator('.forecast-badge')).toHaveText('Действующий план');
+  await report.close();
 });

@@ -1,5 +1,6 @@
 import { amountField as amount, prepareAmounts, goalCaption } from './amount-fields.mjs?v=3';
 import { forecast,paymentsFor } from '../shared/forecast.mjs?v=2';
+import {openForecastReport} from './forecast-report.mjs?v=1';
 const fmt = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const days = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
 const short = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short'});
@@ -103,7 +104,8 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
           <button type="button" class="pots-quiet" data-forecast="edit" data-index="${i}">Изменить спринт</button></div></details>`;
       }).join('')}</div>
       ${draft?`<div class="forecast-toolbar">${(snapshot.hasSavedDraft??!!draft)?`<button type="button" class="pots-quiet" data-forecast="discard">Отменить черновик</button>`:''}
-      <button type="button" class="forecast-primary" data-forecast="apply">Применить план</button></div>`:''}`;
+      <button type="button" class="forecast-primary" data-forecast="apply">Применить план</button></div>`:''}
+      <button type="button" class="forecast-primary forecast-report-open" data-forecast="report">График накоплений и оплат ↗</button>`;
     panel.querySelectorAll('details[data-period]').forEach(el=>el.addEventListener('toggle',()=>{
       if (!el.isConnected) return;
       if(el.open) details.add(Number(el.dataset.period));else details.delete(Number(el.dataset.period));
@@ -244,6 +246,10 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
       case 'edit': edit(Number(button.dataset.index));break;
       case 'goal-settings': onEditGoal?.(Number(button.dataset.id));break;
       case 'template': editTemplate(Number(button.dataset.half));break;
+      case 'report':
+        try{openForecastReport(snapshot,document.documentElement.dataset.palette);}
+        catch(e){flash('Не удалось открыть отчёт.',true);}
+        break;
       case 'discard':
         try {snapshot=await call('/v1/forecast/draft','PUT',{revision:snapshot.revision,plan:null});render();}
         catch(e){flash(e.message,true);}

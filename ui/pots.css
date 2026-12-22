@@ -140,3 +140,5 @@ button.forecast-goal{width:100%;font:inherit;text-align:left;cursor:pointer}
   .forecast-edit-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;padding-block:8px}
   .forecast-edit-field>span{display:block;color:var(--muted);font-size:.77rem;margin-bottom:3px}
 }
+
+.forecast-report-open{width:100%;margin-top:12px}
