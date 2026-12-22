@@ -1,5 +1,5 @@
 import { periodRange, shiftPeriod } from '../shared/domain.mjs';
-import { emptyForecast, forecast, normalizeForecast, normalizeSprintTemplate, rollingForecast } from '../shared/forecast.mjs?v=2';
+import { emptyForecast, forecast, normalizeForecast, normalizeSprintTemplate, rollingForecast, annualHorizon } from '../shared/forecast.mjs?v=3';
 export { forecast };
 
 const clone = value => structuredClone(value);
@@ -7,9 +7,9 @@ const iso = date => [date.getFullYear(),date.getMonth()+1,date.getDate()].map(x=
 const plus = (date,days) => new Date(date.getFullYear(),date.getMonth(),date.getDate()+days);
 const problem = (message,status=400) => Object.assign(new Error(message),{status});
 
-export function seedForecast(after, pots) {
+export function seedForecast(after, pots, count=6) {
   let period = after;
-  return Array.from({length:6}, (_, i) => {
+  return Array.from({length:count}, (_, i) => {
     period = shiftPeriod(period,1);
     const {start,end} = periodRange(period.year,period.month,period.half);
     const second = period.half === 2;
@@ -25,12 +25,12 @@ export function seedForecast(after, pots) {
   });
 }
 
-export function createForecastApi({seed, pots, planStamp, onApply, after=null, halves={}}) {
+export function createForecastApi({seed, pots, planStamp, onApply, after=null, halves={}, calendar=null}) {
   let active=clone(seed), working=null, revision=0, rolling={revision:0,halves:clone(halves)};
-  const skeleton=()=>after?emptyForecast(after,pots()):active;
+  const skeleton=()=>after?emptyForecast(after,pots(),[],calendar?annualHorizon(after):6):active;
   const snapshot=()=>{
     const goals=pots(), view=rollingForecast(skeleton(),{active,draft:working?.plan??null,rolling},goals);
-    return {revision,...view,goals,rolling:clone(rolling),result:forecast(view.draft??view.active,goals)};
+    return {revision,...view,goals,rolling:clone(rolling),result:forecast(view.draft??view.active,goals),...(calendar?{calendar:{after,history:calendar.history??[]}}:{})};
   };
   return async request => {
     try {

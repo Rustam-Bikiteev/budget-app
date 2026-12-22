@@ -323,3 +323,26 @@ test('forecast report opens a self-contained HTML tab, with no change to the pla
   await expect(page.locator('.forecast-badge')).toHaveText('Действующий план');
   await report.close();
 });
+
+test('annual 2027 view has 24 sprints and an annual report with the transition balance',async({page,context})=>{
+  await page.setViewportSize({width:390,height:820});
+  await page.goto('/design/preview.html?pots=1&theme=ember&annual=1');
+  await page.locator('#pots-home').click();
+  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  await expect(page.getByRole('button',{name:'2027',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('.forecast-month')).toHaveCount(13); // transition + 12 months
+  await expect(page.locator('.forecast-periods>details')).toHaveCount(25);
+  await page.locator('.forecast-periods>details').last().locator('summary').click();
+  await expect(page.locator('.forecast-periods>details').last().getByRole('button',{name:'Изменить спринт'})).toBeVisible();
+  const [report]=await Promise.all([context.waitForEvent('page'),page.getByRole('button',{name:/График накоплений и оплат/}).click()]);
+  await report.waitForLoadState();
+  await expect(report.locator('h1')).toHaveText('Накопления · 2027');
+  await expect(report.getByText('К началу года по плану',{exact:true})).toBeVisible();
+  await report.getByText('Все 24 спринта',{exact:true}).click();
+  await expect(report.locator('details').filter({hasText:'Все 24 спринта'}).locator('tbody tr')).toHaveCount(24);
+  await report.getByRole('tab',{name:'Стоматология',exact:true}).click();
+  await expect(report.getByRole('img',{name:'Накопления: Стоматология'})).toBeVisible();
+  await report.setViewportSize({width:320,height:820});
+  expect(await report.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await report.close();
+});

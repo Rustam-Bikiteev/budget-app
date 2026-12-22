@@ -117,3 +117,7 @@ Supabase, Auth, Realtime, IndexedDB и localStorage не подключаютс�
 
 Проверки: `node --test tests/forecast-demo.test.cjs`,
 `npx playwright test tests/e2e/forecast-demo.spec.cjs`.
+
+
+### Годовой календарь
+`design/preview.html?pots=1&theme=ember&annual=1` — тестовый год 2027 с 24 спринтами, переходным декабрьским периодом и HTML-отчётом выбранного года. Обычный тестовый режим без параметра сохраняет старую шестиспринтовую конфигурацию для совместимости регрессионных тестов.

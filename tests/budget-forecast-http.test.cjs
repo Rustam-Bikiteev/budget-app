@@ -110,7 +110,7 @@ test('forecast through TCP HTTP and isolated PostgreSQL: scope, draft, publish, 
   invalid[2].contributions[0].id=1;
   invalid[2].income[0].date='2027-01-40';
   assert.equal((await call('PUT',draft,{body:{revision:0,plan:invalid}}))[0],400);
-  assert.equal((await call('PUT',draft,{body:{revision:0,plan,big:'x'.repeat(33000)}}))[0],413);
+  assert.equal((await call('PUT',draft,{body:{revision:0,plan,big:'x'.repeat(263000)}}))[0],413);
   const save={body:{revision:0,plan},key:randomUUID(),token:editor};
   const [created,saved]=await call('PUT',draft,save);
   assert.equal(created,200); assert.equal(saved.revision,1); assert.equal(saved.active,null); assert.deepEqual(saved.draft,plan);

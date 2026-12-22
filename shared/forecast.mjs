@@ -5,10 +5,12 @@ const total = rows => money(rows.reduce((sum,row) => sum + row.amount,0));
 const iso = date => [date.getFullYear(),date.getMonth()+1,date.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
 const problem = (message,status=400) => Object.assign(new Error(message),{status});
 
-export function emptyForecast(after, pots, legacyPlans=[]) {
+// Include the rest of the calendar year. In December also allow planning next year.
+export const annualHorizon=({month,half})=>24-(month-1)*2-half+(month===12?24:0);
+export function emptyForecast(after, pots, legacyPlans=[], count=6) {
   const legacy=new Map(legacyPlans.map(x=>[x.start,x.amount]));
   let period=after;
-  return Array.from({length:6},()=>{
+  return Array.from({length:count},()=>{
     period=shiftPeriod(period,1);
     const span=periodRange(period.year,period.month,period.half);
     const start=iso(span.start), end=iso(span.end);
@@ -73,7 +75,7 @@ export function forecast(plan, pots) {
 }
 
 export function normalizeForecast(next, active, pots) {
-  if(!Array.isArray(next)||next.length!==active.length) throw problem('Сохраните все шесть спринтов одним черновиком.');
+  if(!Array.isArray(next)||next.length!==active.length) throw problem('Сохраните все будущие спринты одним черновиком.');
   const ids=new Set(pots.map(p=>p.id));
   const amount=value=>{
     if(typeof value!=='number' || !Number.isFinite(value) || value<0 || value>1e8 || money(value)!==value)
@@ -157,7 +159,29 @@ export function rollingForecast(skeleton,record,goals,legacyPlans=[]) {
       mandatory:{amount:template.mandatory,date:row.start},living:{amount:template.living,date:row.start},
       transferDate,contributions:template.contributions.filter(c=>ids.has(c.id)),payment:null};
   });
-  const shifted=!!record.draft&&record.draft.some((row,i)=>row.start!==skeleton[i]?.start);
+  const shifted=!!record.draft&&(record.draft.length!==skeleton.length||record.draft.some((row,i)=>row.start!==skeleton[i]?.start));
   const draft=record.draft||autoStarts.length?projection:null;
   return {active,draft,autoStarts,hasSavedDraft:!!record.draft,needsSave:shifted||autoStarts.length>0};
+}
+
+// The annual view starts in 2027; earlier dates remain in the forecast
+// calculation and ordinary Budget history, never reconstructed as fact.
+export const firstAnnualYear=2027;
+export function calendarYears(snapshot){
+  const plan=snapshot.draft??snapshot.active;
+  const years=new Set([...plan,...(snapshot.calendar?.history??[])].map(r=>Number(r.start.slice(0,4))).filter(y=>y>=firstAnnualYear));
+  years.add(Math.max(firstAnnualYear,snapshot.calendar?.after.year??firstAnnualYear));
+  return [...years].sort((a,b)=>a-b);
+}
+export function annualRows(snapshot,year){
+  const plan=snapshot.draft??snapshot.active, index=new Map(plan.map((s,i)=>[s.start,i]));
+  const history=new Map((snapshot.calendar?.history??[]).map(r=>[r.start,r]));
+  const after=snapshot.calendar?.after;
+  const current=after?iso(periodRange(after.year,after.month,after.half).start):'';
+  return Array.from({length:24},(_,i)=>{
+    const month=Math.floor(i/2)+1, half=i%2+1, span=periodRange(year,month,half);
+    const start=iso(span.start),end=iso(span.end), forecastIndex=index.get(start);
+    return {start,end,month,half,forecastIndex,history:history.get(start),
+      status:start===current?'current':start<current?'past':forecastIndex!==undefined?'future':'unplanned'};
+  });
 }

@@ -6,8 +6,9 @@ import { openCover, closeCover, openQuick, closeQuick, renderWho, openPad, close
 import { installLilacView } from '../ui/lilac.js?v=31';
 import { registerInlineHandlers } from '../shared/inline-bridge.mjs';
 import { createPots } from './pots-model.mjs';
-import { installPotsView } from './pots-view.mjs?v=7';
+import { installPotsView } from './pots-view.mjs?v=8';
 import { createForecastApi, seedForecast } from './forecast-model.mjs';
+import { annualHorizon } from '../shared/forecast.mjs?v=3';
 /* In-memory implementation of the existing storage contract. No production API. */
 const initialCategories = [
   {id:'me',name:'Рустам',color:'#95b3cb'},
@@ -123,7 +124,8 @@ if (demoPots) {
 }
 let forecastRequest;
 if (demoPots) {
-  const seed = seedForecast(demoPeriod,demoPots.list());
+  const annual=new URLSearchParams(location.search).get('annual')==='1';
+  const seed = seedForecast(demoPeriod,demoPots.list(),annual?annualHorizon(demoPeriod):6);
   const monthFor = s=>demoMonths.find(p=>p.year===s.year&&p.month===s.month&&p.half===s.half);
   const related = month => month ? demoEntries.filter(row=>row.month_id===month.id) : [];
   const planStamp = ()=>JSON.stringify(seed.map(s=>{
@@ -165,7 +167,7 @@ if (demoPots) {
   const template=half=>({income:[165000,half===1?49000:45000],mandatory:34000,living:100000,
     contributions:demoPots.list().filter(p=>p.title==='Подушка').map(p=>({id:p.id,amount:15000}))});
   forecastRequest=createForecastApi({seed,pots:demoPots.list,planStamp,onApply:applyPlan,
-    ...(rolled?{after:finance.shiftPeriod(demoPeriod,1),halves:{1:template(1),2:template(2)}}:{})});
+    ...(annual?{after:demoPeriod,calendar:{history:[]},halves:{1:template(1),2:template(2)}}:rolled?{after:finance.shiftPeriod(demoPeriod,1),halves:{1:template(1),2:template(2)}}:{})});
 }
 function init(){return loadAll();}
 async function refreshData(){await init();flash('Тестовый бюджет обновлён');}

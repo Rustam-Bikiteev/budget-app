@@ -46,7 +46,7 @@
     document.querySelectorAll('.nav-btn')[1].setAttribute('aria-label','Следующий спринт');
     document.querySelector('header h1').innerHTML='<span class="app-brand-mark">б.</span>Бюджет';
     await styled;
-    await import('./demo.js?v=20');
+    await import('./demo.js?v=21');
 
   } catch(error) {
     document.body.replaceChildren();

@@ -28,7 +28,7 @@
           "502": {"description": "Хранилище недоступно", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
           "400": {"description": "Неверные данные", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
           "409": {"description": "Устаревший прогноз или повтор с другим телом", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
-          "413": {"description": "Тело больше 32 КиБ", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+          "413": {"description": "Тело больше 256 КиБ", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -61,7 +61,7 @@
           "502": {"description": "Хранилище недоступно", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
           "400": {"description": "Неверные данные", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
           "409": {"description": "Устаревший прогноз или повтор с другим телом", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
-          "413": {"description": "Тело больше 32 КиБ", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+          "413": {"description": "Тело больше 256 КиБ", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     }
@@ -119,8 +119,8 @@
       "Plan": {
         "type": "array",
         "items": {"$ref": "#/components/schemas/Sprint"},
-        "minItems": 6,
-        "maxItems": 6
+        "minItems": 1,
+        "maxItems": 25
       },
       "Error": {
         "type": "object",
@@ -174,7 +174,8 @@
           "hasSavedDraft": {"type": "boolean"},
           "needsSave": {"type": "boolean"},
           "goals": {"type": "array", "items": {"type": "object"}},
-          "result": {"type": "object"}
+          "result": {"type": "object"},
+          "calendar": {"type":"object","description":"Календарный режим после annual.sql. after — текущий спринт, history — план/факт записанных прошлых и текущего спринтов с 2027 года.","properties":{"after":{"type":"object"},"history":{"type":"array","items":{"type":"object"}}},"required":["after","history"]}
         },
         "required": ["revision", "active", "draft", "windowChanged", "goals", "result"],
         "additionalProperties": false

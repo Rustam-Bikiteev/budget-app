@@ -142,3 +142,10 @@ button.forecast-goal{width:100%;font:inherit;text-align:left;cursor:pointer}
 }
 
 .forecast-report-open{width:100%;margin-top:12px}
+
+/* Year navigation is intentionally compact; historical facts are read-only. */
+.forecast-year-tabs{display:flex;flex-wrap:wrap;gap:7px;margin:6px 0 12px}
+.forecast-year-tabs button{min-width:76px}
+.forecast-year-tabs button[aria-pressed=true]{border:2px solid currentColor;font-weight:700}
+.forecast-month{font-size:.92rem;margin:16px 3px 4px;text-transform:capitalize}
+.forecast-current{outline:2px solid currentColor;outline-offset:-2px}

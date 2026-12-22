@@ -11,9 +11,9 @@ const scopes = new Map([
 const statuses = new Map([['not_found',404],['scope_denied',403],['revision_conflict',409],
   ['request_mismatch',409],['draft_missing',409],['horizon_changed',409],['invalid_payload',400]]);
 const fail = (status,error) => json({error},status);
-const max = 32768;
+const forecastMax = 262144;
 
-export async function readJson(request) {
+export async function readJson(request,max=32768) {
   const reader=request.body?.getReader();
   if(!reader) throw Object.assign(new Error(),{status:400});
   const decoder=new TextDecoder('utf-8',{fatal:true});
@@ -47,7 +47,7 @@ export function createForecastHttp({authenticate, loadInputs, store}) {
         key=request.headers.get('idempotency-key');
         if(!idempotency.test(key??'')) return fail(400,'idempotency_key_required');
         key=key.toLowerCase();
-        try { body=await readJson(request); } catch(e) { return fail(e.status,e.status===413?'too_large':'invalid_json'); }
+        try { body=await readJson(request,forecastMax); } catch(e) { return fail(e.status,e.status===413?'too_large':'invalid_json'); }
         const keys=operation==='draft'?['revision','plan']:operation==='template'?['revision','half','template']:['revision'];
         if(!body||typeof body!=='object'||Array.isArray(body)||
           Object.keys(body).length!==keys.length||keys.some(k=>!Object.hasOwn(body,k))||
@@ -58,8 +58,8 @@ export function createForecastHttp({authenticate, loadInputs, store}) {
         if(receipt.error) return fail(statuses.get(receipt.error)??502,receipt.error);
         if(receipt.record) return json(receipt.record);
       }
-      const {after,goals,baseline,legacyPlans}=await loadInputs(householdId);
-      const templates=emptyForecast(after,goals,legacyPlans);
+      const {after,goals,baseline,legacyPlans,horizonCount,history}=await loadInputs(householdId);
+      const templates=emptyForecast(after,goals,legacyPlans,horizonCount??6);
       const proposed=operation==='draft'&&body.plan!==null
         ? normalizeForecast(body.plan,templates,goals) : operation==='template'
           ? {half:body.half,template:normalizeSprintTemplate(body.template,goals)} : null;
@@ -72,6 +72,7 @@ export function createForecastHttp({authenticate, loadInputs, store}) {
       const last=record.draft??record.active;
       return json({revision:record.revision,...view,goals,rolling:record.rolling??null,
         result:forecast(view.draft??view.active,goals),
+        ...(horizonCount?{calendar:{after,history:history??[]}}:{}),
         windowChanged:!!(last&&last[0]?.start!==templates[0].start)});
     } catch (e) {
       if(e.status===409&&e.code==='pots_not_initialized') return fail(409,e.code);

@@ -1,3 +1,4 @@
+import {annualHorizon} from '../../shared/forecast.mjs';
 import { createForecastHttp } from './http.mjs';
 import { createForecastStore } from './postgrest.mjs';
 import { createPotsFundingHttp } from '../pots/funding-http.mjs';
@@ -52,10 +53,11 @@ export function createForecastGateway({env,fetcher=globalThis.fetch}) {
       const data=await call(inputsEndpoint,{p_house:householdId});
       if (data?.error==='pots_not_initialized')
         throw Object.assign(new Error(),{status:409,code:'pots_not_initialized'});
-      const {after,goals,baseline,legacyPlans=[]}=data??{};
+      const {after,goals,baseline,legacyPlans=[],horizonCount,history=[]}=data??{};
       if (!object(after) || !Number.isInteger(after.year) || after.year<1900 || after.year>9998 ||
           !Number.isInteger(after.month) || after.month<1 || after.month>12 || ![1,2].includes(after.half) ||
-          !Array.isArray(legacyPlans)||legacyPlans.length>6||legacyPlans.some(x=>!x||typeof x.start!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x.start)||!money(x.amount)) ||
+          !Array.isArray(legacyPlans)||legacyPlans.length>(horizonCount??6)||legacyPlans.some(x=>!x||typeof x.start!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x.start)||!money(x.amount)) ||
+          (horizonCount!==undefined&&(horizonCount!==annualHorizon(after)||!Array.isArray(history))) ||
           !Array.isArray(goals) || typeof baseline!=='string' || !baseline || baseline.length>4096)
         throw unavailable();
       const seen=new Set();
@@ -67,7 +69,7 @@ export function createForecastGateway({env,fetcher=globalThis.fetch}) {
         seen.add(goal.id);
         return {id:goal.id,title:goal.title,balance:goal.balance,target:goal.target,due:goal.due??''};
       });
-      return {after:{year:after.year,month:after.month,half:after.half},goals:sanitized,baseline,legacyPlans};
+      return {after:{year:after.year,month:after.month,half:after.half},goals:sanitized,baseline,legacyPlans,horizonCount,history};
     },
     store:async args=>{
       const result=await remoteStore(args);
