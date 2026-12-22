@@ -144,3 +144,40 @@ test('expected SQL/transport errors have safe Russian messages without endpoints
     assert.match(result, /[А-Яа-я]/); assert.doesNotMatch(result, /budget_|public\.|https:|00000000/);
   }
 });
+
+test('forecast GET uses one authorized RPC, consumes only fresh prefetch, fails closed and leaves writes on Edge',async()=>{
+  const {emptyForecast,annualHorizon}=await import('../shared/forecast.mjs');
+  const after={year:2026,month:12,half:1},goals=[{id:2,title:'Отпуск',balance:22000,target:200000,due:''}];
+  const active=emptyForecast(after,goals,[],annualHorizon(after));
+  active[0].income[0].amount=10000;active[0].contributions[0].amount=10000;
+  const raw={inputs:{after,goals,horizonCount:25,history:[]},record:{revision:10,active,draft:null,rolling:{revision:4,halves:{}}}};
+  const calls=[];let denied=false;
+  const client={rpc:async(name,args)=>{
+    calls.push({name,args});
+    assert.equal(name,'budget_member_forecast_read');assert.equal(args.p_house,'a');
+    return denied?{error:{code:'42501',message:'not_member'}}:{data:structuredClone(raw)};
+  },functions:{invoke:async(path,options)=>{calls.push({path,options});return {data:{revision:11,active,draft:null}};}}};
+  const api=createSupabaseAdapter({client,householdId:'a'});
+  const request=()=>new Request('https://budget-demo.invalid/v1/forecast');
+  api.prefetchForecast();api.prefetchForecast();
+  const response=await api.forecastRequest(request());assert.equal(response.status,200);
+  const snap=await response.json();assert.equal(snap.active.length,25);assert.equal(snap.result.goals[0].endBalance,32000);
+  assert.equal(calls.length,1); // prefetch and click share the same request
+  await api.forecastRequest(request());assert.equal(calls.length,2);
+  denied=true;const deniedResponse=await api.forecastRequest(request());assert.equal(deniedResponse.status,403);
+  assert.equal(calls.filter(c=>c.path).length,0);
+  denied=false;
+  await api.forecastRequest(new Request('https://budget-demo.invalid/v1/forecast/draft',{method:'PUT',body:JSON.stringify({revision:10,plan:active})}));
+  assert.equal(calls.at(-1).path,'budget-member-forecast/v1/forecast/draft');
+});
+
+test('missing direct read RPC alone falls back to existing authorized edge and context switch rejects prefetch',async()=>{
+  let edge=0;const api=createSupabaseAdapter({householdId:'a',client:{
+    rpc:async()=>({error:{code:'PGRST202'}}),functions:{invoke:async()=>{edge++;return {data:{revision:0,active:[],draft:null}};}}
+  }});
+  const get=()=>new Request('https://budget-demo.invalid/v1/forecast');
+  assert.equal((await api.forecastRequest(get())).status,200);assert.equal(edge,1);
+  let resolve;const second=createSupabaseAdapter({householdId:'a',client:{rpc:()=>new Promise(done=>{resolve=done;})}});
+  second.prefetchForecast();const opening=second.forecastRequest(get());second.setContext({householdId:'b'});
+  resolve({data:{}});await assert.rejects(opening,/Контекст изменился/);
+});

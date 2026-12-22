@@ -1,4 +1,5 @@
 // Household-scoped PostgREST reads; all writes use the transactional SQL API.
+import {emptyForecast,forecast,rollingForecast,annualHorizon} from "../shared/forecast.mjs?v=3";
 export function cloudErrorMessage(error) {
   const raw = String(error?.message || ''), code = String(error?.code || '');
   if (error?.userMessage === true) return raw;
@@ -37,6 +38,8 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
   let context = householdId, userId = null, generation = 0;
   const cache = { months: new Map(), entries: new Map(), backlog: new Map() };
   const pending = new Map(), missingLinks = new Set();
+  let forecastPrefetch=null,forecastVersion=0;
+  const invalidateForecast=()=>{forecastPrefetch=null;forecastVersion++;};
   const contextError = () => new Error('Контекст изменился. Откройте бюджет заново.');
   function ensure() { if (!context) throw new Error('Семья не выбрана'); return generation; }
   function check(epoch) { if (epoch !== generation) throw contextError(); }
@@ -63,6 +66,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
   }
   async function atomic(operation, payload, custom) {
     const epoch = ensure(), family = context;
+    invalidateForecast();
     const intent = Object.fromEntries(Object.entries(payload).filter(([key]) => !key.startsWith('expected_')));
     const key = 'budget-request:' + JSON.stringify([userId, family, operation, intent]);
     let request = pending.get(key);
@@ -81,7 +85,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       if(result?.error) {
         const error=new Error(result.error);error.code='PT409';throw error;
       }
-      clear(); check(epoch);
+      clear(); check(epoch); invalidateForecast();
       if (result.month) remember('months', result.month);
       const table = operation.includes('backlog') && operation !== 'backlog_to_entry' ? 'backlog'
         : operation.includes('month') ? 'months' : 'entries';
@@ -93,7 +97,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
     } catch (error) {
       // SQL rejection is definitive. Transport uncertainty retains the original UUID.
       if ((error.code && !String(error.code).startsWith('PGRST')) || (error.context?.status>=400&&error.context?.status<500)) clear();
-      check(epoch); throw report(error);
+      check(epoch); invalidateForecast(); throw report(error);
     }
   }
   async function readLink(name,payload,epoch) {
@@ -151,6 +155,51 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
     return atomic('pot_contribution_batch',{p_month:month,p_revision:revision,p_rows:rows,p_set_plan:setPlan},
       (family,request,original)=>sb.rpc('budget_pots_contribution_batch',{...original,p_house:family,p_request:request}));
   }
+  // One membership-guarded RPC; calculate the same forecast model locally.
+  async function readForecast(epoch,family) {
+    if(!missingLinks.has('budget_member_forecast_read')){
+      const response=await sb.rpc('budget_member_forecast_read',{p_house:family});
+      check(epoch);
+      if(['PGRST202','42883'].includes(response.error?.code))missingLinks.add('budget_member_forecast_read');
+      else{
+        const data=unwrap(response);
+        if(data?.error)throw new Error(data.error);
+        const {inputs,record}=data??{};
+        if(!inputs||!record||!Array.isArray(inputs.goals)||!inputs.after||
+          !Number.isSafeInteger(record.revision)||record.revision<0||
+          (inputs.horizonCount!==undefined&&inputs.horizonCount!==annualHorizon(inputs.after))||
+          ![record.active,record.draft].every(p=>p===null||Array.isArray(p)&&p.length>=1&&p.length<=25))
+          throw new Error('invalid_forecast_payload');
+        const goals=inputs.goals.map(({id,title,balance,target,due})=>({id,title,balance,target,due:due??''}));
+        const legacy=inputs.legacyPlans??[];
+        const skeleton=emptyForecast(inputs.after,goals,legacy,inputs.horizonCount??6);
+        const view=rollingForecast(skeleton,record,goals,legacy),last=record.draft??record.active;
+        return {revision:record.revision,...view,goals,rolling:record.rolling??null,
+          result:forecast(view.draft??view.active,goals),
+          ...(inputs.horizonCount?{calendar:{after:inputs.after,history:inputs.history??[]}}:{}),
+          windowChanged:!!(last&&last[0]?.start!==skeleton[0].start)};
+      }
+    }
+    // Upgrade-safe fallback for hosts that have not deployed the new RPC.
+    const data=unwrap(await sb.functions.invoke('budget-member-forecast/v1/forecast',{
+      method:'GET',headers:{'X-Budget-Household':family}}));check(epoch);
+    return data;
+  }
+  function prefetchForecast(){
+    if(!context)return;
+    const epoch=generation,family=context;
+    if(forecastPrefetch?.epoch===epoch&&Date.now()-forecastPrefetch.at<5000)return;
+    const item={epoch,version:forecastVersion,at:Date.now(),promise:readForecast(epoch,family).catch(()=>null)};
+    forecastPrefetch=item;
+  }
+  async function openForecastRead(epoch,family){
+    const item=forecastPrefetch;forecastPrefetch=null;
+    if(item?.epoch===epoch&&Date.now()-item.at<5000){
+      const data=await item.promise;check(epoch);
+      if(data&&item.version===forecastVersion)return data;
+    }
+    return readForecast(epoch,family);
+  }
   async function forecastRequest(request) {
     const epoch=ensure(), family=context;
     const url=new URL(request.url), method=request.method;
@@ -166,7 +215,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
         headers:{'X-Budget-Household':family,...(requestId?{'Idempotency-Key':requestId}:{})},
         ...(method==='GET'?{}:{body})});
       if(method==='GET'){
-        const data=unwrap(await send(null,null));check(epoch);
+        const data=await openForecastRead(epoch,family);check(epoch);
         return Response.json(data);
       }
       const result=await atomic('member_forecast_'+method+'_'+route,payload,
@@ -174,7 +223,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       check(epoch);return Response.json(result);
     }catch(error){
       check(epoch);
-      const status=error.httpStatus??error.context?.status;
+      const status=error.httpStatus??error.context?.status??(error.code==='42501'?403:undefined);
       const message=status===409?'План изменился. Откройте свежий прогноз и повторите.':cloudErrorMessage(error);
       return Response.json({error:message},{status:status>=400&&status<=599?status:502});
     }
@@ -190,10 +239,10 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
     getContext: () => ({ householdId: context, generation }),
     setContext(value) {
       context = value?.householdId ?? null; userId = value?.userId ?? null; generation++;
-      for (const table of Object.values(cache)) table.clear(); pending.clear();
+      for (const table of Object.values(cache)) table.clear(); pending.clear();invalidateForecast();
     },
-    observe(table, value) { remember(table, value); },
-    atomic, getSprintLinks, writePotFunding, writePotContribution, writePotGoal, writePotBatch, forecastRequest,
+    observe(table, value) { remember(table, value); invalidateForecast(); },
+    atomic, getSprintLinks, writePotFunding, writePotContribution, writePotGoal, writePotBatch, forecastRequest, prefetchForecast,
     listMonths: () => read('months', q => q.order('year', { ascending: false }).order('month', { ascending: false }).order('half', { ascending: false })),
     async getMonth(id) {
       const epoch = ensure();

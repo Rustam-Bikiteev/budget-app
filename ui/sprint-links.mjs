@@ -143,6 +143,7 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     for(const node of parent.children)if(node!==live&&node!==forecastPanel)node.hidden=active;
     if(showForecast)return true;
     if(!active)return false;
+    storage.prefetchForecast?.();
     const values=recorded.contributions??[];
     const allocations=pots.map(p=>({...p,plan:Number(planned.find(x=>x.id===p.id)?.amount??0),
       actual:total(values.filter(x=>x.pot_id===p.id))}));
@@ -179,15 +180,20 @@ export function installSprintLinks({state,storage,refresh,flash}) {
         ${recorded.can_batch?`<button type="button" class="confirm-cancel" data-batch>Изменить взносы</button>`:''}
       </details>`;
     live.onclick=async e=>{
-      if(e.target.closest('[data-open-forecast]')){
+      const openForecast=e.target.closest('[data-open-forecast]');
+      if(openForecast){
+        if(openForecast.disabled)return;
+        openForecast.disabled=true;openForecast.textContent='Загрузка…';openForecast.setAttribute('aria-busy','true');
         if(!forecastView)forecastView=installForecastView({panel:forecastPanel,request:storage.forecastRequest,
           onBack:renderSavings,afterApply:refresh,flash,onEditGoal:id=>{
             const goal=rows().pots.find(p=>p.id===id);
             if(goal)openPot(goal,[],0,[],null);
           }});
-        await forecastView.open();
-        if(storage.getContext().generation!==generation)forecastView.close();
-        renderSavings();return;
+        try{await forecastView.open();}
+        finally{
+          if(storage.getContext().generation!==generation)forecastView.close();
+          renderSavings();
+        }return;
       }
       if(e.target.closest('[data-batch]')){openBatch(visiblePots,allocations,recorded.month_revision);return;}
       const manage=e.target.closest('[data-manage]');

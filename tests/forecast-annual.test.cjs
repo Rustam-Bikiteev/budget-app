@@ -50,6 +50,7 @@ test('annual migration preserves six-period data, guards truncation, and publish
  const a=randomUUID(),b=randomUUID();
  await db.query("INSERT INTO public.households(id,name) VALUES($1,'A'),($2,'B')",[a,b]);
  await db.query('INSERT INTO budget_dot_read.binding(household_id) VALUES($1)',[a]);
+ await db.query("INSERT INTO public.household_members VALUES($1,'00000000-0000-0000-0000-000000000001','owner'),($2,'00000000-0000-0000-0000-000000000002','owner')",[a,b]);
  await db.query("INSERT INTO public.months(household_id,year,month,half,income,saved) VALUES($1,2020,1,1,10000,2000),($1,2027,1,1,165000,0),($2,2027,1,1,999999,0)",[a,b]);
  await db.exec('SET ROLE service_role');
  await db.query("SELECT public.budget_pots_init($1,'2020-01-10')",[a]);
@@ -94,4 +95,35 @@ test('annual migration preserves six-period data, guards truncation, and publish
  await db.exec('RESET ROLE; SET ROLE authenticated');
  await assert.rejects(db.query("SELECT budget_forecast_private.annual_history($1,'2027-02-01')",[a]),/permission denied/);
  await db.exec('RESET ROLE');
+ await db.exec(read('api/forecast/member-read.sql'));
+ const beforeRead=(await db.query('SELECT revision,active,draft FROM budget_forecast_private.plans WHERE household_id=$1',[a])).rows[0];
+ await db.exec('SET ROLE authenticated');
+ await db.query("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:'00000000-0000-0000-0000-000000000001',role:'authenticated'})]);
+ const memberRead=(await db.query('SELECT public.budget_member_forecast_read($1) v',[a])).rows[0].v;
+ assert.equal(memberRead.record.active.length,annual.length);
+ assert.equal(memberRead.record.revision,4);
+ assert.equal(memberRead.inputs.horizonCount,annual.length);
+ assert.equal(Object.hasOwn(memberRead.inputs,'baseline'),false);
+ const {createSupabaseAdapter}=await import('../storage/supabase.mjs');
+ let rpcCalls=0;
+ const browser=createSupabaseAdapter({householdId:a,client:{
+   rpc:async(name,args)=>{rpcCalls++;assert.equal(name,'budget_member_forecast_read');return {data:(await db.query('SELECT public.budget_member_forecast_read($1) v',[args.p_house])).rows[0].v};},
+   functions:{invoke:async()=>{throw new Error('Unexpected Edge read');}}
+ }});
+ browser.prefetchForecast();
+ const opened=await browser.forecastRequest(new Request('https://fixture.invalid/v1/forecast'));
+ assert.equal(opened.status,200);
+ const snapshotFromBrowser=await opened.json();
+ assert.equal(snapshotFromBrowser.active.length,annual.length);
+ assert.equal(snapshotFromBrowser.result.rows.length,annual.length);
+ assert.equal(rpcCalls,1);
+
+ await assert.rejects(db.query('SELECT public.budget_member_forecast_read($1)',[b]),/not_member/);
+ await db.query("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:'00000000-0000-0000-0000-000000000002',role:'authenticated'})]);
+ await assert.rejects(db.query('SELECT public.budget_member_forecast_read($1)',[a]),/not_member/);
+ await db.exec('RESET ROLE; SET ROLE anon');
+ await assert.rejects(db.query('SELECT public.budget_member_forecast_read($1)',[a]),/permission denied/);
+ await db.exec('RESET ROLE');
+ assert.deepEqual((await db.query('SELECT revision,active,draft FROM budget_forecast_private.plans WHERE household_id=$1',[a])).rows[0],beforeRead);
+
 });
