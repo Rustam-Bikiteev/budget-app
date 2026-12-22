@@ -26,6 +26,12 @@ function cloudSdkFixture(postgrestFixture, config) {
       if (reply.tables) Object.assign(fixture.tables, reply.tables);
       return { data: reply.data, error: reply.error };
     }
+    if (name === 'budget_member_sprint_links') return {data:structuredClone({
+      projection:state.forecasts?.[args.p_house]?.[args.p_start]??null,
+      funding:state.potFunding?.[args.p_house]?.[args.p_month]??null,
+      contributions:state.contributions?.[args.p_house]?.[args.p_month]??null,
+      reserve:null
+    })};
     if (name === 'budget_forecast_sprint') return state.forecasts
       ? {data:structuredClone(state.forecasts[args.p_house]?.[args.p_start]??null)}
       : {error:{code:'PGRST202'}};

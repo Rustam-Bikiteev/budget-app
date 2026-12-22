@@ -119,6 +119,7 @@ test('cloud UI: new period, expense edit, cover overspend, move purchase', async
   await expect(row.locator('[data-f=name]')).toHaveCSS('color', 'rgb(110, 110, 118)');
   await expect(row.locator('[data-f=actual]')).toHaveCSS('color', 'rgb(110, 110, 118)');
 
+  await row.getByRole('button', { name: 'Действия: Тестовая покупка', exact: true }).click();
   await row.getByRole('button', { name: 'В будущие покупки: Тестовая покупка', exact: true }).click();
   await expect(page.locator('#confirm-overlay')).toBeVisible();
   await page.locator('#confirm-ok').click();
@@ -260,6 +261,7 @@ test('cloud: clear plan labels, discoverable editor and failed entry save can re
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(actual).toHaveCSS('min-height', '44px');
   await page.setViewportSize({ width: 320, height: 760 });
+  await page.getByRole('button', { name: 'Действия: Продукты', exact: true }).click();
   const remove = page.getByRole('button', { name: 'Удалить: Продукты', exact: true });
   await expect(remove).toHaveCSS('min-height', '44px');
   await remove.click();

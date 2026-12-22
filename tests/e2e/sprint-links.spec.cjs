@@ -37,6 +37,7 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   await expect(page.locator('.linked-pot-sprint')).toHaveCount(0);
   await page.getByRole('button',{name:'Открыть кубышку: Без цели',exact:true}).click();
   const settings=page.getByRole('dialog',{name:'Без цели'});
+  if(!(await settings.getByRole('button',{name:'Целевая сумма'}).isVisible())) await settings.locator('summary').filter({hasText:'Общая цель'}).click();
   await expect(settings.getByLabel('Название')).toHaveValue('Без цели');
   await expect(settings.getByText('Целевая сумма',{exact:true})).toBeVisible();
   const rect=await settings.boundingBox();
@@ -137,6 +138,7 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   expect(correction.args).toMatchObject({p_house:house,p_action:'adjust_balance',p_data:{id:1,expected_balance:3000,balance:58000}});
   // The starting amount is independent: 58k + (5k - 0) = 63k, no new fact.
   await page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true}).click();
+  await deposit.locator('summary').filter({hasText:'Стартовая сумма'}).click();
   await expect(deposit.getByRole('button',{name:'Стартовая сумма',exact:true})).toHaveText(/0\s₽/);
   await deposit.getByRole('button',{name:'Стартовая сумма',exact:true}).click();
   await page.keyboard.type('5000');
@@ -154,6 +156,7 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   expect(starting.args.p_data).toEqual({id:1,expected_opening_balance:0,opening_balance:5000});
   // Reset is a local input action until explicitly saved; cancellation leaves the balance unchanged.
   await page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true}).click();
+  await deposit.locator('summary').filter({hasText:'Стартовая сумма'}).click();
   await expect(deposit.getByRole('button',{name:'Стартовая сумма',exact:true})).toHaveText(/5\s000/);
   // A reset changes only opening metadata; no contribution and no subtraction.
   await page.evaluate(({house})=>{
@@ -168,6 +171,7 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   const reset=await page.evaluate(()=>window.cloudTest.fixture.calls.find(c=>c.rpc==='budget_pots_goal_write'&&c.args.p_action==='reset_opening'));
   expect(reset.args.p_data).toEqual({id:1,expected_opening_balance:5000,opening_balance:0});
   await page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true}).click();
+  await deposit.locator('summary').filter({hasText:'Стартовая сумма'}).click();
   await expect(deposit.getByRole('button',{name:'Стартовая сумма',exact:true})).toHaveText(/0\s₽/);
   await expect(deposit.getByRole('button',{name:'Сбросить без изменения остатка'})).toHaveCount(0);
   await deposit.getByText('Корректировка остатка',{exact:true}).click();
@@ -278,6 +282,7 @@ for(const [theme,width] of [['ember',320],['lilac',390]]) {
     const potDialog=page.getByRole('dialog',{name:'Зубы'});
     await expect(potDialog.getByRole('button',{name:'План спринта'})).toContainText(/2\s000/);
     await expect(potDialog.getByRole('button',{name:'Факт спринта'})).toContainText(/1\s900/);
+    await potDialog.locator('summary').filter({hasText:'Общая цель'}).click();
     await expect(potDialog.getByRole('button',{name:'Целевая сумма'})).toContainText(/285\s000/);
     await potDialog.getByRole('button',{name:'План спринта'}).click();
     await page.keyboard.type('1900');

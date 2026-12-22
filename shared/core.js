@@ -28,7 +28,7 @@ function setCategories(categories) { cats = categories; }
 function configureCore({ storage, categories, reload = loadAll, escape = null, refresh = null, logout = null, mode = 'local' }) {
   api = storage; cats = categories; lifecycle.reload = reload; lifecycle.escape = escape; lifecycle.refresh = refresh; lifecycle.logout = logout;
   coreConfig.copyPrevByDefault = true;
-  Object.assign(state, finance.initialPeriod(new Date(), mode));
+  Object.assign(state, finance.initialPeriod(mode === 'cloud' ? finance.businessDate() : new Date(), mode));
 }
 function init() { return (lifecycle.reload || loadAll)(); }
 function onEscape() { lifecycle.escape?.(); }
@@ -530,7 +530,7 @@ function calPickYear(dir) {
 function renderCalendar() {
   const short = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
   const nearby = $('cal-nearby');
-  const current = finance.initialPeriod(new Date(), nearby ? 'cloud' : 'local');
+  const current = finance.initialPeriod(nearby ? finance.businessDate() : new Date(), nearby ? 'cloud' : 'local');
   const same = (period, year, month, half) => period.year === year && period.month === month && period.half === half;
   const button = (year, month, half, showStatus = false) => {
     const has = state.allMonths.some(period => same(period, year, month, half));

@@ -181,3 +181,18 @@ test('missing direct read RPC alone falls back to existing authorized edge and c
   second.prefetchForecast();const opening=second.forecastRequest(get());second.setContext({householdId:'b'});
   resolve({data:{}});await assert.rejects(opening,/Контекст изменился/);
 });
+
+test('sprint links use one guarded read with fallback only for missing RPC',async()=>{
+  let mode='ok';const calls=[];
+  const data={projection:{plannedIncome:100},funding:{total:20},contributions:{total:30},reserve:{amount:4}};
+  const api=createSupabaseAdapter({householdId:'a',client:{rpc:async(name,args)=>{
+    calls.push(name);
+    if(name==='budget_member_sprint_links')return mode==='ok'?{data}:mode==='missing'?{error:{code:'PGRST202'}}:{error:{code:'42501'}};
+    return {data:({budget_forecast_sprint:data.projection,budget_pots_funding_summary:data.funding,budget_pots_contribution_summary:data.contributions,budget_pots_legacy_reserve:data.reserve})[name]};
+  }}});
+  const get=()=>api.getSprintLinks({year:2026,month:12,half:2},1);
+  assert.deepEqual(await get(),{...data,unavailable:false});assert.equal(calls.length,1);
+  mode='denied';assert.equal((await get()).unavailable,true);assert.equal(calls.length,2);
+  mode='missing';assert.deepEqual(await get(),{...data,unavailable:false});assert.equal(calls.length,7);
+  assert.deepEqual(await get(),{...data,unavailable:false});assert.equal(calls.length,11);
+});

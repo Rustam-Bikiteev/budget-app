@@ -50,3 +50,5 @@ node --test tests/budget-forecast-sprints.test.cjs
 
 После `multiple-payments.sql` `paymentForecast` может быть массивом оплат вместо
 старого объекта. Старые опубликованные строки не меняются; клиент читает оба формата.
+
+Браузер читает прогноз, списания, взносы и прежний резерв одним `budget_member_sprint_links` (SECURITY INVOKER, те же проверки семьи). Старые четыре RPC используются только при отсутствии нового.

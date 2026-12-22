@@ -1,5 +1,5 @@
 // Household-scoped PostgREST reads; all writes use the transactional SQL API.
-import {emptyForecast,forecast,rollingForecast,annualHorizon} from "../shared/forecast.mjs?v=3";
+import {forecastSnapshot} from "../shared/forecast.mjs?v=4";
 export function cloudErrorMessage(error) {
   const raw = String(error?.message || ''), code = String(error?.code || '');
   if (error?.userMessage === true) return raw;
@@ -113,6 +113,14 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
   async function getSprintLinks({year,month,half},id=null) {
     const epoch=ensure(), family=context;
     const start=[year,month,half===1?10:25].map((n,i)=>String(n).padStart(i?2:4,'0')).join('-');
+    const bundled=await readLink('budget_member_sprint_links',{p_house:family,p_start:start,p_month:id},epoch);
+    if(!missingLinks.has('budget_member_sprint_links')){
+      const data=bundled.data??{};
+      const keys=['projection','funding','contributions','reserve'];
+      return {...Object.fromEntries(keys.map(key=>[key,data[key]?.error?null:data[key]??null])),
+        unavailable:!!(bundled.unavailable||keys.some(key=>data[key]?.error))};
+    }
+    // Older databases retain their original four guarded entrypoints.
     const [projection,funding,contributions,reserve]=await Promise.all([
       readLink('budget_forecast_sprint',{p_house:family,p_start:start},epoch),
       id==null?{data:null}:readLink('budget_pots_funding_summary',{p_house:family,p_month:id},epoch),
@@ -165,19 +173,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
         const data=unwrap(response);
         if(data?.error)throw new Error(data.error);
         const {inputs,record}=data??{};
-        if(!inputs||!record||!Array.isArray(inputs.goals)||!inputs.after||
-          !Number.isSafeInteger(record.revision)||record.revision<0||
-          (inputs.horizonCount!==undefined&&inputs.horizonCount!==annualHorizon(inputs.after))||
-          ![record.active,record.draft].every(p=>p===null||Array.isArray(p)&&p.length>=1&&p.length<=25))
-          throw new Error('invalid_forecast_payload');
-        const goals=inputs.goals.map(({id,title,balance,target,due})=>({id,title,balance,target,due:due??''}));
-        const legacy=inputs.legacyPlans??[];
-        const skeleton=emptyForecast(inputs.after,goals,legacy,inputs.horizonCount??6);
-        const view=rollingForecast(skeleton,record,goals,legacy),last=record.draft??record.active;
-        return {revision:record.revision,...view,goals,rolling:record.rolling??null,
-          result:forecast(view.draft??view.active,goals),
-          ...(inputs.horizonCount?{calendar:{after:inputs.after,history:inputs.history??[]}}:{}),
-          windowChanged:!!(last&&last[0]?.start!==skeleton[0].start)};
+        return forecastSnapshot(inputs,record);
       }
     }
     // Upgrade-safe fallback for hosts that have not deployed the new RPC.

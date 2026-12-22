@@ -1,6 +1,6 @@
-import { amountField as amount, prepareAmounts, goalCaption } from './amount-fields.mjs?v=3';
-import { forecast,paymentsFor,calendarYears,annualRows,firstAnnualYear } from '../shared/forecast.mjs?v=3';
-import {openForecastReport} from './forecast-report.mjs?v=3';
+import { amountField as amount, prepareAmounts, goalCaption } from './amount-fields.mjs?v=4';
+import { forecast,paymentsFor,calendarYears,annualRows,firstAnnualYear } from '../shared/forecast.mjs?v=4';
+import {openForecastReport} from './forecast-report.mjs?v=4';
 const fmt = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const days = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
 const short = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short'});
@@ -12,7 +12,7 @@ const esc = value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt
 const dateField = (name,value,s,label)=>`<input name="${name}" type="date" min="${s.start}" max="${s.end}" value="${value}" aria-label="${esc(label)}" required>`;
 
 export function installForecastView({panel,request,onBack,afterApply,flash,onEditGoal}) {
-  let snapshot, visible=false, selectedYear=null;
+  let snapshot, visible=false, selectedYear=null, goalsOpen=false;
   const details = new Set();
   const dialog = document.createElement('dialog');
   dialog.className='pots-dialog forecast-dialog';
@@ -100,6 +100,7 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
       <div class="forecast-head"><button type="button" class="pots-quiet" data-forecast="back">К кубышкам</button>
         <span class="forecast-badge ${draft?'is-draft':''}">${draft?'Черновик':'Действующий план'}</span></div>
       ${calendar?`<div class="forecast-year-tabs" role="group" aria-label="Год">${years.map(y=>`<button type="button" class="confirm-cancel" data-forecast="year" data-year="${y}" aria-pressed="${selectedYear===y}">${y}</button>`).join('')}</div>`:''}
+      <button type="button" class="forecast-primary forecast-report-top" data-forecast="report">График ↗</button>
       <div class="lilac-asset pots-total"><span>Накоплено сейчас</span><strong>${rub(totalNow)}</strong>
         <span>${range(result.start,result.end)}</span>
       </div>
@@ -108,14 +109,14 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
           data-half="${half}">С ${half===1?'10-го':'25-го'}${snapshot.rolling.halves[half]?' ✓':''}</button>`).join('')}</div>
       </details>`:''}
       ${warnings.length ? `<p class="forecast-alert" role="status">${warning(warnings[0],goals).replace(/^<li>|<\/li>$/g,'')}${warnings.length>1?` · +${warnings.length-1}`:''}</p>` : ''}
-      <h2 class="forecast-title" ${goalSummary.length?'':'hidden'}>Кубышки сейчас</h2>
+      <details class="forecast-goal-disclosure" ${goalSummary.length?'':'hidden'} ${goalsOpen?'open':''}><summary>Кубышки сейчас</summary>
       <div class="forecast-goals">${goalSummary.map(g=>{
         const caption=goalCaption(g);
         const tag=onEditGoal?'button':'div';
         return `<${tag} class="forecast-goal"${onEditGoal?` type="button" data-forecast="goal-settings" data-id="${g.id}" aria-label="Настройки: ${esc(g.title)}"`:''}><div class="forecast-goal-line"><strong>${esc(g.title)}</strong><b>${rub(g.balance)}</b></div>
           ${g.target>0?`<progress value="${Math.min(g.target,g.balance)}" max="${g.target}" aria-label="Прогресс: ${esc(g.title)}"></progress>`:''}
           ${caption?`<small class="forecast-meta">${esc(caption)}</small>`:''}</${tag}>`;
-      }).join('')}</div>
+      }).join('')}</div></details>
       <h2 class="forecast-title">${calendar?'Спринты':'Шесть спринтов'}</h2>
       <div class="forecast-periods">${calendar?`
         ${selectedYear===firstAnnualYear?plan.map((s,i)=>s.start<firstAnnualYear+'-01-01'?`<div class="forecast-month">Переходный спринт</div>${periodCard(result.rows[i],i)}`:'').join(''):''}
@@ -124,6 +125,8 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
       ${draft?`<div class="forecast-toolbar">${(snapshot.hasSavedDraft??!!draft)?`<button type="button" class="pots-quiet" data-forecast="discard">Отменить черновик</button>`:''}
       <button type="button" class="forecast-primary" data-forecast="apply">Применить план</button></div>`:''}
       <button type="button" class="forecast-primary forecast-report-open" data-forecast="report">График накоплений и оплат ↗</button>`;
+    const goalDisclosure=panel.querySelector('.forecast-goal-disclosure');
+    goalDisclosure.addEventListener('toggle',()=>{if(goalDisclosure.isConnected)goalsOpen=goalDisclosure.open;});
     panel.querySelectorAll('details[data-period]').forEach(el=>el.addEventListener('toggle',()=>{
       if (!el.isConnected) return;
       if(el.open) details.add(Number(el.dataset.period));else details.delete(Number(el.dataset.period));
@@ -300,6 +303,6 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
     }catch(e){if(visible)flash(e.message,true);}
   }
   return { get visible(){return visible;}, render, open, reload, close(){
-    visible=false;snapshot=null;if(dialog.open)dialog.close();panel.replaceChildren();
+    visible=false;snapshot=null;goalsOpen=false;if(dialog.open)dialog.close();panel.replaceChildren();
   } };
 }

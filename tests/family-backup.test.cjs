@@ -1,0 +1,33 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {randomBytes,randomUUID}=require('node:crypto');
+const {tables,query,seal,unseal,verify}=require('../scripts/family-backup.cjs');
+const {PGlite}=require('@electric-sql/pglite');
+const migrations=require('../supabase/migration-order.json');
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
+const read=f=>readFileSync(join(__dirname,'..',f),'utf8');
+
+test('private backup round-trips an isolated family and rejects tampering',async t=>{
+  const db=new PGlite(); t.after(()=>db.close());
+  await db.exec(read('tests/fixtures/budget-auth.sql'));
+  await db.exec('CREATE ROLE service_role NOLOGIN');
+  for(const name of migrations)await db.exec(read(name));
+  const family=randomUUID(),other=randomUUID(),user='00000000-0000-0000-0000-000000000001';
+  await db.query("INSERT INTO public.households(id,name) VALUES($1,'A'),($2,'B')",[family,other]);
+  await db.query("INSERT INTO public.household_members VALUES($1,$2,'owner')",[family,user]);
+  await db.query("INSERT INTO public.months(household_id,year,month,half,income) VALUES($1,2027,1,1,500),($2,2027,1,1,999)",[family,other]);
+  await db.query("INSERT INTO public.entries(household_id,month_id,type,category,name,planned,actual) SELECT household_id,id,'planned','general','Test',100,20 FROM public.months");
+  await db.query('INSERT INTO budget_dot_read.binding(household_id) VALUES($1)',[family]);
+  await db.query("INSERT INTO budget_pots_private.cutovers(household_id,cutoff) VALUES($1,'2026-12-10')",[family]);
+  await db.query("INSERT INTO budget_pots_private.goals(household_id,id,title,balance,target) VALUES($1,1,'Pot',44,200)",[family]);
+  const snapshot=(await db.query(query())).rows[0].backup;
+  assert.equal(snapshot.tables['public.months'].length,1);
+  assert.equal(snapshot.tables['budget_pots_private.goals'][0].balance,44);
+  assert.ok(tables.every(t=>!/keys|auth\.|invites/.test(t)));
+  const key=randomBytes(32),bytes=seal(snapshot,key);
+  assert.deepEqual(unseal(bytes,key),snapshot);
+  const tampered=Buffer.from(bytes);tampered[tampered.length-1]^=1;
+  assert.throws(()=>unseal(tampered,key));
+  assert.equal((await verify(unseal(bytes,key)))['public.entries'],1);
+});

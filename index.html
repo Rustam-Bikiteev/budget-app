@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="referrer" content="no-referrer">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Бюджет</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#aaa0d0">
@@ -55,10 +56,10 @@
 .login-err { color: var(--red); font-size: 13px; text-align: center; min-height: 18px; }
 </style>
 <link rel="stylesheet" href="ui/base.css?v=3">
-<link rel="stylesheet" href="ui/lilac.css?v=40">
+<link rel="stylesheet" href="ui/lilac.css?v=41">
 <link rel="stylesheet" href="ui/ember.css?v=2">
-<link rel="stylesheet" href="ui/pots.css?v=10">
-<link rel="stylesheet" href="ui/sprint-links.css?v=7">
+<link rel="stylesheet" href="ui/pots.css?v=11">
+<link rel="stylesheet" href="ui/sprint-links.css?v=8">
 </head>
 <body>
 
@@ -284,7 +285,7 @@
       </div>
       <div class="cat-tabs" id="cat-tabs"></div>
       <div class="expense-key" aria-label="Колонки трат"><span class="key-plan">План</span><span class="key-actual">Факт</span><span class="key-left">Осталось</span></div>
-      <div class="thead r-plan"><div></div><div>Название</div><div class="r">План</div><div class="r">Факт</div><div class="r">Осталось</div><div></div><div></div></div>
+      <div class="thead r-plan"><div></div><div>Название</div><div class="r">План</div><div class="r">Факт</div><div class="r">Осталось</div><div></div></div>
       <div id="planned-body"></div>
       <div id="linked-pot-funding" hidden><button type="button" class="add-btn">Из кубышки</button></div>
       <div class="tfoot r-plan hidden" id="planned-foot"></div>
@@ -323,10 +324,10 @@
 <script type="module">
 import * as core from './shared/core.js';
 import { registerInlineHandlers } from './shared/inline-bridge.mjs';
-import * as cloudView from './app.js?v=22';
-import { installLilacView } from './ui/lilac.js?v=31';
-import { createSupabaseAdapter } from './storage/supabase.mjs?v=5';
-import { installSprintLinks } from './ui/sprint-links.mjs?v=18';
+import * as cloudView from './app.js?v=23';
+import { installLilacView } from './ui/lilac.js?v=32';
+import { createSupabaseAdapter } from './storage/supabase.mjs?v=6';
+import { installSprintLinks } from './ui/sprint-links.mjs?v=19';
 import { installFamily } from './ui/family.mjs?v=p3';
 const sb = window.supabase.createClient('https://szegeqfiitlonzlpeohx.supabase.co', 'sb_publishable_DW_bjZP12NIX2HJA8IVy2w__lffl5yi', {
   auth: { persistSession: true, autoRefreshToken: true },

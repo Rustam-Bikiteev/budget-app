@@ -7,6 +7,49 @@ const problem = (message,status=400) => Object.assign(new Error(message),{status
 
 // Include the rest of the calendar year. In December also allow planning next year.
 export const annualHorizon=({month,half})=>24-(month-1)*2-half+(month===12?24:0);
+// Shared transport contract: identical server and browser read validation.
+const forecastObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const forecastMoney = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+const forecastUnavailable = () => new Error('invalid_forecast_payload');
+export function parseForecastInputs(data,{requireBaseline=false}={}) {
+  if (data?.error === 'pots_not_initialized')
+    throw Object.assign(new Error(),{status:409,code:'pots_not_initialized'});
+  const {after,goals,baseline,legacyPlans=[],horizonCount,history=[]}=data??{};
+  if (!forecastObject(after) || !Number.isInteger(after.year) || after.year<1900 || after.year>9998 ||
+      !Number.isInteger(after.month) || after.month<1 || after.month>12 || ![1,2].includes(after.half) ||
+      !Array.isArray(legacyPlans)||legacyPlans.length>(horizonCount??6)||
+      legacyPlans.some(x=>!x||typeof x.start!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x.start)||!forecastMoney(x.amount)) ||
+      (horizonCount!==undefined&&(horizonCount!==annualHorizon(after)||!Array.isArray(history))) ||
+      !Array.isArray(goals) || (requireBaseline&&(typeof baseline!=='string'||!baseline||baseline.length>4096)))
+    throw forecastUnavailable();
+  const seen=new Set();
+  const clean=goals.map(goal=>{
+    if (!forecastObject(goal) || !Number.isSafeInteger(goal.id) || goal.id<1 || seen.has(goal.id) ||
+        typeof goal.title!=='string' || !forecastMoney(goal.balance) || !forecastMoney(goal.target) ||
+        !(goal.due==null || typeof goal.due==='string' && /^(?:\d{4}-\d{2}-\d{2})?$/.test(goal.due)))
+      throw forecastUnavailable();
+    seen.add(goal.id);
+    return {id:goal.id,title:goal.title,balance:goal.balance,target:goal.target,due:goal.due??''};
+  });
+  return {after:{year:after.year,month:after.month,half:after.half},goals:clean,baseline,legacyPlans,horizonCount,history};
+}
+export function parseForecastRecord(value) {
+  if (!forecastObject(value)||!Number.isSafeInteger(value.revision)||value.revision<0||
+      ![value.active,value.draft].every(plan=>plan===null||Array.isArray(plan)&&plan.length>=1&&plan.length<=25))
+    throw forecastUnavailable();
+  return {revision:value.revision,active:value.active,draft:value.draft,...(value.rolling&&{rolling:value.rolling})};
+}
+export function forecastSnapshot(inputs,rawRecord) {
+  const {after,goals,legacyPlans,horizonCount,history}=parseForecastInputs(inputs);
+  const record=parseForecastRecord(rawRecord);
+  const skeleton=emptyForecast(after,goals,legacyPlans,horizonCount??6);
+  const view=rollingForecast(skeleton,record,goals,legacyPlans),last=record.draft??record.active;
+  return {revision:record.revision,...view,goals,rolling:record.rolling??null,
+    result:forecast(view.draft??view.active,goals),
+    ...(horizonCount?{calendar:{after,history}}:{}),
+    windowChanged:!!(last&&last[0]?.start!==skeleton[0].start)};
+}
+
 export function emptyForecast(after, pots, legacyPlans=[], count=6) {
   const legacy=new Map(legacyPlans.map(x=>[x.start,x.amount]));
   let period=after;

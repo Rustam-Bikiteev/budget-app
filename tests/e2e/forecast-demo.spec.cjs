@@ -10,6 +10,8 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     const periods=page.locator('.forecast-periods details');
     const headline=page.locator('.pots-total').filter({hasText:'Накоплено сейчас'}).locator('strong');
     await expect(headline).toHaveText(before);
+    await expect(page.locator('.forecast-goal-disclosure')).not.toHaveAttribute('open','');
+    await page.locator('.forecast-goal-disclosure summary').click();
     const vacation=page.locator('.forecast-goal').filter({hasText:'Отпуск'});
     const last=periods.last();
     const predicted=last.locator('[data-balance="5"]');
@@ -249,6 +251,7 @@ test('the same goal is editable from savings and forecast; an unset amount shows
   await page.getByRole('button',{name:'План вперёд',exact:true}).click();
   const motor=page.locator('.forecast-goal').filter({hasText:'Машина'});
   await expect(motor.locator('progress')).toHaveCount(0);
+  if (!(await motor.isVisible())) await page.locator('.forecast-goal-disclosure summary').click();
   await motor.click();
   const settings=page.getByRole('dialog',{name:'Машина'});
   const rect=await settings.boundingBox();
@@ -276,6 +279,7 @@ test('the same goal is editable from savings and forecast; an unset amount shows
   await page.getByRole('button',{name:'План вперёд',exact:true}).click();
   await expect(motor).toContainText(/до 10 нояб/);
   await expect(motor.locator('progress')).toHaveCount(0);
+  if (!(await motor.isVisible())) await page.locator('.forecast-goal-disclosure summary').click();
   await motor.click();
   await settings.getByRole('button',{name:'Сбросить цель'}).click();
   await settings.getByRole('button',{name:'Сохранить',exact:true}).click();
@@ -317,6 +321,7 @@ test('forecast report opens a self-contained HTML tab, with no change to the pla
   await expect(report.getByRole('table')).toBeVisible();
   await report.setViewportSize({width:320,height:820});
   expect(await report.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(await report.locator('.compact-chart:visible').evaluateAll(nodes=>nodes.every(el=>el.scrollWidth<=el.clientWidth+1))).toBe(true);
   await tooth.click();
   await expect(report.getByRole('img',{name:'Накопления: Стоматология'})).toBeVisible();
   expect(await report.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
@@ -334,7 +339,7 @@ test('annual 2027 view has 24 sprints and an annual report with the transition b
   await expect(page.locator('.forecast-periods>details')).toHaveCount(25);
   await page.locator('.forecast-periods>details').last().locator('summary').click();
   await expect(page.locator('.forecast-periods>details').last().getByRole('button',{name:'Изменить спринт'})).toBeVisible();
-  const [report]=await Promise.all([context.waitForEvent('page'),page.getByRole('button',{name:/График накоплений и оплат/}).click()]);
+  const [report]=await Promise.all([context.waitForEvent('page'),page.getByRole('button',{name:'График ↗',exact:true}).click()]);
   await report.waitForLoadState();
   await expect(report.locator('h1')).toHaveText('Накопления · 2027');
   await expect(report.getByText('К началу года по плану',{exact:true})).toBeVisible();
@@ -344,5 +349,6 @@ test('annual 2027 view has 24 sprints and an annual report with the transition b
   await expect(report.getByRole('img',{name:'Накопления: Стоматология'})).toBeVisible();
   await report.setViewportSize({width:320,height:820});
   expect(await report.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(await report.locator('.compact-chart:visible').evaluateAll(nodes=>nodes.every(el=>el.scrollWidth<=el.clientWidth+1))).toBe(true);
   await report.close();
 });

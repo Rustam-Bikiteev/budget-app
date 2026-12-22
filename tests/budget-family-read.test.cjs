@@ -38,14 +38,14 @@ test('family read SQL gates one household without granting execution to app user
 
 test('read-only HTTP slice uses budget math, filters detail and denies mutations before DB', async t=>{
   const original=global.fetch;
-  let serve,calls=[];
+  let serve,calls=[], overrun=false;
   global.Deno={env:{get:n=>n==='SUPABASE_URL'?'https://sadnicgqirsyinzaaoea.supabase.co':'fake-server-key'},
     serve:fn=>{serve=fn;}};
   global.fetch=async (url,req)=>{
     calls.push({url,body:JSON.parse(req.body)});
     return Response.json({period:{year:2026,month:12,half:2,income:2500,saved:0,transferred:null},
       categories:[{id:'gifts',name:'Подарки'}],entries:[
-        {id:1,type:'planned',category:'gifts',name:'Цветы',planned:1700,actual:1500,is_reserve:false}]});
+        {id:1,type:'planned',category:'gifts',name:'Цветы',planned:1700,actual:1500,is_reserve:false}, ...(overrun ? [{id:2,type:'mandatory',category:'general',name:'Платёж',planned:100,actual:130,is_reserve:false}] : [])]});
   };
   t.after(()=>{global.fetch=original; delete global.Deno;});
   await import('../api/family-read/index.mjs');
@@ -63,4 +63,9 @@ test('read-only HTTP slice uses budget math, filters detail and denies mutations
   assert.equal((await (await serve(new Request(url+'&details=1',{headers}))).json()).entries.length,1);
   assert.equal(calls[0].url,'https://sadnicgqirsyinzaaoea.supabase.co/rest/v1/rpc/budget_dot_snapshot');
   assert.deepEqual(Object.keys(calls[0].body),['p_digest','p_year','p_month','p_half']);
+  overrun=true;
+  const corrected=await (await serve(new Request(url,{headers}))).json();
+  assert.equal(corrected.totals.mand,100);
+  assert.equal(corrected.totals.remaining,870);
+  assert.equal(corrected.totals.free,670);
 });

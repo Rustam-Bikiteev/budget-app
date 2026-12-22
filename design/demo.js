@@ -1,14 +1,14 @@
 import * as finance from '../shared/domain.mjs';
 import * as core from '../shared/core.js';
 import { closeCalendar, showBacklog, state, configureCore, $, flash, loadAll, loadCurrentMonth, renderAll, deleteEntry, closeConfirm, renderBacklog, entryToBacklog } from '../shared/core.js';
-import * as cloudView from '../app.js?v=22';
-import { openCover, closeCover, openQuick, closeQuick, renderWho, openPad, closePad } from '../app.js?v=22';
-import { installLilacView } from '../ui/lilac.js?v=31';
+import * as cloudView from '../app.js?v=23';
+import { openCover, closeCover, openQuick, closeQuick, renderWho, openPad, closePad } from '../app.js?v=23';
+import { installLilacView } from '../ui/lilac.js?v=32';
 import { registerInlineHandlers } from '../shared/inline-bridge.mjs';
 import { createPots } from './pots-model.mjs';
-import { installPotsView } from './pots-view.mjs?v=8';
+import { installPotsView } from './pots-view.mjs?v=9';
 import { createForecastApi, seedForecast } from './forecast-model.mjs';
-import { annualHorizon } from '../shared/forecast.mjs?v=3';
+import { annualHorizon } from '../shared/forecast.mjs?v=4';
 /* In-memory implementation of the existing storage contract. No production API. */
 const initialCategories = [
   {id:'me',name:'Рустам',color:'#95b3cb'},

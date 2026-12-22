@@ -149,3 +149,9 @@ button.forecast-goal{width:100%;font:inherit;text-align:left;cursor:pointer}
 .forecast-year-tabs button[aria-pressed=true]{border:2px solid currentColor;font-weight:700}
 .forecast-month{font-size:.92rem;margin:16px 3px 4px;text-transform:capitalize}
 .forecast-current{outline:2px solid currentColor;outline-offset:-2px}
+
+/* Keep the annual plan and report one tap away; current pots remain available. */
+.forecast-report-top{width:100%;margin:0 0 10px}
+.forecast-goal-disclosure{margin:8px 0 12px}
+.forecast-goal-disclosure>summary{cursor:pointer;min-height:44px;line-height:44px;font-weight:650}
+.forecast-goal-disclosure[open]>.forecast-goals{margin-top:5px}

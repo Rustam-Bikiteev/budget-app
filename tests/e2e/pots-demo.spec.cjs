@@ -72,6 +72,7 @@ for (const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await expect(card('Стоматология')).toContainText(/26\s400/);
     await page.locator('.lilac-bottom-nav [data-page=planned]').click();
     await expect(page.getByText('Приём у врача',{exact:true})).toHaveCount(1);
+    await page.getByRole('button',{name:'Действия: Приём у врача',exact:true}).click();
     await page.getByRole('button',{name:'Удалить: Приём у врача',exact:true}).click();
     await page.locator('#confirm-ok').click();
     await page.locator('.lilac-bottom-nav [data-page=savings]').click();

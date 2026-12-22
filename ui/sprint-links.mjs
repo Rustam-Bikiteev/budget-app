@@ -1,7 +1,7 @@
-import {amountField,prepareAmounts,goalCaption,goalFields,bindGoalClear} from './amount-fields.mjs?v=3';
+import {amountField,prepareAmounts,goalCaption,goalFields,bindGoalClear} from './amount-fields.mjs?v=4';
 import {esc} from '../shared/core.js';
 import {periodRange} from '../shared/domain.mjs';
-import {installForecastView} from './forecast-view.mjs?v=12';
+import {installForecastView} from './forecast-view.mjs?v=13';
 
 const rubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2,minimumFractionDigits:0});
 const money=n=>rubles.format(Number(n)||0);
@@ -293,7 +293,7 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     const editable=!!(recorded?.can_batch&&selected);
     const opening=Number(pot.opening_balance??0);
     const {start,end}=periodRange(state.year,state.month,state.half);
-    dialog.innerHTML=`<form><h2 id="linked-funding-title">${esc(pot.title)}</h2>
+    dialog.innerHTML=`<form><div class="linked-pot-dialog-head"><h2 id="linked-funding-title">${esc(pot.title)}</h2><button class="pots-quiet" type="button" data-close aria-label="Закрыть">×</button></div>
       <div class="pots-goal-top"><span>Накоплено</span><strong class="linked-pots-balance">${money(pot.balance)}</strong></div>
       ${selected?`<section class="linked-pot-section">
         <h3>Спринт · ${sprintDate.formatRange(start,end)}</h3>
@@ -307,25 +307,23 @@ export function installSprintLinks({state,storage,refresh,flash}) {
         ${existing.length?`<details><summary>Взносы</summary><ul class="linked-fundings">${existing.map((x,i)=>`<li><span>Взнос</span><b>${money(x.amount)}</b>
           <button type="button" class="confirm-cancel" data-undo="${i}" aria-label="Отменить взнос ${money(x.amount)}">↶</button></li>`).join('')}</ul></details>`:''}
         </section>`:''}
-      <section class="linked-pot-section">
-        <h3>Общая цель</h3>
+      <details class="linked-pot-section" ${selected?'':'open'}><summary>Общая цель</summary>
         ${goalFields(pot)}
         <button type="button" class="confirm-cancel" data-update-goal>Сохранить цель</button>
-      </section>
-      <section class="linked-pot-section">
-        <h3>Стартовая сумма</h3>
+      </details>
+      <details class="linked-pot-section"><summary>Стартовая сумма</summary>
         ${amountField('opening',opening,'Стартовая сумма')}
         <small data-opening-preview hidden></small>
         <button type="button" class="confirm-cancel" data-update-opening>Сохранить стартовую сумму</button>
         ${opening>0?'<button type="button" class="pots-quiet" data-reset-opening>Сбросить без изменения остатка</button>':''}
-      </section>
+      </details>
       <details class="linked-pot-section"><summary>Корректировка остатка</summary>
         <div class="pots-goal-field"><span>Уже накоплено</span>${amountField('balance',pot.balance,'Уже накоплено')}</div>
         <small>Без изменения взносов за спринт.</small>
         <div class="confirm-btns"><button type="button" class="confirm-cancel" data-zero>Обнулить</button>
           <button type="button" class="confirm-ok" data-update-balance>Сохранить остаток</button></div>
       </details>
-      <p role="alert"></p><button type="button" class="confirm-cancel" data-close>Закрыть</button></form>`;
+      <p role="alert"></p></form>`;
     const form=dialog.firstElementChild, hint=form.querySelector('p');
     const draw=prepareAmounts(dialog,pot.title);
     bindGoalClear(form,draw);

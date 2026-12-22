@@ -43,6 +43,8 @@ for (const width of [320, 390, 1440]) {
     const nameField = page.getByRole('textbox', { name: `Название: ${expenseName}`, exact: true });
     const row = page.locator('#planned-body .r-plan').filter({ has: nameField });
     const fullName = row.locator('.expense-name-display');
+    const actions=await row.getByRole('button',{name:'Действия: '+expenseName}).boundingBox();
+    expect(actions.width).toBeGreaterThanOrEqual(44);expect(actions.height).toBeGreaterThanOrEqual(44);
     await expect(fullName).toBeVisible();
     await expect(fullName).toHaveText(expenseName);
     await expect(nameField).toHaveAttribute('title', expenseName);

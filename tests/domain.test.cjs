@@ -46,3 +46,34 @@ test('category order uses supplied family categories, including unknown categori
   assert.deepEqual(domain.sortCategories(rows, [{ id: 'a' }, { id: 'b' }]).map(row => row.category), ['a','b','unknown']);
   assert.equal(rows[0].category, 'unknown');
 });
+
+test('mandatory overruns reduce free money without rewriting the payment plan', () => {
+  const entries = [
+    { type: 'mandatory', planned: 100, actual: 130 },
+    { type: 'mandatory', planned: 70, actual: 20 },
+    { type: 'mandatory', planned: 50, actual: 30, is_reserve: true },
+    { type: 'planned', planned: 200, actual: 150 },
+  ];
+  const summary = domain.cloudSummary({ income: 1000, saved: 100, entries,
+    savingsDetail: { funding: 50, toSetAside: 40 } });
+  assert.equal(summary.mand, 190);
+  assert.equal(summary.mandActual, 150);
+  assert.equal(summary.remaining, 650);
+  assert.equal(summary.free, 490);
+  assert.equal(summary.remaining - summary.free, 50 + 20 + 50 + 40);
+  assert.equal(domain.cloudSummary({ income: 1000, saved: 0, entries: [entries[0]] }).free, 870);
+});
+
+test('cloud calendar uses Kaliningrad even when the device is elsewhere',()=>{
+  const current=stamp=>domain.initialPeriod(domain.businessDate(new Date(stamp)),'cloud');
+  assert.deepEqual(current('2027-01-09T21:59:59Z'),{year:2026,month:12,half:2});
+  assert.deepEqual(current('2027-01-09T22:00:00Z'),{year:2027,month:1,half:1});
+  assert.deepEqual(current('2027-01-24T22:00:00Z'),{year:2027,month:1,half:2});
+});
+test('cent amounts do not leak binary floating point into budget totals',()=>{
+  const summary=domain.cloudSummary({income:1,saved:.1,entries:[
+    {type:'mandatory',planned:.1,actual:.2},{type:'planned',planned:.2,actual:.1},
+    {type:'planned',planned:.1,actual:.2}
+  ]});
+  assert.equal(summary.free,.3);assert.equal(summary.remaining,.4);
+});

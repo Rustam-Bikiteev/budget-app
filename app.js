@@ -7,17 +7,17 @@ const MON_GEN = ['января','февраля','марта','апреля','м
 const MON_SHORT = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
 
 function periodTitle(y, m, h) {
-  const yr = y === new Date().getFullYear() ? '' : ' ' + y;
+  const yr = y === finance.businessDate().getFullYear() ? '' : ' ' + y;
   if (h === 1) return `10 – 24 ${MON_GEN[m - 1]}${yr}`;
   return `25 ${MON_SHORT[m - 1]} – 9 ${MON_SHORT[m % 12]}${yr}`;
 }
 
 // сколько дней спринта осталось, считая сегодня; null — спринт не текущий
-function daysLeft() { return finance.periodDaysLeft(state, new Date()); }
+function daysLeft() { return finance.periodDaysLeft(state, finance.businessDate()); }
 
 function periodSub() {
   const { start, end } = periodRange(state.year, state.month, state.half);
-  const now = new Date(); now.setHours(0, 0, 0, 0);
+  const now = finance.businessDate(); now.setHours(0, 0, 0, 0);
   const d = daysLeft();
   if (d !== null) return `спринт · ещё ${d} дн.`;
   return now < start ? 'спринт · впереди' : 'спринт · прошёл';
@@ -68,10 +68,12 @@ function expenseCategoryIcon(category) {
 
 function rowActions(id, backlog, name, disabled = '') {
   const label = esc(name || 'Без названия');
-  return `<button type="button" class="mini-btn back" aria-label="${backlog ? 'В спринт' : 'В будущие покупки'}: ${label}" title="${backlog ? 'В спринт' : 'В будущие покупки'}"
-      onclick="runSaveAction(() => ${backlog ? 'moveBacklogEntry' : 'entryToBacklog'}(${id}))" ${disabled}>${backlog ? '↑' : '↓'}</button>
+  const buttons = `<button type="button" class="mini-btn back" aria-label="${backlog ? 'В спринт' : 'В будущие покупки'}: ${label}" title="${backlog ? 'В спринт' : 'В будущие покупки'}"
+      onclick="runSaveAction(() => ${backlog ? 'moveBacklogEntry' : 'entryToBacklog'}(${id}))" ${disabled}>${backlog ? '↑' : 'В будущие покупки'}</button>
     <button type="button" class="mini-btn del" aria-label="Удалить: ${label}" title="Удалить"
-      onclick="${backlog ? 'deleteBacklogEntry' : 'deleteEntry'}(${id})">×</button>`;
+      onclick="${backlog ? 'deleteBacklogEntry' : 'deleteEntry'}(${id})">${backlog ? '×' : 'Удалить'}</button>`;
+  return backlog ? buttons : `<details class="expense-actions" name="expense-actions"><summary role="button" aria-label="Действия: ${label}">⋯</summary>
+    <div class="expense-actions-menu">${buttons}</div></details>`;
 }
 
 function followCategoryRow(kind, id) {
@@ -254,7 +256,7 @@ function cloudRenderPlannedTotals() {
     <div></div><div>Итого (${filtered.length})</div>
     <div class="r"><small class="planned-total-caption">План</small><span class="planned-total-value">${money(totPlan)}</span></div>
     <div class="r"><small class="planned-total-caption">Факт</small><span class="planned-total-value">${money(totActual)}</span></div>
-    <div class="r ${totRem >= 0 ? 'pos' : 'neg'}"><small class="planned-total-caption">Осталось</small><span class="planned-total-value">${money(totRem)}</span></div><div></div><div></div>` : '';
+    <div class="r ${totRem >= 0 ? 'pos' : 'neg'}"><small class="planned-total-caption">Осталось</small><span class="planned-total-value">${money(totRem)}</span></div><div></div>` : '';
   $('planned-foot').classList.toggle('hidden', filtered.length < 2);
 }
 
@@ -304,6 +306,9 @@ function cloudPatchPlannedRow(eid) {
   rem.title = `Осталось: ${r.text}`;
   rem.disabled = e.actual <= e.planned;
   rem.setAttribute('aria-label', `Остаток: ${e.name || 'Без названия'}. ${r.text}${rem.disabled ? '' : '. Покрыть перерасход'}`);
+  row.querySelector('.expense-actions summary')?.setAttribute('aria-label','Действия: '+title);
+  row.querySelector('.expense-actions .back')?.setAttribute('aria-label','В будущие покупки: '+title);
+  row.querySelector('.expense-actions .del')?.setAttribute('aria-label','Удалить: '+title);
   row.querySelector('.badge').classList.toggle('hidden', !offPlan(e));
   const card = row.parentElement;
   const closed = isFullySpent(e);

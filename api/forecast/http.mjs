@@ -1,4 +1,4 @@
-import { emptyForecast, forecast, normalizeForecast, normalizeSprintTemplate, rollingForecast } from '../../shared/forecast.mjs';
+import { emptyForecast, forecastSnapshot, normalizeForecast, normalizeSprintTemplate } from '../../shared/forecast.mjs';
 
 const json = (body,status=200) => Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const idempotency = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -58,7 +58,8 @@ export function createForecastHttp({authenticate, loadInputs, store}) {
         if(receipt.error) return fail(statuses.get(receipt.error)??502,receipt.error);
         if(receipt.record) return json(receipt.record);
       }
-      const {after,goals,baseline,legacyPlans,horizonCount,history}=await loadInputs(householdId);
+      const inputs=await loadInputs(householdId);
+      const {after,goals,baseline,legacyPlans,horizonCount}=inputs;
       const templates=emptyForecast(after,goals,legacyPlans,horizonCount??6);
       const proposed=operation==='draft'&&body.plan!==null
         ? normalizeForecast(body.plan,templates,goals) : operation==='template'
@@ -68,12 +69,7 @@ export function createForecastHttp({authenticate, loadInputs, store}) {
       if(record.error) return fail(statuses.get(record.error)??502,record.error);
       if(record.replay) return json(record.replay);
       if(operation!=='read') return json(record);
-      const view=rollingForecast(templates,record,goals,legacyPlans);
-      const last=record.draft??record.active;
-      return json({revision:record.revision,...view,goals,rolling:record.rolling??null,
-        result:forecast(view.draft??view.active,goals),
-        ...(horizonCount?{calendar:{after,history:history??[]}}:{}),
-        windowChanged:!!(last&&last[0]?.start!==templates[0].start)});
+      return json(forecastSnapshot(inputs,record));
     } catch (e) {
       if(e.status===409&&e.code==='pots_not_initialized') return fail(409,e.code);
       return e.status===400?fail(400,'invalid_payload'):fail(502,'upstream_failure');

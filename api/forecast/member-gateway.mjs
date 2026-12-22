@@ -1,4 +1,4 @@
-import {annualHorizon} from '../../shared/forecast.mjs';
+import {parseForecastInputs,parseForecastRecord} from '../../shared/forecast.mjs';
 import { createForecastHttp } from './http.mjs';
 import { createForecastStore } from './postgrest.mjs';
 
@@ -19,15 +19,7 @@ const storeErrors = new Set(['not_found','scope_denied','revision_conflict','req
   'draft_missing','horizon_changed','invalid_payload']);
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const jwt = /^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
-const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const money = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const unavailable = () => new Error('member_forecast_upstream_unavailable');
-const parseRecord = value => {
-  if (!object(value) || !Number.isSafeInteger(value.revision) || value.revision < 0 ||
-      ![value.active, value.draft].every(plan => plan === null || Array.isArray(plan) && plan.length >= 1 && plan.length <= 25))
-    throw unavailable();
-  return {revision:value.revision,active:value.active,draft:value.draft,...(value.rolling&&{rolling:value.rolling})};
-};
 
 export function createMemberForecastGateway({env,fetcher=globalThis.fetch}) {
   const projectUrl=new URL(env.get('SUPABASE_URL')??'https://invalid.invalid');
@@ -57,25 +49,7 @@ export function createMemberForecastGateway({env,fetcher=globalThis.fetch}) {
     const response=await post(inputEndpoint,serverKey,'Bearer '+serverKey,{p_house:householdId});
     if (!response.ok) throw unavailable();
     const data=await response.json();
-    if (data?.error==='pots_not_initialized')
-      throw Object.assign(new Error(),{status:409,code:'pots_not_initialized'});
-    const {after,goals,baseline,legacyPlans=[],horizonCount,history=[]}=data??{};
-    if (!object(after) || !Number.isInteger(after.year) || after.year<1900 || after.year>9998 ||
-        !Number.isInteger(after.month) || after.month<1 || after.month>12 || ![1,2].includes(after.half) ||
-        !Array.isArray(legacyPlans)||legacyPlans.length>(horizonCount??6)||legacyPlans.some(x=>!x||typeof x.start!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x.start)||!money(x.amount)) ||
-          (horizonCount!==undefined&&(horizonCount!==annualHorizon(after)||!Array.isArray(history))) ||
-          !Array.isArray(goals) || typeof baseline!=='string' || !baseline || baseline.length>4096)
-      throw unavailable();
-    const seen=new Set();
-    const clean=goals.map(goal=>{
-      if (!object(goal) || !Number.isSafeInteger(goal.id) || goal.id<1 || seen.has(goal.id) ||
-          typeof goal.title!=='string' || !money(goal.balance) || !money(goal.target) ||
-          !(goal.due==null || typeof goal.due==='string' && /^(?:\d{4}-\d{2}-\d{2})?$/.test(goal.due)))
-        throw unavailable();
-      seen.add(goal.id);
-      return {id:goal.id,title:goal.title,balance:goal.balance,target:goal.target,due:goal.due??''};
-    });
-    return {after:{year:after.year,month:after.month,half:after.half},goals:clean,baseline,legacyPlans,horizonCount,history};
+    return parseForecastInputs(data,{requireBaseline:true});
   }
 
   return async request=>{
@@ -121,9 +95,9 @@ export function createMemberForecastGateway({env,fetcher=globalThis.fetch}) {
             if (!storeErrors.has(result.error)) throw unavailable();
             return {error:result.error};
           }
-          if (result.replay) return {replay:parseRecord(result.replay)};
-          if (args.operation==='receipt') return result.record ? {record:parseRecord(result.record)} : {};
-          return parseRecord(result);
+          if (result.replay) return {replay:parseForecastRecord(result.replay)};
+          if (args.operation==='receipt') return result.record ? {record:parseForecastRecord(result.record)} : {};
+          return parseForecastRecord(result);
         },
       });
       url.pathname=path;

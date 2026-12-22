@@ -1,7 +1,8 @@
 // Pure calculations. Storage and UI pass values explicitly.
-export const sumBy = (rows, fn) => rows.reduce((sum, row) => sum + fn(row), 0);
+const roundedMoney = value => Math.round(value * 100) / 100;
+export const sumBy = (rows, fn) => rows.reduce((sum, row) => sum + Math.round(fn(row) * 100), 0) / 100;
 export const used = row => Math.max(row.planned, row.actual);
-export const reserveLeft = row => Math.max(0, row.planned - row.actual);
+export const reserveLeft = row => Math.max(0, roundedMoney(row.planned - row.actual));
 export const isReserve = row => row.type === 'mandatory' && row.is_reserve === true;
 export const isPaid = row => !isReserve(row) && row.planned > 0 && row.actual >= row.planned;
 
@@ -9,6 +10,13 @@ export const isPaid = row => !isReserve(row) && row.planned > 0 && row.actual >=
 export function normalizeEntry(row) {
   return { ...row, is_reserve: row.type === 'mandatory' &&
     (typeof row.is_reserve === 'boolean' ? row.is_reserve : /непредвид/i.test(row.name || '')) };
+}
+
+// Sprint dates are calendar dates in the household business timezone.
+export function businessDate(now = new Date(), timeZone = 'Europe/Kaliningrad') {
+  const values=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone,
+    year:'numeric',month:'numeric',day:'numeric'}).formatToParts(now).map(({type,value})=>[type,Number(value)]));
+  return new Date(values.year,values.month-1,values.day,12);
 }
 
 export function initialPeriod(now, mode = 'local') {
@@ -39,7 +47,7 @@ export function plannedTotalsFor(entries, category = 'all', categories = null) {
   let filtered = entries.filter(row => row.type === 'planned' && (category === 'all' || row.category === category));
   if (categories) filtered = sortCategories(filtered, categories);
   const totPlan = sumBy(filtered, row => row.planned), totActual = sumBy(filtered, row => row.actual);
-  return { filtered, totPlan, totActual, totRem: totPlan - totActual };
+  return { filtered, totPlan, totActual, totRem: roundedMoney(totPlan - totActual) };
 }
 
 export function sortCategories(rows, categories) {
@@ -50,8 +58,8 @@ export function sortCategories(rows, categories) {
 export function localSummary({ income, saved, entries }) {
   const mandatory = sumBy(entries.filter(row => row.type === 'mandatory'), row => row.planned);
   const spent = sumBy(entries.filter(row => row.type === 'planned'), row => row.actual);
-  const allowed = income - mandatory - saved;
-  return { mandatory, spent, allowed, remain: allowed - spent };
+  const allowed = roundedMoney(income - mandatory - saved);
+  return { mandatory, spent, allowed, remain: roundedMoney(allowed - spent) };
 }
 
 export function remainingPotTargets(targets=[],contributions=[]) {
@@ -66,10 +74,12 @@ export function cloudSummary({ income, saved, entries, savingsDetail }) {
   const mandPaid = sumBy(mandatory.filter(isPaid), row => row.planned);
   const mandActual = sumBy(mandatory.filter(row => !isReserve(row)), row => row.actual);
   const available = income + (savingsDetail?.funding ?? 0);
-  const life = available - mand - saved - (savingsDetail?.toSetAside ?? 0);
+  // Keep the original payment plan visible, but reserve the full cost of overruns.
+  const mandatoryUsed = sumBy(mandatory, row => isReserve(row) ? reserveLeft(row) : used(row));
+  const life = roundedMoney(available - mandatoryUsed - saved - (savingsDetail?.toSetAside ?? 0));
   const allocated = sumBy(planned, used), spent = sumBy(planned, row => row.actual);
-  return { mand, mandPaid, mandActual, life, allocated, spent, free: life - allocated,
-    remaining: available - saved - mandActual - spent };
+  return { mand, mandPaid, mandActual, life, allocated, spent, free: roundedMoney(life - allocated),
+    remaining: roundedMoney(available - saved - mandActual - spent) };
 }
 
 export function savingsThroughPeriod(months, period) {

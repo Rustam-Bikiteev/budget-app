@@ -1,5 +1,5 @@
 import { showBacklog, state, configureViewHooks, $, esc, flash, saveMonthAmounts, activeModal, closeConfirm } from '../shared/core.js';
-import { money, calc, initPullToRefresh, bindAmountPad, installAmountPads, onEscape } from '../app.js?v=22';
+import { money, calc, initPullToRefresh, bindAmountPad, installAmountPads, onEscape } from '../app.js?v=23';
 import { plannedTotalsFor, savingsThroughPeriod, periodRange } from '../shared/domain.mjs';
 
 function installAppearance(account, persistPalette){

@@ -1,4 +1,4 @@
-import { cloudSummary, initialPeriod, isReserve, periodRange, plannedTotalsFor, reserveLeft } from '../../shared/domain.mjs';
+import { cloudSummary, businessDate, initialPeriod, isReserve, periodRange, plannedTotalsFor, reserveLeft } from '../../shared/domain.mjs';
 
 const origin = new URL(Deno.env.get('SUPABASE_URL') ?? 'https://invalid.invalid').origin;
 if (!['https://szegeqfiitlonzlpeohx.supabase.co','https://sadnicgqirsyinzaaoea.supabase.co'].includes(origin))
@@ -12,10 +12,7 @@ const respond = (body,status=200) => Response.json(body,{status,headers:{'Cache-
 const error = (status,code) => respond({error:code},status);
 
 function currentPeriod(now = new Date()) {
-  const values = Object.fromEntries(new Intl.DateTimeFormat('en-CA',{
-    timeZone:'Europe/Kaliningrad',year:'numeric',month:'numeric',day:'numeric',
-  }).formatToParts(now).map(({type,value})=>[type,Number(value)]));
-  return initialPeriod(new Date(values.year, values.month-1, values.day),'cloud');
+  return initialPeriod(businessDate(now),'cloud');
 }
 const digest = async token => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),
   byte=>byte.toString(16).padStart(2,'0')).join('');

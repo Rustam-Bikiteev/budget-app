@@ -86,7 +86,7 @@
 [data-theme=lilac] #planned-body .is-fully-spent .row :is(.ci,.rem,.mini-btn,.expense-name-display){color:var(--closed-ink)}
 [data-theme=lilac] #planned-body .is-fully-spent .row :is([data-f=planned],[data-f=actual]){background:#ededf0}
 [data-theme=lilac] [data-lilac-panel=planned]{
-  --expense-columns:24px minmax(0,1fr) repeat(2,var(--expense-number,72px)) var(--expense-remaining,86px) 24px 24px;
+  --expense-columns:24px minmax(0,1fr) repeat(2,var(--expense-number,72px)) var(--expense-remaining,86px) 44px;
 }
 [data-theme=lilac] .row.r-plan{
   grid-template-columns:var(--expense-columns);
@@ -329,3 +329,12 @@
 }
 [data-theme=lilac][data-lilac-page=account] .expense-fab:disabled,
 [data-theme=lilac][data-lilac-page=savings] .expense-fab:disabled{display:none}
+
+/* Rare expense actions are separated from the daily amount controls. */
+[data-theme=lilac] #planned-body .row-wrap:has(.expense-actions[open]){overflow:visible;z-index:2}
+.expense-actions{position:relative;min-width:0}
+.expense-actions>summary{display:grid;place-items:center;list-style:none;min-width:44px;min-height:44px;cursor:pointer;font-size:23px}
+.expense-actions>summary::-webkit-details-marker{display:none}
+.expense-actions-menu{position:absolute;right:0;top:100%;width:174px;z-index:3;display:grid;border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:4px;box-shadow:0 6px 16px #0002}
+[data-theme=lilac] .expense-actions-menu .mini-btn{padding:4px 8px;color:var(--text);font:inherit;text-align:left;min-height:44px}
+[data-theme=lilac] .expense-actions-menu .del{color:var(--red)}

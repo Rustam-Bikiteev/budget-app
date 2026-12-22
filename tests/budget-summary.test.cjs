@@ -104,3 +104,13 @@ test('demo separates original plan, allocation with overspend and both remainder
   assert.equal(totals.totRem, 23350);
   assert.equal(summary.allocated - totals.totPlan, 600);
 });
+
+test('ordinary payment overrun reduces the free amount and the cash balance together', () => {
+  const app = setup();
+  const before = JSON.parse(app.run('JSON.stringify(calc())'));
+  app.run('state.entries[0].actual += 30; renderSummary()');
+  const after = JSON.parse(app.run('JSON.stringify(calc())'));
+  assert.equal(after.free, before.free - 30);
+  assert.equal(after.remaining, before.remaining - 30);
+  assert.equal(after.mand, before.mand);
+});

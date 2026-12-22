@@ -1,4 +1,4 @@
-import { cloudSummary, initialPeriod, periodRange, plannedTotalsFor, savingsThroughPeriod, isReserve, reserveLeft } from '../shared/domain.mjs';
+import { cloudSummary, businessDate, initialPeriod, periodRange, plannedTotalsFor, savingsThroughPeriod, isReserve, reserveLeft } from '../shared/domain.mjs';
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const MAX_AMOUNT = 1e12;
@@ -59,9 +59,7 @@ function dates(row) {
   return { start: local(start), end: local(end) };
 }
 function today(now, timeZone) {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year:'numeric', month:'numeric', day:'numeric' }).formatToParts(now);
-  const value = kind => Number(parts.find(p => p.type === kind).value);
-  return initialPeriod(new Date(value('year'), value('month') - 1, value('day')), 'cloud');
+  return initialPeriod(businessDate(now,timeZone),'cloud');
 }
 const scoped = (context, scope) => { if (!context.scopes?.includes(scope)) fail(403, 'scope_denied'); };
 const periodNumbers = row => ({...row, id:Number(row.id), revision:Number(row.revision),

@@ -96,6 +96,7 @@ test('annual migration preserves six-period data, guards truncation, and publish
  await assert.rejects(db.query("SELECT budget_forecast_private.annual_history($1,'2027-02-01')",[a]),/permission denied/);
  await db.exec('RESET ROLE');
  await db.exec(read('api/forecast/member-read.sql'));
+ await db.exec(read('api/forecast/member-sprint-links.sql'));
  const beforeRead=(await db.query('SELECT revision,active,draft FROM budget_forecast_private.plans WHERE household_id=$1',[a])).rows[0];
  await db.exec('SET ROLE authenticated');
  await db.query("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:'00000000-0000-0000-0000-000000000001',role:'authenticated'})]);
@@ -118,11 +119,19 @@ test('annual migration preserves six-period data, guards truncation, and publish
  assert.equal(snapshotFromBrowser.result.rows.length,annual.length);
  assert.equal(rpcCalls,1);
 
+ const month=(await db.query("SELECT id FROM public.months WHERE household_id=$1 AND year=2027",[a])).rows[0].id;
+ const sprint=(await db.query("SELECT public.budget_member_sprint_links($1,$2,$3) v",[a,annual[0].start,month])).rows[0].v;
+ const oldLinks=(await db.query("SELECT jsonb_build_object('projection',public.budget_forecast_sprint($1,$2),'funding',public.budget_pots_funding_summary($1,$3),'contributions',public.budget_pots_contribution_summary($1,$3),'reserve',public.budget_pots_legacy_reserve($1,$3)) v",[a,annual[0].start,month])).rows[0].v;
+ assert.deepEqual(sprint,oldLinks);
+ const {funding,contributions,reserve}=(await db.query("SELECT public.budget_member_sprint_links($1,$2,NULL) v",[a,annual[0].start])).rows[0].v;
+ assert.deepEqual([funding,contributions,reserve],[null,null,null]);
+ await assert.rejects(db.query("SELECT public.budget_member_sprint_links($1,$2,NULL)",[b,annual[0].start]),/not_member/);
  await assert.rejects(db.query('SELECT public.budget_member_forecast_read($1)',[b]),/not_member/);
  await db.query("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:'00000000-0000-0000-0000-000000000002',role:'authenticated'})]);
  await assert.rejects(db.query('SELECT public.budget_member_forecast_read($1)',[a]),/not_member/);
  await db.exec('RESET ROLE; SET ROLE anon');
  await assert.rejects(db.query('SELECT public.budget_member_forecast_read($1)',[a]),/permission denied/);
+ await assert.rejects(db.query('SELECT public.budget_member_sprint_links($1,$2,NULL)',[a,annual[0].start]),/permission denied/);
  await db.exec('RESET ROLE');
  assert.deepEqual((await db.query('SELECT revision,active,draft FROM budget_forecast_private.plans WHERE household_id=$1',[a])).rows[0],beforeRead);
 
