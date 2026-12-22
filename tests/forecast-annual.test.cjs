@@ -45,10 +45,11 @@ test('annual migration preserves six-period data, guards truncation, and publish
  for(const name of ['supabase/migrations/001_households.sql','supabase/migrations/003_savings_adjustment.sql',
    'api/pots/install.sql','api/pots/funding.sql','api/pots/contributions.sql','api/pots/goals.sql','api/pots/goals-allow-opening-edit.sql','api/pots/goal-balance.sql','api/pots/reset-opening.sql',
    'api/forecast/install.sql','api/forecast/access.sql','api/forecast/sprints.sql','api/forecast/multiple-payments.sql',
-   'api/pots/plan-rollover.sql','api/pots/forecast-rollover.sql','api/pots/contribution-batch.sql','api/forecast/templates.sql','api/forecast/pot-balance-access.sql'])await db.exec(read(name));
+   'api/family-read/install.sql','api/pots/family-snapshot.sql','api/pots/plan-rollover.sql','api/pots/family-snapshot-rollover.sql','api/pots/forecast-rollover.sql','api/pots/contribution-batch.sql','api/forecast/templates.sql','api/forecast/pot-balance-access.sql'])await db.exec(read(name));
  const {annualHorizon,emptyForecast}=await import('../shared/forecast.mjs');
  const a=randomUUID(),b=randomUUID();
  await db.query("INSERT INTO public.households(id,name) VALUES($1,'A'),($2,'B')",[a,b]);
+ await db.query('INSERT INTO budget_dot_read.binding(household_id) VALUES($1)',[a]);
  await db.query("INSERT INTO public.months(household_id,year,month,half,income,saved) VALUES($1,2020,1,1,10000,2000),($1,2027,1,1,165000,0),($2,2027,1,1,999999,0)",[a,b]);
  await db.exec('SET ROLE service_role');
  await db.query("SELECT public.budget_pots_init($1,'2020-01-10')",[a]);
@@ -85,6 +86,10 @@ test('annual migration preserves six-period data, guards truncation, and publish
  const hist=(await db.query("SELECT budget_forecast_private.annual_history($1,'2027-02-01') v",[a])).rows[0].v;
  assert.equal(hist.find(r=>r.start==='2027-01-10').incomeActual,165000);
  assert.ok(!hist.some(r=>r.incomeActual===999999));
+ assert.deepEqual((await db.query("SELECT budget_forecast_private.bound_history_facts($1,'2027-02-01') v",[b])).rows[0].v,[]);
+ await assert.rejects(db.query('SELECT income FROM public.months'),/permission denied/);
+ await assert.rejects(db.query('SELECT actual FROM public.entries'),/permission denied/);
+ await assert.rejects(db.query('SELECT amount FROM budget_pots_private.fundings'),/permission denied/);
  assert.ok(!hist.some(r=>r.start.startsWith('2020')));
  await db.exec('RESET ROLE; SET ROLE authenticated');
  await assert.rejects(db.query("SELECT budget_forecast_private.annual_history($1,'2027-02-01')",[a]),/permission denied/);

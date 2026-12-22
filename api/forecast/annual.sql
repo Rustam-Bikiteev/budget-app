@@ -6,14 +6,9 @@ ALTER TABLE budget_forecast_private.plans
   ADD CONSTRAINT plans_draft_check CHECK (draft IS NULL OR (jsonb_typeof(draft)='array' AND jsonb_array_length(draft) BETWEEN 1 AND 25)),
   ADD CONSTRAINT plans_active_check CHECK (active IS NULL OR (jsonb_typeof(active)='array' AND jsonb_array_length(active) BETWEEN 1 AND 25));
 
--- Only the restricted forecast worker can read the monetary history below.
-GRANT SELECT(income,saved) ON public.months TO budget_forecast_worker;
-GRANT SELECT(household_id,month_id,type,planned,actual) ON public.entries TO budget_forecast_worker;
-CREATE POLICY forecast_worker_entry_history ON public.entries FOR SELECT TO budget_forecast_worker USING (true);
-GRANT SELECT(household_id,month_id,pot_id,amount) ON budget_pots_private.contributions,budget_pots_private.fundings TO budget_forecast_worker;
-CREATE POLICY forecast_worker_contribution_history ON budget_pots_private.contributions FOR SELECT TO budget_forecast_worker USING (true);
-CREATE POLICY forecast_worker_funding_history ON budget_pots_private.fundings FOR SELECT TO budget_forecast_worker USING (true);
-GRANT CREATE ON SCHEMA budget_forecast_private TO budget_forecast_worker;
+-- Reuse the existing bound snapshot role, with its restrictive family RLS.
+-- Do not grant the forecast worker any new table or column SELECT rights.
+GRANT CREATE ON SCHEMA budget_forecast_private TO budget_forecast_worker,budget_dot_snapshot_role;
 
 CREATE FUNCTION budget_forecast_private.annual_count(p_month integer,p_half integer) RETURNS integer
 LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog AS $$
@@ -31,13 +26,16 @@ $$;
 ALTER FUNCTION budget_forecast_private.annual_from_start(date) OWNER TO budget_forecast_worker;
 REVOKE ALL ON FUNCTION budget_forecast_private.annual_from_start(date) FROM PUBLIC,anon,authenticated,service_role;
 
--- Historical rows report recorded amounts only; reconstructing a balance from
--- old corrections or unallocated legacy savings would invent history.
-CREATE FUNCTION budget_forecast_private.annual_history(p_house uuid,p_today date) RETURNS jsonb
-LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+-- The existing read role already sees exactly the explicitly bound household.
+-- No new SELECT policies: the helper returns only monetary summaries for that
+-- family, and refuses every other household even when called by a worker.
+CREATE FUNCTION budget_forecast_private.bound_history_facts(p_house uuid,p_today date) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
  WITH periods AS (
    SELECT id,make_date(year,month,CASE half WHEN 1 THEN 10 ELSE 25 END) start,income,saved
-   FROM public.months WHERE household_id=p_house AND year>=2027 AND make_date(year,month,CASE half WHEN 1 THEN 10 ELSE 25 END)<=p_today
+   FROM public.months WHERE household_id=p_house AND year>=2027
+     AND p_house=(SELECT household_id FROM budget_dot_read.binding)
+     AND make_date(year,month,CASE half WHEN 1 THEN 10 ELSE 25 END)<=p_today
  ), entries AS (
    SELECT e.month_id,
      coalesce(sum(e.planned) FILTER(WHERE e.type='mandatory'),0) mandatory_plan,
@@ -46,43 +44,47 @@ LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
      coalesce(sum(e.actual) FILTER(WHERE e.type<>'mandatory'),0) living_actual
    FROM public.entries e JOIN periods p ON e.month_id=p.id
    WHERE e.household_id=p_house GROUP BY e.month_id
- ), contributions AS (
-   SELECT c.month_id,c.pot_id,sum(c.amount) amount
-   FROM budget_pots_private.contributions c JOIN periods p ON c.month_id=p.id
-   WHERE c.household_id=p_house GROUP BY c.month_id,c.pot_id
- ), funding AS (
-   SELECT f.month_id,f.pot_id,sum(f.amount) amount
-   FROM budget_pots_private.fundings f JOIN periods p ON f.month_id=p.id
-   WHERE f.household_id=p_house GROUP BY f.month_id,f.pot_id
- ), movements AS (
-   SELECT month_id,jsonb_agg(jsonb_build_object('id',pot_id,'amount',amount) ORDER BY pot_id) contributions
-   FROM contributions GROUP BY month_id
- ), payments AS (
-   SELECT month_id,sum(amount) amount,jsonb_agg(jsonb_build_object('id',pot_id,'amount',amount) ORDER BY pot_id) payments
-   FROM funding GROUP BY month_id
+ ), movement AS (
+   SELECT p.*,budget_pots_private.funding_summary(p_house,p.id) funding,
+     budget_pots_private.contribution_summary(p_house,p.id) contributions
+   FROM periods p
+ )
+ SELECT coalesce(jsonb_agg(jsonb_build_object(
+   'start',to_char(p.start,'YYYY-MM-DD'),'incomeActual',p.income,
+   'mandatoryPlan',coalesce(e.mandatory_plan,0),'mandatoryActual',coalesce(e.mandatory_actual,0),
+   'livingPlan',coalesce(e.living_plan,0),'livingActual',coalesce(e.living_actual,0),
+   'contributionActual',p.saved,'contributions',coalesce(p.contributions->'contributions','[]'::jsonb),
+   'paymentActual',coalesce((p.funding->>'funding')::numeric,0),'payments',coalesce(p.funding->'fundings','[]'::jsonb)
+ ) ORDER BY p.start),'[]'::jsonb)
+ FROM movement p LEFT JOIN entries e ON e.month_id=p.id
+$$;
+ALTER FUNCTION budget_forecast_private.bound_history_facts(uuid,date) OWNER TO budget_dot_snapshot_role;
+REVOKE ALL ON FUNCTION budget_forecast_private.bound_history_facts(uuid,date) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION budget_forecast_private.bound_history_facts(uuid,date) TO budget_forecast_worker;
+
+-- Historical rows report recorded amounts only; reconstructing a balance from
+-- old corrections or unallocated legacy savings would invent history.
+CREATE FUNCTION budget_forecast_private.annual_history(p_house uuid,p_today date) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+ WITH facts AS (
+   SELECT (f->>'start')::date start,f FROM jsonb_array_elements(budget_forecast_private.bound_history_facts(p_house,p_today)) f
  ), published AS (
    SELECT * FROM budget_forecast_private.sprints WHERE household_id=p_house AND period_start>=date '2027-01-01' AND period_start<=p_today
  ), dates AS (
-   SELECT start FROM periods UNION SELECT period_start FROM published
+   SELECT start FROM facts UNION SELECT period_start FROM published
  )
- SELECT coalesce(jsonb_agg(jsonb_build_object(
+ SELECT coalesce(jsonb_agg(coalesce(f.f,'{}'::jsonb)||jsonb_build_object(
    'start',to_char(d.start,'YYYY-MM-DD'),
    'end',to_char(CASE WHEN extract(day FROM d.start)=10 THEN d.start+14 ELSE (date_trunc('month',d.start)+interval '1 month')::date+8 END,'YYYY-MM-DD'),
-   'incomePlan',s.planned_income,'incomeActual',p.income,
-   'mandatoryPlan',coalesce(s.mandatory_plan,CASE WHEN p.id IS NOT NULL THEN coalesce(e.mandatory_plan,0) END),
-   'mandatoryActual',CASE WHEN p.id IS NOT NULL THEN coalesce(e.mandatory_actual,0) END,
-   'livingPlan',coalesce(s.living_plan,CASE WHEN p.id IS NOT NULL THEN coalesce(e.living_plan,0) END),
-   'livingActual',CASE WHEN p.id IS NOT NULL THEN coalesce(e.living_actual,0) END,
+   'incomePlan',s.planned_income,
+   'mandatoryPlan',coalesce(s.mandatory_plan,(f.f->>'mandatoryPlan')::numeric),
+   'livingPlan',coalesce(s.living_plan,(f.f->>'livingPlan')::numeric),
    'contributionPlan',(SELECT sum((c->>'amount')::numeric) FROM jsonb_array_elements(s.pot_targets) c),
-   'contributionActual',p.saved,'contributions',coalesce(v.contributions,'[]'::jsonb),
    'paymentPlan',CASE WHEN s.payment_forecast IS NULL THEN NULL WHEN jsonb_typeof(s.payment_forecast)='array' THEN
      (SELECT sum((x->>'amount')::numeric) FROM jsonb_array_elements(s.payment_forecast) x)
-     ELSE (s.payment_forecast->>'amount')::numeric END,
-   'paymentActual',CASE WHEN p.id IS NOT NULL THEN coalesce(f.amount,0) END,'payments',coalesce(f.payments,'[]'::jsonb)
+     ELSE (s.payment_forecast->>'amount')::numeric END
  ) ORDER BY d.start),'[]'::jsonb)
- FROM dates d LEFT JOIN periods p ON p.start=d.start
- LEFT JOIN entries e ON e.month_id=p.id LEFT JOIN published s ON s.period_start=d.start
- LEFT JOIN movements v ON v.month_id=p.id LEFT JOIN payments f ON f.month_id=p.id
+ FROM dates d LEFT JOIN facts f ON f.start=d.start LEFT JOIN published s ON s.period_start=d.start
 $$;
 ALTER FUNCTION budget_forecast_private.annual_history(uuid,date) OWNER TO budget_forecast_worker;
 REVOKE ALL ON FUNCTION budget_forecast_private.annual_history(uuid,date) FROM PUBLIC,anon,authenticated,service_role;
@@ -126,5 +128,5 @@ BEGIN
   EXECUTE definition;
 END
 $patch$;
-REVOKE CREATE ON SCHEMA budget_forecast_private FROM budget_forecast_worker;
+REVOKE CREATE ON SCHEMA budget_forecast_private FROM budget_forecast_worker,budget_dot_snapshot_role;
 COMMIT;
