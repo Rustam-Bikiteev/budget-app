@@ -284,6 +284,7 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     dialogContext={month,epoch};
     const selected=allocations.find(p=>p.id===pot.id);
     const editable=!!(recorded?.can_batch&&selected);
+    const opening=Number(pot.opening_balance??0);
     const {start,end}=periodRange(state.year,state.month,state.half);
     dialog.innerHTML=`<form><h2 id="linked-funding-title">${esc(pot.title)}</h2>
       <div class="pots-goal-top"><span>Накоплено</span><strong class="linked-pots-balance">${money(pot.balance)}</strong></div>
@@ -303,6 +304,12 @@ export function installSprintLinks({state,storage,refresh,flash}) {
         <h3>Общая цель</h3>
         ${goalFields(pot)}
         <button type="button" class="confirm-cancel" data-update-goal>Сохранить цель</button>
+      </section>
+      <section class="linked-pot-section">
+        <h3>Стартовая сумма</h3>
+        ${amountField('opening',opening,'Стартовая сумма')}
+        <small data-opening-preview hidden></small>
+        <button type="button" class="confirm-cancel" data-update-opening>Сохранить стартовую сумму</button>
       </section>
       <details class="linked-pot-section"><summary>Корректировка остатка</summary>
         <div class="pots-goal-field"><span>Уже накоплено</span>${amountField('balance',pot.balance,'Уже накоплено')}</div>
@@ -355,6 +362,19 @@ export function installSprintLinks({state,storage,refresh,flash}) {
       if(!valid(target)){hint.textContent='Проверьте целевую сумму.';return;}
       const data={id:pot.id,title:form.elements.title.value.trim(),target:target||null,due:form.elements.due.value||null};
       write(()=>storage.writePotGoal('edit',data),'Цель сохранена');
+    };
+    const openingPreview=form.querySelector('[data-opening-preview]');
+    form.elements.opening.addEventListener('input',()=>{
+      const next=readAmount('opening');
+      openingPreview.hidden=next===opening;
+      openingPreview.textContent='Новый остаток: '+money(Number(pot.balance)+next-opening);
+    });
+    form.querySelector('[data-update-opening]').onclick=()=>{
+      const amount=readAmount('opening');
+      if(!valid(amount)){hint.textContent='Проверьте стартовую сумму.';return;}
+      if(amount===opening){dialog.close();return;}
+      if(Number(pot.balance)+amount-opening<0){hint.textContent='Стартовую сумму нельзя уменьшить настолько: остаток станет отрицательным.';return;}
+      write(()=>storage.writePotGoal('set_opening',{id:pot.id,expected_opening_balance:opening,opening_balance:amount}),'Стартовая сумма сохранена');
     };
     form.querySelector('[data-zero]').onclick=()=>{form.elements.balance.value='0';draw();};
     form.querySelector('[data-update-balance]').onclick=()=>{

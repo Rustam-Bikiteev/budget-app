@@ -70,7 +70,8 @@ bearer; шлюзовая проверка JWT отключается для эт
 ## Кубышки через тот же шлюз
 
 - `POST /v1/pots/goals`: `{action:"adjust_balance",data:{id,expected_balance,balance}}`
-  устанавливает текущий остаток (включая 0), не записывает факт взноса. Нужен отдельный
+  устанавливает текущий остаток (включая 0), не записывает факт взноса.
+  `{action:"set_opening",data:{id,expected_opening_balance,opening_balance}}` добавляет к остатку разницу стартовых сумм. Нужен отдельный
   scope `pots:balance`, добавленный `pot-balance-access.sql`; существующие ключи
   не получают это право. Для создания с `opening_balance` одновременно нужны `pots:manage` и `pots:balance`. Требуются `api/pots/goal-balance.sql` и обновлённый шлюз.
 - `GET /v1/pots/funding?month_id=…` и `GET /v1/pots/contributions?month_id=…`:

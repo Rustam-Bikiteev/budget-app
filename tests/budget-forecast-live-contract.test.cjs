@@ -182,6 +182,14 @@ test('forecast gateway + SQL grants + preserved legacy opening, over local HTTP'
   assert.deepEqual(await ask(rest,'POST','',newBalance,'/pots/goals',adjustmentKey),corrected);
   assert.deepEqual((await db.query('SELECT id,saved,revision FROM public.months WHERE household_id=$1 ORDER BY id',[a])).rows,prior);
   assert.equal((await ask(viewer))[1].goals[0].balance,58000);
+  const start={action:'set_opening',data:{id:1,expected_opening_balance:0,opening_balance:5000}};
+  assert.equal((await ask(manager,'POST','',start,'/pots/goals'))[0],403);
+  const opened=await ask(rest,'POST','',start,'/pots/goals');
+  assert.equal(opened[0],200);
+  assert.equal(opened[1].goal.balance,63000);
+  assert.equal(opened[1].goal.opening_balance,5000);
+  assert.deepEqual((await db.query('SELECT id,saved,revision FROM public.months WHERE household_id=$1 ORDER BY id',[a])).rows,prior);
+  assert.equal((await ask(viewer))[1].goals[0].balance,63000);
 
   const initialGoal={action:'create',data:{title:'Новая',opening_balance:1000}};
   assert.equal((await ask(manager,'POST','',initialGoal,'/pots/goals'))[0],403);
@@ -189,6 +197,7 @@ test('forecast gateway + SQL grants + preserved legacy opening, over local HTTP'
   const newGoal=await ask(rest,'POST','',initialGoal,'/pots/goals');
   assert.equal(newGoal[0],200);
   assert.equal(newGoal[1].goal.balance,1000);
+  assert.equal(newGoal[1].goal.opening_balance,1000);
   await db.query('DELETE FROM public.household_members WHERE household_id=$1 AND user_id=$2',[a,owner]);
   assert.deepEqual(await ask(writer),[401,{error:'unauthenticated'}]);
 

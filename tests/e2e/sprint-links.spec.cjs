@@ -93,8 +93,8 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   await page.locator('#pad-ok').click();
   await page.evaluate(({house})=>{
     const f=window.cloudTest;
-    f.potFunding[house][1].pots.push({id:2,title:'Отпуск',balance:1200,target:0,due:''});
-    f.replies.push({name:'budget_pots_goal_write',data:{goal:{id:2,title:'Отпуск',balance:1200,target:0,due:''}}});
+    f.potFunding[house][1].pots.push({id:2,title:'Отпуск',balance:1200,opening_balance:1200,target:0,due:''});
+    f.replies.push({name:'budget_pots_goal_write',data:{goal:{id:2,title:'Отпуск',balance:1200,opening_balance:1200,target:0,due:''}}});
   },{house});
   await goal.getByRole('button',{name:'Сохранить',exact:true}).click();
   await expect(page.getByRole('button',{name:'Открыть кубышку: Отпуск',exact:true})).toContainText(/1\s200/);
@@ -135,8 +135,26 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   await expect(page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true})).toContainText(/58\s000/);
   const correction=await page.evaluate(()=>window.cloudTest.fixture.calls.find(c=>c.rpc==='budget_pots_goal_write'&&c.args.p_action==='adjust_balance'));
   expect(correction.args).toMatchObject({p_house:house,p_action:'adjust_balance',p_data:{id:1,expected_balance:3000,balance:58000}});
+  // The starting amount is independent: 58k + (5k - 0) = 63k, no new fact.
+  await page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true}).click();
+  await expect(deposit.getByRole('button',{name:'Стартовая сумма',exact:true})).toHaveText(/0\s₽/);
+  await deposit.getByRole('button',{name:'Стартовая сумма',exact:true}).click();
+  await page.keyboard.type('5000');
+  await page.locator('#pad-ok').click();
+  await expect(deposit.locator('[data-opening-preview]')).toHaveText(/63\s000/);
+  await page.evaluate(({house})=>{
+    const f=window.cloudTest, pot=f.potFunding[house][1].pots[0];
+    pot.balance=63000;pot.opening_balance=5000;
+    f.replies.push({name:'budget_pots_goal_write',data:{goal:pot,previous_opening_balance:0,previous_balance:58000}});
+  },{house});
+  await deposit.getByRole('button',{name:'Сохранить стартовую сумму',exact:true}).click();
+  await expect(deposit).toBeHidden();
+  await expect(page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true})).toContainText(/63\s000/);
+  const starting=await page.evaluate(()=>window.cloudTest.fixture.calls.find(c=>c.rpc==='budget_pots_goal_write'&&c.args.p_action==='set_opening'));
+  expect(starting.args.p_data).toEqual({id:1,expected_opening_balance:0,opening_balance:5000});
   // Reset is a local input action until explicitly saved; cancellation leaves the balance unchanged.
   await page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true}).click();
+  await expect(deposit.getByRole('button',{name:'Стартовая сумма',exact:true})).toHaveText(/5\s000/);
   await deposit.getByText('Корректировка остатка',{exact:true}).click();
   await deposit.getByRole('button',{name:'Обнулить',exact:true}).click();
   await expect(deposit.getByRole('button',{name:'Уже накоплено'})).toHaveText(/0\s₽/);

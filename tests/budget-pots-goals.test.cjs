@@ -102,6 +102,21 @@ test('goal metadata and exact, idempotent family-scoped pot transfers leave actu
   assert.deepEqual(await member(b,'adjust_balance',{id:1,expected_balance:5100,balance:0}),{error:'not_member'});
   assert.equal((await server(a,'adjust_balance',{id:2,expected_balance:58000,balance:0})).goal.balance,0);
   assert.equal((await list(a))[1].balance,0);
+  assert.equal((await member(a,'adjust_balance',{id:2,expected_balance:0,balance:44000})).goal.balance,44000);
+  const startKey=randomUUID(), start={id:2,expected_opening_balance:0,opening_balance:5000};
+  const started=await member(a,'set_opening',start,startKey);
+  assert.deepEqual(started,{goal:{id:2,title:'Море',balance:49000,target:0,due:'',opening_balance:5000},
+    previous_opening_balance:0,previous_balance:44000});
+  assert.deepEqual(await member(a,'set_opening',start,startKey),started);
+  assert.deepEqual(await member(a,'set_opening',start),{error:'revision_conflict'});
+  assert.equal((await list(a))[1].opening_balance,5000);
+  assert.equal((await member(a,'set_opening',{id:2,expected_opening_balance:5000,opening_balance:8000})).goal.balance,52000);
+  assert.equal((await member(a,'set_opening',{id:2,expected_opening_balance:8000,opening_balance:0})).goal.balance,44000);
+  // A later withdrawal may consume some of the initial money; forbid a negative balance.
+  assert.equal((await member(a,'set_opening',{id:2,expected_opening_balance:0,opening_balance:1000})).goal.balance,45000);
+  assert.equal((await member(a,'transfer',{from:2,to:3,amount:44500})).from_balance,500);
+  assert.deepEqual(await member(a,'set_opening',{id:2,expected_opening_balance:1000,opening_balance:0}),{error:'insufficient_pot_balance'});
+  assert.equal((await list(a))[1].balance,500);
   assert.deepEqual(await history(),legacy);
   await pickUser(bob);
   assert.deepEqual(await member(a,'transfer',move,request),{error:'not_member'});
@@ -109,6 +124,7 @@ test('goal metadata and exact, idempotent family-scoped pot transfers leave actu
   assert.equal((await member(b,'create',{title:'Отдельная цель'},createKey)).goal.id,2);
   const seeded=await member(b,'create',{title:'Уже накоплено',opening_balance:1234.56});
   assert.equal(seeded.goal.balance,1234.56);
+  assert.equal(seeded.goal.opening_balance,1234.56);
   assert.deepEqual(await member(b,'create',{title:'Ошибка',opening_balance:-1}),{error:'invalid_amount'});
   assert.deepEqual(await history(),legacy);
 });
