@@ -335,6 +335,8 @@ test('annual 2027 view has 24 sprints and an annual report with the transition b
   await page.locator('#pots-home').click();
   await page.getByRole('button',{name:'План вперёд',exact:true}).click();
   await expect(page.getByRole('button',{name:'2027',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('.forecast-templates')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Спланировать 2027',exact:true})).toHaveCount(0);
   await expect(page.locator('.forecast-month')).toHaveCount(13); // transition + 12 months
   await expect(page.locator('.forecast-periods>details')).toHaveCount(25);
   await page.locator('.forecast-periods>details').last().locator('summary').click();
@@ -351,4 +353,37 @@ test('annual 2027 view has 24 sprints and an annual report with the transition b
   expect(await report.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   expect(await report.locator('.compact-chart:visible').evaluateAll(nodes=>nodes.every(el=>el.scrollWidth<=el.clientWidth+1))).toBe(true);
   await report.close();
+});
+
+for(const [theme,width] of [['ember',390],['lilac',1440]])test(`annual explicit fill keeps existing plan (${theme} ${width}px)`,async({page})=>{
+  await page.setViewportSize({width,height:850});
+  await page.goto('/design/preview.html?pots=1&annual=partial&theme='+theme);
+  await page.locator('#pots-home').click();
+  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  await expect(page.locator('.forecast-badge')).toHaveText('Действующий план');
+  await expect(page.locator('.forecast-templates')).toHaveCount(0);
+  await expect(page.getByText('Из шаблона',{exact:true})).toHaveCount(0);
+  const periods=page.locator('.forecast-periods details');
+  const first=periods.first(),last=periods.last();
+  await first.locator('summary').click();
+  const firstTotal=await first.locator('.forecast-period-total').innerText();
+  await page.getByRole('button',{name:'Спланировать 2027',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Спланировать 2027'});
+  const amount=dialog.getByRole('button',{name:'Первое поступление · 10-го',exact:true});
+  await amount.click();await page.keyboard.type('165000');await page.locator('#pad-ok').click();
+  await dialog.getByRole('button',{name:/Обязательные.*10-го/}).click();await page.keyboard.type('30000');await page.locator('#pad-ok').click();
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('button',{name:'Сохранить черновик'}).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.forecast-badge')).toHaveText('Черновик');
+  await expect(first.locator('.forecast-period-total')).toHaveText(firstTotal);
+  await expect(page.getByRole('button',{name:'Спланировать 2027',exact:true})).toHaveCount(0);
+  await last.locator('summary').click();
+  await expect(last.locator('.forecast-period-total')).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  const before=await page.evaluate(async ()=>(await window.api.listMonths()).filter(p=>p.forecastIncome).length);
+  expect(before).toBe(6);
+  await page.getByRole('button',{name:'Применить план',exact:true}).click();
+  await page.getByRole('dialog',{name:'Применить прогноз?'}).getByRole('button',{name:'Применить',exact:true}).click();
+  await expect(page.locator('.forecast-badge')).toHaveText('Действующий план');
 });

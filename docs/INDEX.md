@@ -70,6 +70,8 @@
 
 Широкая компоновка основной версии: `ui/desktop.css` (media query, только CSS, тот же DOM и обработчики). Проверки: `tests/e2e/desktop-layout.spec.cjs`.
 
+Явное годовое заполнение: `shared/forecast.mjs` (`annualSources`, `annualEmptyRows`, `fillAnnualPlan`), `ui/forecast-view.mjs` (`editYear`). Проверки: `tests/forecast-annual.test.cjs`, `tests/e2e/forecast-demo.spec.cjs` (annual explicit fill).
+
 ## Тесты
 
 Полный набор: `node --test tests/*.test.cjs`. Один: `node --test tests/quick-expense.test.cjs`.

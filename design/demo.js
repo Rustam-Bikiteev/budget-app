@@ -124,8 +124,9 @@ if (demoPots) {
 }
 let forecastRequest;
 if (demoPots) {
-  const annual=new URLSearchParams(location.search).get('annual')==='1';
-  const seed = seedForecast(demoPeriod,demoPots.list(),annual?annualHorizon(demoPeriod):6);
+  const annualMode=new URLSearchParams(location.search).get('annual');
+  const annual=annualMode==='1'||annualMode==='partial';
+  const seed = seedForecast(demoPeriod,demoPots.list(),annual&&annualMode!=='partial'?annualHorizon(demoPeriod):6);
   const monthFor = s=>demoMonths.find(p=>p.year===s.year&&p.month===s.month&&p.half===s.half);
   const related = month => month ? demoEntries.filter(row=>row.month_id===month.id) : [];
   const planStamp = ()=>JSON.stringify(seed.map(s=>{

@@ -43,10 +43,10 @@ export function forecastSnapshot(inputs,rawRecord) {
   const {after,goals,legacyPlans,horizonCount,history}=parseForecastInputs(inputs);
   const record=parseForecastRecord(rawRecord);
   const skeleton=emptyForecast(after,goals,legacyPlans,horizonCount??6);
-  const view=rollingForecast(skeleton,record,goals,legacyPlans),last=record.draft??record.active;
+  const view=rollingForecast(skeleton,record,goals,legacyPlans,{annual:!!horizonCount}),last=record.draft??record.active;
   return {revision:record.revision,...view,goals,rolling:record.rolling??null,
     result:forecast(view.draft??view.active,goals),
-    ...(horizonCount?{calendar:{after,history}}:{}),
+    ...(horizonCount?{calendar:{after,history},annualSources:annualSources(skeleton,record,goals)}:{}),
     windowChanged:!!(last&&last[0]?.start!==skeleton[0].start)};
 }
 
@@ -185,7 +185,43 @@ export function normalizeSprintTemplate(value,goals) {
     living:amount(value.living),contributions};
 }
 
-export function rollingForecast(skeleton,record,goals,legacyPlans=[]) {
+function applyPattern(row,pattern,ids){
+  const transferDate=row.half===2?row.end:row.start;
+  return {...row,income:[{amount:pattern.income[0],date:row.start},{amount:pattern.income[1],date:transferDate}],
+    mandatory:{amount:pattern.mandatory,date:row.start},living:{amount:pattern.living,date:row.start},
+    transferDate,contributions:pattern.contributions.filter(c=>ids.has(c.id)),payment:null};
+}
+
+// Explicit annual fill never overwrites a row carrying any financial plan.
+export const emptyAnnualRow = row => ![...row.income,row.mandatory,row.living,...row.contributions,...paymentsFor(row)].some(x=>x.amount>0);
+export const annualEmptyRows = (plan,year) => plan.filter(row=>row.year===year&&emptyAnnualRow(row));
+
+export function annualSources(skeleton,record,goals){
+  const previous=new Map((record.active??[]).map(row=>[row.start,row]));
+  for(const row of record.draft??[])previous.set(row.start,row);
+  const candidates=[...previous.values()].filter(row=>!emptyAnnualRow(row)).sort((a,b)=>a.start.localeCompare(b.start));
+  const result={};
+  for(const year of new Set(skeleton.map(row=>row.year))){
+    result[year]={};
+    for(const half of [1,2]){
+      const source=candidates.filter(row=>row.year===year-1&&row.half===half).at(-1);
+      if(!source)continue;
+      result[year][half]={start:source.start,income:source.income.map(r=>r.amount),
+        mandatory:source.mandatory.amount,living:source.living.amount,
+        contributions:source.contributions.filter(c=>c.amount>0&&goals.some(g=>g.id===c.id&&(!g.target||g.balance<g.target)&&(!g.due||g.due>=year+'-01-01')))};
+    }
+  }
+  return result;
+}
+
+export function fillAnnualPlan(plan,year,patterns,goals){
+  const ids=new Set(goals.map(g=>g.id));
+  const validated=Object.fromEntries([1,2].map(half=>[half,normalizeSprintTemplate(patterns[half],goals)]));
+  return plan.map(row=>row.year===year&&emptyAnnualRow(row)&&validated[row.half]
+    ?applyPattern(row,validated[row.half],ids):row);
+}
+
+export function rollingForecast(skeleton,record,goals,legacyPlans=[],{annual=false}={}) {
   const prior=new Map((record.active??[]).map(row=>[row.start,row]));
   const working=new Map((record.draft??[]).map(row=>[row.start,row]));
   const reserved=new Set(legacyPlans.filter(row=>row.amount>0).map(row=>row.start));
@@ -195,12 +231,9 @@ export function rollingForecast(skeleton,record,goals,legacyPlans=[]) {
     const existing=working.get(row.start)??prior.get(row.start);
     if(existing)return existing;
     const template=record.rolling?.halves?.[row.half];
-    if(!template||reserved.has(row.start))return active[i];
+    if(annual||!template||reserved.has(row.start))return active[i];
     autoStarts.push(row.start);
-    const transferDate=row.half===2?row.end:row.start;
-    return {...row,income:[{amount:template.income[0],date:row.start},{amount:template.income[1],date:transferDate}],
-      mandatory:{amount:template.mandatory,date:row.start},living:{amount:template.living,date:row.start},
-      transferDate,contributions:template.contributions.filter(c=>ids.has(c.id)),payment:null};
+    return applyPattern(row,template,ids);
   });
   const shifted=!!record.draft&&(record.draft.length!==skeleton.length||record.draft.some((row,i)=>row.start!==skeleton[i]?.start));
   const draft=record.draft||autoStarts.length?projection:null;

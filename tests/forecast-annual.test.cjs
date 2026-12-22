@@ -6,7 +6,7 @@ const {PGlite}=require('@electric-sql/pglite');
 const read=name=>readFileSync(require('node:path').resolve(__dirname,'..',name),'utf8');
 
 test('December extends into next year without losing transition; annual report has all 24 dates and real history',async()=>{
- const {annualHorizon,emptyForecast,forecast,annualRows,calendarYears,rollingForecast}=await import('../shared/forecast.mjs');
+ const {annualHorizon,emptyForecast,forecast,annualRows,calendarYears,rollingForecast,fillAnnualPlan,annualEmptyRows,forecastSnapshot}=await import('../shared/forecast.mjs');
  const {forecastReportModel,forecastReportHtml}=await import('../ui/forecast-report.mjs');
  const pots=[{id:2,title:'Зубы',balance:58000,target:285000}];
  const after={year:2026,month:12,half:1}, count=annualHorizon(after);
@@ -15,13 +15,19 @@ test('December extends into next year without losing transition; annual report h
  old[0].income[0].amount=10000;old[0].contributions[0].amount=10000;
  const extended=emptyForecast(after,pots,[],count);
  const normal={income:[10000,0],mandatory:0,living:0,contributions:[{id:2,amount:5000}]};
- const view=rollingForecast(extended,{active:old,draft:null,rolling:{halves:{1:normal,2:normal}}},pots);
+ const view=rollingForecast(extended,{active:old,draft:null,rolling:{halves:{1:normal,2:normal}}},pots,[],{annual:true});
  assert.equal(view.active.length,25);
  assert.equal(view.active[0].contributions[0].amount,10000);
- assert.equal(view.autoStarts.length,19);
- assert.equal(view.draft.at(-1).start,'2027-12-25');
+ assert.deepEqual(view.autoStarts,[]);
+ assert.equal(view.draft,null);
+ assert.equal(view.active.at(-1).start,'2027-12-25');
+ const filled=fillAnnualPlan(view.active,2027,{1:normal,2:normal},pots);
+ assert.deepEqual(filled[0],old[0]);
+ assert.equal(filled.at(-1).income[0].amount,10000);
+ assert.equal(filled.at(-1).payment,null);
+ assert.equal(annualEmptyRows(filled,2027).length,0);
  assert.equal(annualHorizon({year:2027,month:1,half:1}),23);
- const snapshot={...view,calendar:{after,history:[]},result:forecast(view.draft,pots)};
+ const snapshot={...view,draft:filled,calendar:{after,history:[]},result:forecast(filled,pots)};
  assert.deepEqual(calendarYears(snapshot),[2027]);
  assert.equal(annualRows(snapshot,2027).length,24);
  const m=forecastReportModel(snapshot,2027);
@@ -135,4 +141,31 @@ test('annual migration preserves six-period data, guards truncation, and publish
  await db.exec('RESET ROLE');
  assert.deepEqual((await db.query('SELECT revision,active,draft FROM budget_forecast_private.plans WHERE household_id=$1',[a])).rows[0],beforeRead);
 
+});
+
+test('annual fill is explicit, preserves paid/edited rows and does not import historical payments or attained goals',async()=>{
+ const {annualHorizon,emptyForecast,forecastSnapshot,fillAnnualPlan,annualEmptyRows}=await import('../shared/forecast.mjs');
+ const goals=[{id:2,title:'Лечение',balance:100,target:100,due:'2027-06-01'},{id:3,title:'Ремонт',balance:0,target:0,due:''}];
+ const after={year:2027,month:12,half:1}, horizonCount=annualHorizon(after);
+ const rows=emptyForecast(after,goals,[],horizonCount);
+ const old=emptyForecast({year:2027,month:11,half:2},goals,[],2);
+ old[0].income[0].amount=12345;old[0].mandatory.amount=3456;old[0].living.amount=2000;
+ old[0].contributions[0].amount=5000;old[0].payment={id:2,amount:200,date:old[0].end};
+ old[1].income[0].amount=9876;
+ rows[2].living.amount=88;rows[3].payments=[{id:2,amount:10,date:rows[3].end}];rows[4].contributions[0].amount=1;
+ const active=[...old.slice(0,1),...rows.slice(0,24)];
+ const record={revision:3,active,draft:null,rolling:{halves:{1:{income:[999999,0],mandatory:0,living:0,contributions:[]}}}};
+ const snap=forecastSnapshot({after,goals,horizonCount,history:[]},record);
+ assert.equal(snap.draft,null);assert.deepEqual(snap.autoStarts,[]);
+ assert.equal(snap.annualSources[2028][1].income[0],12345);
+ assert.deepEqual(snap.annualSources[2028][1].contributions,[]);
+ const pattern={income:[30000,10000],mandatory:4000,living:5000,contributions:[{id:3,amount:2000}]};
+ const before=structuredClone(snap.active);
+ const filled=fillAnnualPlan(snap.active,2028,{1:pattern,2:pattern},goals);
+ for(const i of [0,2,3,4])assert.deepEqual(filled[i],before[i]);
+ assert.deepEqual(snap.active,before);
+ assert.equal(filled[1].income[0].amount,30000);
+ assert.equal(filled[1].payment,null);assert.deepEqual(filled[1].contributions,[{id:3,amount:2000}]);
+ assert.equal(annualEmptyRows(filled,2028).length,0);
+ assert.throws(()=>fillAnnualPlan(snap.active,2028,{1:{...pattern,mandatory:-1},2:null},goals));
 });

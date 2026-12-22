@@ -1,5 +1,5 @@
 import { periodRange, shiftPeriod } from '../shared/domain.mjs';
-import { emptyForecast, forecast, normalizeForecast, normalizeSprintTemplate, rollingForecast, annualHorizon } from '../shared/forecast.mjs?v=3';
+import { emptyForecast, forecast, normalizeForecast, normalizeSprintTemplate, rollingForecast, annualHorizon, annualSources } from '../shared/forecast.mjs?v=4';
 export { forecast };
 
 const clone = value => structuredClone(value);
@@ -29,8 +29,8 @@ export function createForecastApi({seed, pots, planStamp, onApply, after=null, h
   let active=clone(seed), working=null, revision=0, rolling={revision:0,halves:clone(halves)};
   const skeleton=()=>after?emptyForecast(after,pots(),[],calendar?annualHorizon(after):6):active;
   const snapshot=()=>{
-    const goals=pots(), view=rollingForecast(skeleton(),{active,draft:working?.plan??null,rolling},goals);
-    return {revision,...view,goals,rolling:clone(rolling),result:forecast(view.draft??view.active,goals),...(calendar?{calendar:{after,history:calendar.history??[]}}:{})};
+    const goals=pots(), record={active,draft:working?.plan??null,rolling}, rows=skeleton(), view=rollingForecast(rows,record,goals,[],{annual:!!calendar});
+    return {revision,...view,goals,rolling:clone(rolling),result:forecast(view.draft??view.active,goals),...(calendar?{calendar:{after,history:calendar.history??[]},annualSources:annualSources(rows,record,goals)}:{})};
   };
   return async request => {
     try {

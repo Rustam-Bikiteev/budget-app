@@ -36,6 +36,7 @@
     "/v1/forecast/template": {
       "put": {
         "operationId": "saveSprintTemplate",
+        "deprecated": true,
         "x-budget-scope": "forecast:draft",
         "parameters": [{"in": "header", "name": "Idempotency-Key", "required": true, "schema": {"type": "string", "format": "uuid"}}],
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {
@@ -176,11 +177,12 @@
           "draft": {"oneOf": [{"$ref": "#/components/schemas/Plan"}, {"type": "null"}]},
           "windowChanged": {"type": "boolean"},
           "rolling": {"oneOf": [{"$ref": "#/components/schemas/Rolling"}, {"type": "null"}]},
-          "autoStarts": {"type": "array", "items": {"type": "string", "format": "date"}},
+          "autoStarts": {"description":"Legacy: в годовом режиме пустой массив.","type": "array", "items": {"type": "string", "format": "date"}},
           "hasSavedDraft": {"type": "boolean"},
           "needsSave": {"type": "boolean"},
           "goals": {"type": "array", "items": {"type": "object"}},
           "result": {"type": "object"},
+          "annualSources": {"type":"object","description":"Предложения прошлогодних сумм по году и половине месяца; не активный план.","additionalProperties":{"type":"object","additionalProperties":{"type":"object","properties":{"start":{"type":"string","format":"date"},"income":{"type":"array","items":{"$ref":"#/components/schemas/Amount"},"minItems":2,"maxItems":2},"mandatory":{"$ref":"#/components/schemas/Amount"},"living":{"$ref":"#/components/schemas/Amount"},"contributions":{"type":"array","items":{"$ref":"#/components/schemas/Contribution"}}},"required":["start","income","mandatory","living","contributions"],"additionalProperties":false}}},
           "calendar": {"type":"object","description":"Календарный режим после annual.sql. after — текущий спринт, history — план/факт записанных прошлых и текущего спринтов с 2027 года.","properties":{"after":{"type":"object"},"history":{"type":"array","items":{"type":"object"}}},"required":["after","history"]}
         },
         "required": ["revision", "active", "draft", "windowChanged", "goals", "result"],

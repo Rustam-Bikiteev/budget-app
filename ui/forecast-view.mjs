@@ -1,5 +1,5 @@
 import { amountField as amount, prepareAmounts, goalCaption } from './amount-fields.mjs?v=4';
-import { forecast,paymentsFor,calendarYears,annualRows,firstAnnualYear } from '../shared/forecast.mjs?v=4';
+import { forecast,paymentsFor,calendarYears,annualRows,firstAnnualYear,annualEmptyRows,fillAnnualPlan } from '../shared/forecast.mjs?v=4';
 import {openForecastReport} from './forecast-report.mjs?v=4';
 const fmt = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const days = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
@@ -59,6 +59,7 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
     const years=snapshot.calendar?calendarYears(snapshot):[];
     if(years.length&&!years.includes(selectedYear))selectedYear=years.includes(Math.max(firstAnnualYear,snapshot.calendar.after.year))?Math.max(firstAnnualYear,snapshot.calendar.after.year):years.at(-1);
     const calendar=years.length?annualRows(snapshot,selectedYear):null;
+    const empty=calendar?annualEmptyRows(plan,selectedYear):[];
     const goalSummary=result.goals.filter(p=>p.target>0||p.due||p.balance>0||
       (onEditGoal&&(p.id!==1||p.title!=='Без цели')));
     const warnings=result.rows.flatMap(s=>s.warnings);
@@ -104,7 +105,8 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
       <div class="lilac-asset pots-total"><span>Накоплено сейчас</span><strong>${rub(totalNow)}</strong>
         <span>${range(result.start,result.end)}</span>
       </div>
-      ${snapshot.rolling?`<details class="forecast-templates"><summary>Шаблоны</summary>
+      ${calendar&&empty.length?`<button type="button" class="confirm-cancel" data-forecast="fill-year">Спланировать ${selectedYear}</button>`:''}
+      ${!calendar&&snapshot.rolling?`<details class="forecast-templates"><summary>Шаблоны</summary>
         <div class="forecast-toolbar">${[1,2].map(half=>`<button type="button" class="confirm-cancel" data-forecast="template"
           data-half="${half}">С ${half===1?'10-го':'25-го'}${snapshot.rolling.halves[half]?' ✓':''}</button>`).join('')}</div>
       </details>`:''}
@@ -227,6 +229,43 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
     });
     form.oninput=update;update();
   }
+  function editYear(year){
+    const plan=structuredClone(snapshot.draft??snapshot.active), empty=annualEmptyRows(plan,year);
+    if(!empty.length)return;
+    const revision=snapshot.revision, sources=snapshot.annualSources?.[year]??{};
+    const fields=(half)=>{
+      const source=sources[half], prefix=half+'-';
+      const previous=value=>value?(' · было '+rub(value)):'';
+      const cell=(key,title,value)=>`<span>${esc(title)}</span>${amount(prefix+key,value||'',title+' · '+(half===1?'10-го':'25-го'))}`;
+      return `<details open><summary>С ${half===1?'10-го':'25-го'} · ${empty.filter(r=>r.half===half).length}</summary>
+        <div class="forecast-template-fields">
+        ${cell('i0','Первое поступление',source?.income[0])}
+        ${cell('i1','Второе поступление',source?.income[1])}
+        ${cell('m','Обязательные'+previous(source?.mandatory),0)}
+        ${cell('l','На жизнь',source?.living)}</div>
+        <details><summary>Взносы</summary><div class="forecast-template-fields">
+        ${snapshot.goals.map(g=>{
+          const prior=source?.contributions.find(c=>c.id===g.id)?.amount;
+          return cell('c'+g.id,g.title+previous(prior),0);
+        }).join('')}</div></details>
+      </details>`;
+    };
+    showDialog('Спланировать '+year,`
+      <p class="forecast-meta">Только пустые спринты: ${empty.length}. Доход и жизнь из доступного прошлогоднего плана; платежи и взносы укажите заново.</p>
+      ${[1,2].filter(half=>empty.some(r=>r.half===half)).map(fields).join('')}
+      <label class="forecast-review"><input type="checkbox" required> Проверил доходы, обязательные платежи и взносы</label>`,
+      'Сохранить черновик',async f=>{
+        const pattern=half=>{
+          if(!empty.some(r=>r.half===half))return null;
+          const value=key=>Number(f.get(half+'-'+key)||0);
+          return {income:[value('i0'),value('i1')],mandatory:value('m'),living:value('l'),
+            contributions:snapshot.goals.map(g=>({id:g.id,amount:value('c'+g.id)})).filter(c=>c.amount)};
+        };
+        const proposed=fillAnnualPlan(plan,year,{1:pattern(1),2:pattern(2)},snapshot.goals);
+        snapshot=await call('/v1/forecast/draft','PUT',{revision,plan:proposed});
+        flash('Черновик года сохранён');
+      });
+  }
   function editTemplate(half){
     const settings=snapshot.rolling;
     if(!settings||![1,2].includes(half))return;
@@ -268,6 +307,7 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
       case 'edit': edit(Number(button.dataset.index));break;
       case 'goal-settings': onEditGoal?.(Number(button.dataset.id));break;
       case 'template': editTemplate(Number(button.dataset.half));break;
+      case 'fill-year': editYear(selectedYear);break;
       case 'report':
         try{openForecastReport(snapshot,document.documentElement.dataset.palette,selectedYear);}
         catch(e){flash('Не удалось открыть отчёт.',true);}
