@@ -1,10 +1,13 @@
 import {amountField,prepareAmounts,goalCaption,goalFields,bindGoalClear} from './amount-fields.mjs?v=2';
 import {esc} from '../shared/core.js';
+import {periodRange} from '../shared/domain.mjs';
 import {installForecastView} from './forecast-view.mjs?v=6';
 
 const rubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2,minimumFractionDigits:0});
 const money=n=>rubles.format(Number(n)||0);
 const total=rows=>rows.reduce((sum,row)=>sum+Number(row.amount),0);
+const sprintDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
+const completed=p=>p.plan>0&&p.actual>=p.plan;
 
 export function installSprintLinks({state,storage,refresh,flash}) {
   const panel=document.querySelector('#linked-sprint-plan');
@@ -145,17 +148,25 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     const visiblePots=allocations.filter(p=>p.id!==1||p.title!=='Без цели'||pots.length===1||
       Number(p.balance)!==0||p.target>0||p.due||p.plan||p.actual);
     const open=live.querySelector('.pots-sprint')?.open;
+    const {start,end}=periodRange(state.year,state.month,state.half);
+    const scheduled=allocations.filter(p=>p.plan>0);
+    const done=scheduled.filter(completed).length;
+    const summary=scheduled.length?`${done} из ${scheduled.length} взносов`:'Нет плана взносов';
     live.innerHTML=`<div class="linked-pots-total"><span>Всего накоплено</span>
       <strong>${money(pots.reduce((sum,p)=>sum+Number(p.balance),0))}</strong>
       <div class="linked-pot-tools"><button type="button" class="confirm-cancel" data-open-forecast>План вперёд</button>
       <button type="button" class="confirm-cancel" data-manage="create">+ Кубышка</button>
       ${pots.length>1?`<button type="button" class="confirm-cancel" data-manage="transfer">Перенести</button>`:''}</div></div>
+      <div class="linked-sprint-status"><span>Спринт: ${sprintDate.formatRange(start,end)}</span>
+      <span>${summary}${scheduled.length&&done===scheduled.length?' <span class="pots-status done" aria-label="План выполнен">✓</span>':''}</span></div>
       <div class="linked-pots-list">${visiblePots.map(p=>{
         const caption=goalCaption(p);
         return `<div class="linked-pot-row"><button type="button" class="lilac-plan-tile linked-pot" data-pot="${p.id}" aria-label="Внести: ${esc(p.title)}">
           <span><strong>${esc(p.title)}</strong><b>${money(p.balance)}</b></span>
           ${p.target>0?`<progress value="${Math.min(p.target,p.balance)}" max="${p.target}" aria-label="Цель ${esc(p.title)}"></progress>`:''}
-          ${caption?`<small class="forecast-meta">${esc(caption)}</small>`:''}
+          ${p.plan>0||caption?`<small class="forecast-meta linked-pot-meta">
+            ${p.plan>0?`<span class="linked-pot-sprint">Спринт: ${completed(p)?money(p.actual)+' <span class="pots-status done" aria-label="План взноса выполнен">✓</span>':`${money(p.actual).replace(/\s*₽$/u,'')} / ${money(p.plan)}`}</span>`:''}
+            ${caption?`<span>${esc(caption)}</span>`:''}</small>`:''}
           </button><button type="button" class="confirm-cancel" data-manage="edit" data-id="${p.id}" aria-label="Настройки: ${esc(p.title)}">⚙</button></div>`;
       }).join('')}</div>
       <details class="pots-sprint linked-sprint-contributions" ${open?'open':''}>

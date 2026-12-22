@@ -38,3 +38,8 @@ html[data-theme=lilac][data-palette=ember] .linked-sprint-contributions :is(thea
 .linked-sprint-contributions th:first-child{width:37%}
 .linked-sprint-contributions td{white-space:normal;overflow-wrap:anywhere}
 .linked-sprint-contributions .pots-row-fact{color:inherit;text-align:right}
+
+.linked-sprint-status,.linked-pot-meta{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 8px;min-width:0;font-size:.875rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.linked-sprint-status{margin:0 0 8px}
+.linked-pot-meta>span{min-width:0;overflow-wrap:anywhere}
+.linked-pot-row>button:first-child{min-width:0}
