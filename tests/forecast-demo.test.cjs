@@ -54,3 +54,23 @@ test('one draft spans all six sprints, only explicit apply updates plan and stal
   assert.equal(pots[0].balance,22000);
   assert.equal((await call('/apply','POST',{revision:3})).status,409);
 });
+
+test('multiple dated payments across one or more pots are independent and never double-count legacy payment',async()=>{
+  const {emptyForecast,forecast,normalizeForecast}=await import('../shared/forecast.mjs');
+  const pots=[{id:1,title:'Зубы',balance:44000,target:100000},{id:2,title:'Машина',balance:5000,target:50000}];
+  const base=emptyForecast({year:2026,month:12,half:1},pots);
+  const proposed=structuredClone(base), first=proposed[0];
+  first.income[0].amount=10000;
+  first.contributions[0].amount=5000;
+  first.payments=[{id:1,date:first.start,amount:30000},{id:2,date:first.start,amount:2000},
+    {id:1,date:first.end,amount:25000},{id:2,date:first.end,amount:1000}];
+  const normalized=normalizeForecast(proposed,base,pots);
+  const result=forecast(normalized,pots).rows[0];
+  assert.deepEqual(result.balances,{1:19000,2:2000});
+  assert.equal(result.paid,33000);
+  assert.deepEqual(result.paymentResults.map(p=>p.paid),[30000,2000,0,1000]);
+  assert.equal(result.warnings[0].kind,'payment');
+  assert.equal(pots[0].balance,44000);
+  assert.throws(()=>normalizeForecast([{...first,payment:first.payments[0]},...proposed.slice(1)],base,pots),/список оплат/);
+  assert.throws(()=>normalizeForecast([{...first,payments:[{id:1,date:first.start,amount:-1}]},...proposed.slice(1)],base,pots),/Проверьте суммы/);
+});

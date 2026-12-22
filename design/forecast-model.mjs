@@ -1,5 +1,5 @@
 import { periodRange, shiftPeriod } from '../shared/domain.mjs';
-import { emptyForecast, forecast, normalizeForecast, normalizeSprintTemplate, rollingForecast } from '../shared/forecast.mjs';
+import { emptyForecast, forecast, normalizeForecast, normalizeSprintTemplate, rollingForecast } from '../shared/forecast.mjs?v=2';
 export { forecast };
 
 const clone = value => structuredClone(value);

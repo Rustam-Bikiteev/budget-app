@@ -1,5 +1,5 @@
-import { amountField as amount, prepareAmounts, goalCaption } from './amount-fields.mjs?v=2';
-import { forecast } from '../shared/forecast.mjs';
+import { amountField as amount, prepareAmounts, goalCaption } from './amount-fields.mjs?v=3';
+import { forecast,paymentsFor } from '../shared/forecast.mjs?v=2';
 const fmt = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const days = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
 const short = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short'});
@@ -72,14 +72,18 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
       <div class="forecast-periods">${result.rows.map((r,i)=>{
         const s=plan[i], contributions=new Map(s.contributions.filter(x=>x.amount>0).map(x=>[x.id,x.amount]));
         const total=Object.values(r.balances).reduce((a,b)=>a+b,0);
-        const shown=result.goals.filter(g=>r.balances[g.id]>0||contributions.has(g.id)||s.payment?.id===g.id);
+        const payments=r.paymentResults??paymentsFor(s).map(p=>({...p,paid:r.paid>=p.amount?p.amount:0}));
+        const shown=result.goals.filter(g=>r.balances[g.id]>0||contributions.has(g.id)||payments.some(p=>p.id===g.id));
         const skipped=new Set(r.warnings.filter(w=>w.kind==='contribution').map(w=>w.id));
         const movement=g=>{
           const contribution=contributions.get(g.id);
-          const payment=s.payment?.id===g.id?s.payment.amount:0;
+          const outgoing=payments.filter(p=>p.id===g.id);
+          const paid=outgoing.reduce((sum,p)=>sum+p.paid,0);
+          const unpaid=outgoing.reduce((sum,p)=>sum+p.amount-p.paid,0);
           const items=[];
           if(contribution)items.push(`<span data-movement="contribution">+${rub(contribution)}${skipped.has(g.id)?' <small>не учтено</small>':''}</span>`);
-          if(payment)items.push(`<span data-movement="payment" class="forecast-payment">−${rub(payment)}${!r.paid?' <small>не учтено</small>':''}</span>`);
+          if(paid)items.push(`<span data-movement="payment" class="forecast-payment">−${rub(paid)}</span>`);
+          if(unpaid)items.push(`<span data-movement="payment" class="forecast-payment">−${rub(unpaid)} <small>не учтено</small></span>`);
           return items.join('')||'—';
         };
         return `<details data-period="${i}" ${details.has(i)?'open':''}>
@@ -118,7 +122,7 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
       catch(error){if(dialog.open) form.querySelector('.pots-error').textContent=error.message;else flash(error.message,true);}
       finally{button.disabled=false;}
     };
-    prepareAmounts(dialog, dialog.querySelector('h2').textContent);
+    form.refreshAmounts=prepareAmounts(dialog, dialog.querySelector('h2').textContent);
     dialog.showModal();
     return form;
   }
@@ -126,41 +130,78 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
     const plan=structuredClone(snapshot.draft??snapshot.active), s=plan[i];
     const fields=(title,key,row)=>`<div class="forecast-input-row"><strong>${title}</strong>${amount('a'+key,row.amount,title)}${dateField('d'+key,row.date,s,'Дата: '+title)}</div>`;
     const revision=snapshot.revision;
+    let serial=0;
+    const paymentRow=(g,p={amount:0,date:s.end})=>{
+      const key='pay'+serial++;
+      return `<div class="forecast-payment-row" data-pay-pot="${g.id}" data-pay-key="${key}">
+        ${amount('a'+key,p.amount||'','Сумма оплаты: '+g.title)}
+        ${dateField('d'+key,p.date,s,'Дата оплаты: '+g.title)}
+        <button type="button" class="pots-quiet" data-remove-payment aria-label="Удалить оплату: ${esc(g.title)}">×</button></div>`;
+    };
     function read(f) {
       const row = key=>({amount:Number(f.get('a'+key)||0),date:f.get('d'+key)});
+      const payments=[...form.querySelectorAll('[data-pay-key]')].map(el=>({id:Number(el.dataset.payPot),...row(el.dataset.payKey)}))
+        .filter(p=>p.amount!==0);
       return {...s,income:[row('i0'),row('i1')],mandatory:row('m'),living:row('l'),transferDate:f.get('transfer'),
-        contributions:snapshot.goals.map(g=>({id:g.id,amount:Number(f.get('c'+g.id)||0)})),
-        payment:Number(f.get('aw'))>0&&f.get('pot')?{id:Number(f.get('pot')),...row('w')}:null};
+        contributions:snapshot.goals.map(g=>({id:g.id,amount:Number(f.get('c'+g.id)||0)})),payment:null,payments};
     }
     const form=showDialog('Спринт · '+encRange(s),`
       <div class="forecast-edit-total"><span>Накопится</span><strong data-edit-total></strong></div>
-      <details class="pots-movements" open><summary>Взносы</summary>
-        <div class="forecast-ledger">
-        <span></span><b>Накопится</b><span>Взнос</span>
-        ${snapshot.goals.map(g=>`<span>${esc(g.title)}</span><b data-edit-balance="${g.id}"></b>
-          <div>${amount('c'+g.id,s.contributions.find(c=>c.id===g.id)?.amount||'','Взнос: '+g.title)}</div>`).join('')}</div>
+      <details class="pots-movements" open><summary>Взносы и траты</summary>
+        <div class="forecast-edit-ledger">
+          <div class="forecast-edit-row forecast-edit-head"><span></span><b>Накопится</b><span>Взнос</span><span>Траты</span></div>
+          ${snapshot.goals.map(g=>`<div class="forecast-edit-row" data-edit-pot="${g.id}">
+            <span class="forecast-edit-name">${esc(g.title)}</span><b data-edit-balance="${g.id}"></b>
+            <div class="forecast-edit-field"><span>Взнос</span>${amount('c'+g.id,s.contributions.find(c=>c.id===g.id)?.amount||'','Взнос: '+g.title)}</div>
+            <div class="forecast-edit-field"><span>Траты</span><button type="button" class="pots-amount" data-toggle-payments="${g.id}" aria-expanded="false" aria-label="Траты: ${esc(g.title)}"></button></div>
+            <div class="forecast-payment-editor" hidden>
+              <div data-payment-list>${paymentsFor(s).filter(p=>p.id===g.id).map(p=>paymentRow(g,p)).join('')}</div>
+              <button type="button" class="confirm-cancel" data-add-payment>+ Оплата</button>
+            </div></div>`).join('')}
+        </div>
         <label>Дата взносов ${dateField('transfer',s.transferDate,s,'Дата взносов')}</label>
       </details>
       <details><summary>Доходы и расходы</summary><div class="forecast-input-grid">
         ${fields('Поступление 1','i0',s.income[0])}${fields('Поступление 2','i1',s.income[1])}
         ${fields('Обязательные','m',s.mandatory)}${fields('На жизнь','l',s.living)}
-      </div></details>
-      <details class="pots-movements"><summary>Оплата из кубышки</summary>
-        <label>Кубышка <select name="pot" aria-label="Кубышка для оплаты"><option value="">Не запланирована</option>
-        ${snapshot.goals.map(g=>`<option value="${g.id}" ${s.payment?.id===g.id?'selected':''}>${esc(g.title)}</option>`).join('')}</select></label>
-        ${fields('Оплата','w',s.payment??{amount:0,date:s.end})}</details>`,'Сохранить черновик',async f=>{
-      const next=read(f);
-      if(Number(f.get('aw'))>0&&!next.payment) throw new Error('Выберите кубышку для оплаты.');
-      plan[i]=next;
+      </div></details>`,'Сохранить черновик',async f=>{
+      plan[i]=read(f);
       snapshot=await call('/v1/forecast/draft','PUT',{revision,plan});
       flash('Черновик сохранён');
     });
     function update() {
-      const next=plan.map((period,j)=>j===i?read(new FormData(form)):period);
+      const edited=read(new FormData(form));
+      const next=plan.map((period,j)=>j===i?edited:period);
       const {balances}=forecast(next,snapshot.goals).rows[i];
       form.querySelector('[data-edit-total]').textContent=rub(Object.values(balances).reduce((a,b)=>a+b,0));
       for(const cell of form.querySelectorAll('[data-edit-balance]')) cell.textContent=rub(balances[cell.dataset.editBalance]);
+      for(const cell of form.querySelectorAll('[data-toggle-payments]')){
+        const total=edited.payments.filter(p=>p.id===Number(cell.dataset.togglePayments)).reduce((sum,p)=>sum+p.amount,0);
+        cell.textContent=total?rub(total):'—';
+      }
     }
+    function add(row){
+      if(form.querySelectorAll('[data-pay-key]').length>=50){
+        form.querySelector('.pots-error').textContent='До 50 оплат в одном спринте.';return;
+      }
+      const g=snapshot.goals.find(g=>g.id===Number(row.dataset.editPot));
+      row.querySelector('[data-payment-list]').insertAdjacentHTML('beforeend',paymentRow(g));
+      form.refreshAmounts();update();
+    }
+    form.addEventListener('click',event=>{
+      const toggle=event.target.closest('[data-toggle-payments]');
+      if(toggle){
+        const row=toggle.closest('[data-edit-pot]'), editor=row.querySelector('.forecast-payment-editor');
+        editor.hidden=!editor.hidden;
+        toggle.setAttribute('aria-expanded',String(!editor.hidden));
+        if(!editor.hidden&&!row.querySelector('[data-pay-key]'))add(row);
+        return;
+      }
+      const plus=event.target.closest('[data-add-payment]');
+      if(plus){add(plus.closest('[data-edit-pot]'));return;}
+      const remove=event.target.closest('[data-remove-payment]');
+      if(remove){remove.closest('[data-pay-key]').remove();update();}
+    });
     form.oninput=update;update();
   }
   function editTemplate(half){

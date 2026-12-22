@@ -60,6 +60,48 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
 }
 
 
+test('edit per-pot expenses with several dates in one sprint and save draft',async({page})=>{
+  await page.setViewportSize({width:320,height:820});
+  await page.goto('/design/preview.html?pots=1&theme=ember');
+  await page.locator('#pots-home').click();
+  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  const first=page.locator('.forecast-periods details').first();
+  await first.locator('summary').click();
+  await first.getByRole('button',{name:'Изменить спринт'}).click();
+  const dialog=page.getByRole('dialog',{name:/Спринт/});
+  await dialog.getByRole('button',{name:'Траты: Стоматология',exact:true}).click();
+  await dialog.getByRole('button',{name:'Сумма оплаты: Стоматология',exact:true}).click();
+  await page.keyboard.type('3000');
+  await page.locator('#pad-ok').click();
+  const tooth=dialog.locator('[data-edit-pot]').filter({hasText:'Стоматология'});
+  const firstDate=tooth.locator('input[type=date]').first();
+  const early=await firstDate.getAttribute('min');
+  await firstDate.fill(early);
+  await tooth.getByRole('button',{name:'+ Оплата',exact:true}).click();
+  await tooth.getByRole('button',{name:'Сумма оплаты: Стоматология',exact:true}).last().click();
+  await page.keyboard.type('4000');
+  await page.locator('#pad-ok').click();
+  await expect(tooth.getByRole('button',{name:'Траты: Стоматология',exact:true})).toHaveText(/7\s000/);
+  await dialog.getByRole('button',{name:'Траты: Отпуск',exact:true}).click();
+  await dialog.getByRole('button',{name:'Сумма оплаты: Отпуск',exact:true}).click();
+  await page.keyboard.type('2000');
+  await page.locator('#pad-ok').click();
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await dialog.getByRole('button',{name:'Сохранить черновик'}).click();
+  await expect(dialog).toBeHidden();
+  await expect(first).toContainText(/−7\s000/);
+  await expect(first).toContainText(/−2\s000/);
+  await first.getByRole('button',{name:'Изменить спринт'}).click();
+  await expect(dialog.getByRole('button',{name:'Траты: Стоматология',exact:true})).toHaveText(/7\s000/);
+  await dialog.getByRole('button',{name:'Траты: Стоматология',exact:true}).click();
+  await expect(tooth.locator('[data-pay-key]')).toHaveCount(2);
+  await expect(tooth.locator('input[type=date]').first()).toHaveValue(early);
+  await tooth.getByRole('button',{name:'Удалить оплату: Стоматология'}).last().click();
+  await expect(tooth.getByRole('button',{name:'Траты: Стоматология',exact:true})).toHaveText(/3\s000/);
+  await dialog.getByRole('button',{name:'Сохранить черновик'}).click();
+  await expect(first).toContainText(/−3\s000/);
+});
+
 test('forecast date is a separate line with the production stylesheet scope',async({page})=>{
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.locator('#pots-home').click();
@@ -87,7 +129,7 @@ test('forecast date is a separate line with the production stylesheet scope',asy
 test('forecast shows an existing balance, and an unfunded pot only in its planned sprint',async({page})=>{
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.evaluate(async()=>{
-    const {installForecastView}=await import('/ui/forecast-view.mjs?v=8');
+    const {installForecastView}=await import('/ui/forecast-view.mjs?v=9');
     const {emptyForecast,forecast}=await import('/shared/forecast.mjs');
     const goals=[{id:1,title:'Без цели',balance:0,target:0},{id:2,title:'Зубы',balance:29700,target:0},
       {id:3,title:'Подушка',balance:44000,target:44000}];
@@ -118,7 +160,7 @@ test('forecast movements show planned deposits and pot payments, including skipp
   await page.setViewportSize({width:320,height:820});
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.evaluate(async()=>{
-    const {installForecastView}=await import('/ui/forecast-view.mjs?v=8');
+    const {installForecastView}=await import('/ui/forecast-view.mjs?v=9');
     const {emptyForecast,forecast}=await import('/shared/forecast.mjs');
     const goals=[{id:2,title:'Зубы',balance:20000,target:100000},{id:3,title:'Подушка',balance:44000,target:200000}];
     const active=emptyForecast({year:2026,month:12,half:1},goals);

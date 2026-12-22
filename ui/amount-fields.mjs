@@ -12,22 +12,22 @@ export function prepareAmounts(dialog, title) {
   const pad = document.getElementById('pad-overlay');
   const home = pad.parentElement;
   const form = dialog.querySelector('form');
+  const bound=new WeakSet();
   const refresh = () => {
     for (const button of form.querySelectorAll('[data-amount]')) {
       const field = form.elements[button.dataset.amount];
       button.value = field.value;
       button.textContent = field.value ? rubles.format(Number(field.value)) + ' ₽' : '—';
+      if(bound.has(button))continue;
+      bound.add(button);
+      button.addEventListener('click', () => dialog.append(pad));
+      bindAmountPad(button, title, () => button.getAttribute('aria-label'), value => {
+        field.value = value;
+        refresh();
+        field.dispatchEvent(new Event('input',{bubbles:true}));
+      });
     }
   };
-  for (const button of form.querySelectorAll('[data-amount]')) {
-    button.addEventListener('click', () => dialog.append(pad));
-    bindAmountPad(button, title, () => button.getAttribute('aria-label'), value => {
-      const field = form.elements[button.dataset.amount];
-      field.value = value;
-      refresh();
-      field.dispatchEvent(new Event('input',{bubbles:true}));
-    });
-  }
   dialog.onkeydown = event => {
     if (event.key === 'Escape' && pad.parentElement === dialog && !pad.classList.contains('hidden')) {
       event.preventDefault();

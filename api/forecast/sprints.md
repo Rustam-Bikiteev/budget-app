@@ -47,3 +47,6 @@ await supabase.rpc('budget_forecast_sprint', {
 ```sh
 node --test tests/budget-forecast-sprints.test.cjs
 ```
+
+После `multiple-payments.sql` `paymentForecast` может быть массивом оплат вместо
+старого объекта. Старые опубликованные строки не меняются; клиент читает оба формата.

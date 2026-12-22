@@ -1,7 +1,7 @@
-import {amountField,prepareAmounts,goalCaption,goalFields,bindGoalClear} from './amount-fields.mjs?v=2';
+import {amountField,prepareAmounts,goalCaption,goalFields,bindGoalClear} from './amount-fields.mjs?v=3';
 import {esc} from '../shared/core.js';
 import {periodRange} from '../shared/domain.mjs';
-import {installForecastView} from './forecast-view.mjs?v=8';
+import {installForecastView} from './forecast-view.mjs?v=9';
 
 const rubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2,minimumFractionDigits:0});
 const money=n=>rubles.format(Number(n)||0);
@@ -42,10 +42,11 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     const {projection,unavailable}=state.sprintLinks??{};
     const rolled=total(sprintTargets());
     panel.hidden=!projection&&!unavailable&&!rolled;
+    const payments=Array.isArray(projection?.paymentForecast)?projection.paymentForecast:projection?.paymentForecast?[projection.paymentForecast]:[];
     const fields=[
       ['Поступления',projection?.plannedIncome],['Платежи',projection?.mandatoryPlan],['На жизнь',projection?.livingPlan],
       ['В кубышки',rolled],
-      ...(projection?.paymentForecast?[['Из кубышки',projection.paymentForecast.amount]]:[]),
+      ...(payments.length?[['Из кубышек',total(payments)]]:[]),
     ];
     panel.innerHTML=projection?'<summary>План спринта</summary><dl>'+fields.map(([title,value])=>
       `<div><dt>${title}</dt><dd>${money(value)}</dd></div>`).join('')+'</dl>':

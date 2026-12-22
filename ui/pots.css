@@ -123,3 +123,20 @@ button.forecast-goal{width:100%;font:inherit;text-align:left;cursor:pointer}
 .forecast-ledger [data-movements]{gap:3px}
 .forecast-ledger .forecast-payment{color:var(--text)}
 .forecast-ledger [data-movement] small{display:block;color:var(--muted);font-size:.77rem;line-height:1.15}
+
+.forecast-edit-ledger{display:grid;gap:6px;margin:6px 0 10px;font-size:.875rem;min-width:0}
+.forecast-edit-row{display:grid;grid-template-columns:minmax(0,1.1fr) repeat(3,minmax(0,1fr));align-items:center;gap:5px;border-bottom:1px solid var(--border);padding-block:5px;min-width:0}
+.forecast-edit-row>*{min-width:0;overflow-wrap:anywhere}
+.forecast-edit-row>b,.forecast-edit-head>:not(:first-child){text-align:right}
+.forecast-edit-head{color:var(--muted)}
+.forecast-edit-field>span{display:none}
+.forecast-payment-editor{grid-column:1/-1;display:grid;gap:6px;padding:8px;border:1px solid var(--border);border-radius:8px}
+.forecast-payment-editor[hidden]{display:none}
+.forecast-payment-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 32px;gap:5px;align-items:center;margin-bottom:5px}
+.forecast-payment-row input[type=date]{min-width:0;padding-inline:3px}
+.forecast-payment-row .pots-quiet{padding-inline:0}
+@media (max-width:420px){
+  .forecast-edit-head{display:none}
+  .forecast-edit-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;padding-block:8px}
+  .forecast-edit-field>span{display:block;color:var(--muted);font-size:.77rem;margin-bottom:3px}
+}

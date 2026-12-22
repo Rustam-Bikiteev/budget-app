@@ -110,9 +110,10 @@
           "living": {"$ref": "#/components/schemas/Flow"},
           "transferDate": {"type": "string", "format": "date"},
           "contributions": {"type": "array", "items": {"$ref": "#/components/schemas/Contribution"}},
-          "payment": {"oneOf": [{"$ref": "#/components/schemas/Payment"}, {"type": "null"}]}
+          "payment": {"oneOf": [{"$ref": "#/components/schemas/Payment"}, {"type": "null"}]},
+          "payments": {"type": "array", "maxItems": 50, "items": {"$ref": "#/components/schemas/Payment"}}
         },
-        "required": ["year", "month", "half", "start", "end", "income", "mandatory", "living", "transferDate", "contributions", "payment"],
+        "required": ["year", "month", "half", "start", "end", "income", "mandatory", "living", "transferDate", "contributions"],
         "additionalProperties": false
       },
       "Plan": {

@@ -13,7 +13,7 @@ test('forecast gateway + SQL grants + preserved legacy opening, over local HTTP'
   await db.exec(read('tests/fixtures/budget-auth.sql'));
   await db.exec('CREATE ROLE service_role NOLOGIN');
   for(const name of ['supabase/migrations/001_households.sql','supabase/migrations/003_savings_adjustment.sql',
-    'api/pots/install.sql','api/pots/funding.sql','api/pots/contributions.sql','api/pots/goals.sql','api/pots/goals-allow-opening-edit.sql','api/pots/goal-balance.sql','api/pots/reset-opening.sql','api/forecast/install.sql','api/forecast/access.sql','api/forecast/sprints.sql','api/family-read/install.sql','api/pots/family-snapshot.sql','api/pots/plan-rollover.sql','api/pots/family-snapshot-rollover.sql','api/pots/contribution-batch.sql','api/forecast/templates.sql','api/forecast/pot-balance-access.sql']) await db.exec(read(name));
+    'api/pots/install.sql','api/pots/funding.sql','api/pots/contributions.sql','api/pots/goals.sql','api/pots/goals-allow-opening-edit.sql','api/pots/goal-balance.sql','api/pots/reset-opening.sql','api/forecast/install.sql','api/forecast/access.sql','api/forecast/sprints.sql','api/forecast/multiple-payments.sql','api/family-read/install.sql','api/pots/family-snapshot.sql','api/pots/plan-rollover.sql','api/pots/family-snapshot-rollover.sql','api/pots/contribution-batch.sql','api/forecast/templates.sql','api/forecast/pot-balance-access.sql']) await db.exec(read(name));
   const owner='00000000-0000-0000-0000-000000000001', other='00000000-0000-0000-0000-000000000002', a=randomUUID(), b=randomUUID();
   await db.query("INSERT INTO public.households(id,name) VALUES($1,'A'),($2,'B')",[a,b]);
   await db.query("INSERT INTO public.household_members VALUES($1,$2,'owner'),($3,$4,'owner')",[a,owner,b,other]);
@@ -207,6 +207,16 @@ test('forecast gateway + SQL grants + preserved legacy opening, over local HTTP'
   assert.equal(newGoal[0],200);
   assert.equal(newGoal[1].goal.balance,1000);
   assert.equal(newGoal[1].goal.opening_balance,1000);
+  const live=(await ask(viewer))[1], multi=structuredClone(live.active), periodMulti=multi[0];
+  periodMulti.payment=null;
+  periodMulti.payments=[{id:1,amount:100,date:periodMulti.start},{id:newGoal[1].goal.id,amount:500,date:periodMulti.end}];
+  const savedMulti=await ask(writer,'PUT','/draft',{revision:live.revision,plan:multi});
+  assert.equal(savedMulti[0],200);
+  assert.equal((await ask(writer,'POST','/apply',{revision:savedMulti[1].revision}))[0],200);
+  const newResult=(await ask(viewer))[1];
+  assert.deepEqual(newResult.active[0].payments,periodMulti.payments);
+  assert.deepEqual(newResult.result.rows[0].paymentResults.map(p=>p.paid),[100,500]);
+  assert.deepEqual((await db.query('SELECT id,saved,revision FROM public.months WHERE household_id=$1 ORDER BY id',[a])).rows,prior);
   await db.query('DELETE FROM public.household_members WHERE household_id=$1 AND user_id=$2',[a,owner]);
   assert.deepEqual(await ask(writer),[401,{error:'unauthenticated'}]);
 

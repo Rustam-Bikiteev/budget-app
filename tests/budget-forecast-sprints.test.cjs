@@ -98,8 +98,13 @@ test('forecast apply atomically publishes six plan-only sprints with member-scop
   assert.equal((await sql('SELECT count(*)::int AS num FROM budget_forecast_private.sprints')).rows[0].num,6);
   assert.deepEqual(await snapshot(),legacy);
 
+  await db.exec(read('api/forecast/multiple-payments.sql'));
+  assert.deepEqual((await browser(house,last.start)).paymentForecast,{id:inputs.goals[0].id,amount:42,date:last.end});
+  assert.deepEqual(await snapshot(),legacy);
   await db.exec("SET test.forecast_day='2026-12-26'");
   const next=await inp(), rolling=make(next,20000), newStart=rolling[0].start;
+  rolling[0].payments=[{id:inputs.goals[0].id,amount:100,date:rolling[0].start},
+    {id:inputs.goals[0].id,amount:200,date:rolling[0].end}];
   assert.equal(newStart,'2027-01-10');
   assert.equal((await write(token('draft',{revision:3,plan:rolling}),next,newStart)).revision,4);
   // An existing legacy period changes between drafting and apply: baseline rejection.
@@ -112,6 +117,7 @@ test('forecast apply atomically publishes six plan-only sprints with member-scop
   assert.equal((await write(token('apply',{revision:5}),revised,newStart)).revision,6);
   assert.equal((await browser(house,start)).revision,3);
   assert.equal((await browser(house,newStart)).potTargets[0].amount,20000);
+  assert.deepEqual((await browser(house,newStart)).paymentForecast,rolling[0].payments);
   assert.equal((await browser(house,rolling.at(-1).start)).revision,6);
   assert.equal((await sql('SELECT count(*)::int AS num FROM budget_forecast_private.sprints')).rows[0].num,7);
   assert.deepEqual(await snapshot(),legacy);
