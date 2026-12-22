@@ -29,7 +29,7 @@ test('goal metadata and exact, idempotent family-scoped pot transfers leave actu
   await sql("INSERT INTO public.entries(household_id,month_id,type,category,name,planned,actual) VALUES($1,$2,'planned','general','Existing expense',500,225.38)",[a,aMonth]);
   for(const id of [a,b]) await asRole('service_role',()=>scalar(
     "SELECT public.budget_pots_init($1,'2020-01-10') AS value",[id]));
-  for(const name of ['api/pots/funding.sql','api/pots/contributions.sql','api/pots/goals.sql','api/pots/goals-allow-opening-edit.sql','api/pots/goal-balance.sql'])
+  for(const name of ['api/pots/funding.sql','api/pots/contributions.sql','api/pots/goals.sql','api/pots/goals-allow-opening-edit.sql','api/pots/goal-balance.sql','api/pots/reset-opening.sql'])
     await db.exec(read(name));
   const history=()=>scalar(`SELECT jsonb_build_object(
     'months',(SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM public.months m),
@@ -117,6 +117,15 @@ test('goal metadata and exact, idempotent family-scoped pot transfers leave actu
   assert.equal((await member(a,'transfer',{from:2,to:3,amount:44500})).from_balance,500);
   assert.deepEqual(await member(a,'set_opening',{id:2,expected_opening_balance:1000,opening_balance:0}),{error:'insufficient_pot_balance'});
   assert.equal((await list(a))[1].balance,500);
+  const reset={id:2,expected_opening_balance:1000,opening_balance:0},resetKey=randomUUID();
+  assert.deepEqual(await member(a,'reset_opening',{...reset,opening_balance:1}),{error:'invalid_payload'});
+  const resetReceipt=await member(a,'reset_opening',reset,resetKey);
+  assert.equal(resetReceipt.goal.balance,500);
+  assert.equal(resetReceipt.goal.opening_balance,0);
+  assert.deepEqual(await member(a,'reset_opening',reset,resetKey),resetReceipt);
+  assert.deepEqual(await member(a,'reset_opening',reset),{error:'revision_conflict'});
+  assert.equal((await list(a))[1].balance,500);
+  assert.equal((await list(a))[1].opening_balance??0,0);
   assert.deepEqual(await history(),legacy);
   await pickUser(bob);
   assert.deepEqual(await member(a,'transfer',move,request),{error:'not_member'});

@@ -13,7 +13,7 @@ test('forecast gateway + SQL grants + preserved legacy opening, over local HTTP'
   await db.exec(read('tests/fixtures/budget-auth.sql'));
   await db.exec('CREATE ROLE service_role NOLOGIN');
   for(const name of ['supabase/migrations/001_households.sql','supabase/migrations/003_savings_adjustment.sql',
-    'api/pots/install.sql','api/pots/funding.sql','api/pots/contributions.sql','api/pots/goals.sql','api/pots/goals-allow-opening-edit.sql','api/pots/goal-balance.sql','api/forecast/install.sql','api/forecast/access.sql','api/forecast/sprints.sql','api/family-read/install.sql','api/pots/family-snapshot.sql','api/pots/plan-rollover.sql','api/pots/family-snapshot-rollover.sql','api/pots/contribution-batch.sql','api/forecast/templates.sql','api/forecast/pot-balance-access.sql']) await db.exec(read(name));
+    'api/pots/install.sql','api/pots/funding.sql','api/pots/contributions.sql','api/pots/goals.sql','api/pots/goals-allow-opening-edit.sql','api/pots/goal-balance.sql','api/pots/reset-opening.sql','api/forecast/install.sql','api/forecast/access.sql','api/forecast/sprints.sql','api/family-read/install.sql','api/pots/family-snapshot.sql','api/pots/plan-rollover.sql','api/pots/family-snapshot-rollover.sql','api/pots/contribution-batch.sql','api/forecast/templates.sql','api/forecast/pot-balance-access.sql']) await db.exec(read(name));
   const owner='00000000-0000-0000-0000-000000000001', other='00000000-0000-0000-0000-000000000002', a=randomUUID(), b=randomUUID();
   await db.query("INSERT INTO public.households(id,name) VALUES($1,'A'),($2,'B')",[a,b]);
   await db.query("INSERT INTO public.household_members VALUES($1,$2,'owner'),($3,$4,'owner')",[a,owner,b,other]);
@@ -190,6 +190,15 @@ test('forecast gateway + SQL grants + preserved legacy opening, over local HTTP'
   assert.equal(opened[1].goal.opening_balance,5000);
   assert.deepEqual((await db.query('SELECT id,saved,revision FROM public.months WHERE household_id=$1 ORDER BY id',[a])).rows,prior);
   assert.equal((await ask(viewer))[1].goals[0].balance,63000);
+  const reset={action:'reset_opening',data:{id:1,expected_opening_balance:5000,opening_balance:0}};
+  const resetKey=randomUUID();
+  assert.equal((await ask(manager,'POST','',reset,'/pots/goals'))[0],403);
+  const resetResult=await ask(rest,'POST','',reset,'/pots/goals',resetKey);
+  assert.equal(resetResult[0],200);
+  assert.equal(resetResult[1].goal.balance,63000);
+  assert.equal(resetResult[1].goal.opening_balance,0);
+  assert.deepEqual(await ask(rest,'POST','',reset,'/pots/goals',resetKey),resetResult);
+  assert.deepEqual((await db.query('SELECT id,saved,revision FROM public.months WHERE household_id=$1 ORDER BY id',[a])).rows,prior);
 
   const initialGoal={action:'create',data:{title:'Новая',opening_balance:1000}};
   assert.equal((await ask(manager,'POST','',initialGoal,'/pots/goals'))[0],403);

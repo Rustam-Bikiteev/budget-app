@@ -155,6 +155,21 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   // Reset is a local input action until explicitly saved; cancellation leaves the balance unchanged.
   await page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true}).click();
   await expect(deposit.getByRole('button',{name:'Стартовая сумма',exact:true})).toHaveText(/5\s000/);
+  // A reset changes only opening metadata; no contribution and no subtraction.
+  await page.evaluate(({house})=>{
+    const f=window.cloudTest,pot=f.potFunding[house][1].pots[0];
+    pot.opening_balance=0;
+    f.replies.push({name:'budget_pots_goal_write',data:{goal:pot,previous_opening_balance:5000,previous_balance:63000}});
+  },{house});
+  page.once('dialog',d=>d.accept());
+  await deposit.getByRole('button',{name:'Сбросить без изменения остатка'}).click();
+  await expect(deposit).toBeHidden();
+  await expect(page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true})).toContainText(/63\s000/);
+  const reset=await page.evaluate(()=>window.cloudTest.fixture.calls.find(c=>c.rpc==='budget_pots_goal_write'&&c.args.p_action==='reset_opening'));
+  expect(reset.args.p_data).toEqual({id:1,expected_opening_balance:5000,opening_balance:0});
+  await page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true}).click();
+  await expect(deposit.getByRole('button',{name:'Стартовая сумма',exact:true})).toHaveText(/0\s₽/);
+  await expect(deposit.getByRole('button',{name:'Сбросить без изменения остатка'})).toHaveCount(0);
   await deposit.getByText('Корректировка остатка',{exact:true}).click();
   await deposit.getByRole('button',{name:'Обнулить',exact:true}).click();
   await expect(deposit.getByRole('button',{name:'Уже накоплено'})).toHaveText(/0\s₽/);

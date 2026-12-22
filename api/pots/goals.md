@@ -2,7 +2,7 @@
 
 `goals.sql` устанавливается после `api/pots/install.sql` и совместим с
 `funding.sql` и `contributions.sql`. Он не инициализирует кубышки и не
-переносит данные сам. Следом применяются `goals-allow-opening-edit.sql` и `goal-balance.sql`.
+переносит данные сам. Следом применяются `goals-allow-opening-edit.sql` и `goal-balance.sql`, затем `reset-opening.sql`.
 Сначала проверять на изолированной базе.
 
 С сессией Budget участник семьи читает список через
@@ -19,6 +19,7 @@
 | --- | --- | --- |
 | `create` | `{title,target?,due?,opening_balance?}` | `{goal:{id,title,balance,target,due}}`, новое со стартовой суммой (по умолчанию ноль) |
 | `edit` | `{id,title?,target?,due?}` с хотя бы одним изменением | `{goal:{id,title,balance,target,due}}`; отсутствующие поля не меняются |
+| `reset_opening` | `{id,expected_opening_balance,opening_balance:0}` | Обнуляет старт без вычитания из остатка; прежний факт и история сохранены. |
 | `set_opening` | `{id,expected_opening_balance,opening_balance}` | `{goal,previous_opening_balance,previous_balance}`; к остатку добавляется разница стартовых сумм. |
 | `adjust_balance` | `{id,expected_balance,balance}` | `{goal,previous_balance}`; корректировка текущего остатка без взноса или расхода. |
 | `transfer` | `{from,to,amount}` | `{transfer_id,from,to,amount,from_balance,to_balance}` |

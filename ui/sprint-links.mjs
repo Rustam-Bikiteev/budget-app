@@ -310,6 +310,7 @@ export function installSprintLinks({state,storage,refresh,flash}) {
         ${amountField('opening',opening,'Стартовая сумма')}
         <small data-opening-preview hidden></small>
         <button type="button" class="confirm-cancel" data-update-opening>Сохранить стартовую сумму</button>
+        ${opening>0?'<button type="button" class="pots-quiet" data-reset-opening>Сбросить без изменения остатка</button>':''}
       </section>
       <details class="linked-pot-section"><summary>Корректировка остатка</summary>
         <div class="pots-goal-field"><span>Уже накоплено</span>${amountField('balance',pot.balance,'Уже накоплено')}</div>
@@ -373,8 +374,13 @@ export function installSprintLinks({state,storage,refresh,flash}) {
       const amount=readAmount('opening');
       if(!valid(amount)){hint.textContent='Проверьте стартовую сумму.';return;}
       if(amount===opening){dialog.close();return;}
-      if(Number(pot.balance)+amount-opening<0){hint.textContent='Стартовую сумму нельзя уменьшить настолько: остаток станет отрицательным.';return;}
+      if(Number(pot.balance)+amount-opening<0){hint.textContent='Остаток станет отрицательным. Чтобы обнулить только стартовую сумму, нажмите «Сбросить без изменения остатка».';return;}
       write(()=>storage.writePotGoal('set_opening',{id:pot.id,expected_opening_balance:opening,opening_balance:amount}),'Стартовая сумма сохранена');
+    };
+    const resetOpening=form.querySelector('[data-reset-opening]');
+    if(resetOpening)resetOpening.onclick=()=>{
+      if(!window.confirm(`Стартовая сумма станет 0 ₽. Накоплено останется ${money(pot.balance)}. Сбросить?`))return;
+      write(()=>storage.writePotGoal('reset_opening',{id:pot.id,expected_opening_balance:opening,opening_balance:0}),'Стартовая сумма сброшена');
     };
     form.querySelector('[data-zero]').onclick=()=>{form.elements.balance.value='0';draw();};
     form.querySelector('[data-update-balance]').onclick=()=>{
