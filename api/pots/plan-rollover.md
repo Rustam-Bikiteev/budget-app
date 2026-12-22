@@ -29,4 +29,4 @@ p_cutover,p_expected_opening,p_month,p_amount,p_expected_revision)` один
 удалить старой операцией, поскольку это уничтожило бы связь с подтверждённым
 переносом. По завершении действующего спринта резерв сохраняется в истории.
 
-Проверка с 29 700 ₽ и 52 600 ₽: `node --test tests/budget-pots-plan-rollover.test.cjs`.
+Проверка атомарного переноса на fixture: `node --test tests/budget-pots-plan-rollover.test.cjs`.

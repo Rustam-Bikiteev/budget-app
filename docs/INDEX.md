@@ -38,7 +38,7 @@
 | HTTP API v1, `/purchases`, `/amounts`, сводка, скоупы | `api/budget-v1.mjs`, `api/postgrest.mjs`, `api/assistant-access.mjs`, `docs/budget-api-v1.openapi.json` | `createBudgetApi`, `createPostgrestStore`, `createAssistantAccess` (временные ключи) |
 | Пробное облачное развёртывание API | `api/staging/index.mjs`, `api/staging/setup.mjs`, `api/staging/grants.sql` | Edge Function только для отдельного тестового Supabase, не входит в Pages |
 | Семейный API только на чтение | `api/family-read/index.mjs`, `api/family-read/install.sql` | `GET /v1/snapshot`; одна привязка семьи, временный ключ, общие формулы |
-| HTTP-прогноз и быстрый браузерный read RPC | `api/forecast/gateway.mjs`, `http.mjs`, `member-read.sql`, `storage/supabase.mjs`, `install.sql`, `access.sql` в той же папке; `shared/forecast.mjs` | `createForecastHttp`, `budget_forecast_store`, `budget_member_forecast_read`, `prefetchForecast`, [контракт](../api/forecast/README.md), `budget-forecast-http.test.cjs` |
+| HTTP-прогноз и быстрый браузерный read RPC | `api/forecast/gateway.mjs`, `api/forecast/member-gateway.mjs`, `http.mjs`, `member-read.sql`, `storage/supabase.mjs`, `install.sql`, `access.sql` в той же папке; `shared/forecast.mjs` | `createForecastHttp`, `budget_forecast_store`, `budget_member_forecast_read`, `prefetchForecast`, [контракт](../api/forecast/README.md), `budget-forecast-http.test.cjs` |
 | Связь реальных спринтов с планом и движениями кубышек | `api/forecast/sprints.sql`, `api/forecast/member-sprint-links.sql`, `api/forecast/multiple-payments.sql`, `api/pots/funding.sql`, `contributions.sql`, `family-snapshot.sql`; `ui/sprint-links.mjs`, `storage/supabase.mjs` | `budget_member_sprint_links`, `budget_forecast_sprint`, `budget_pots_funding_write`, `budget_pots_contribution_write`; `budget-forecast-sprints.test.cjs`, `budget-pots-{funding,contributions}.test.cjs`, `e2e/sprint-links.spec.cjs` |
 | Пакетный план и факт взносов за выбранный спринт | `api/pots/contribution-batch.sql`, `ui/sprint-links.mjs`, `storage/supabase.mjs` | `budget_pots_contribution_batch`, `openBatch`; `budget-pots-contribution-batch.test.cjs`, `e2e/sprint-links.spec.cjs` |
 | Перенос будущего плана и управление целями | `api/pots/plan-rollover.sql`, `goals.sql`, `goals-allow-opening-edit.sql`, `goal-balance.sql`, `reset-opening.sql`, `api/forecast/pot-balance-access.sql`, `family-snapshot-rollover.sql`, `cutover-preflight.sql` | `budget_pots_init_with_legacy_plan`, `budget_pots_goal_write`, `openPot`; `budget-pots-goals.test.cjs`; [порядок переноса](pots-production-cutover.md) |
@@ -64,6 +64,7 @@
 | Годовой прогноз кубышек и демо | `design/forecast-model.mjs`, `ui/forecast-view.mjs`, `design/demo.js` | `seedForecast`, `forecast`, `createForecastApi`; `forecast-demo.test.cjs`, `e2e/forecast-demo.spec.cjs` |
 | HTML-отчёт прогноза накоплений | `ui/forecast-report.mjs`, `ui/forecast-view.mjs` | `forecastReportModel`, `forecastReportHtml`, `openForecastReport`; `forecast-report.test.cjs`, `e2e/forecast-demo.spec.cjs` |
 | Шаблоны и годовой прогноз | `api/forecast/templates.sql`, `api/forecast/http.mjs`, `shared/forecast.mjs`, `ui/forecast-view.mjs` | `rollingForecast`, `normalizeSprintTemplate`, `editTemplate`; `forecast-rolling.test.cjs`, `forecast-annual.test.cjs`, `api/forecast/annual.sql`, `annualHorizon`, `annualRows`, `e2e/forecast-demo.spec.cjs` |
+| Резервный экспорт и восстановление | `scripts/family-backup.cjs`, `supabase/migration-order.json` | `query`, `seal`, `verify`; `family-backup.test.cjs` |
 | Проверки, CI, выпуск Pages | `package.json`, `package-lock.json`, `playwright.config.cjs`, `.github/workflows/pages.yml`, `tests/package-pages.cjs`, `supabase/migration-order.json` | `check`, `checks`, `package`, `deploy`; artifact `_site/` |
 | Локальный запуск без Supabase | `tests/e2e/server.cjs`, `design/preview.html`, `design/demo.js` | loopback `127.0.0.1:8138`; preview в памяти |
 
@@ -84,7 +85,7 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 | Изоляция семейного API, снимок и сверка формул | `budget-family-read.test.cjs` | `api/family-read/`, тестовые семьи и ACL в PGlite |
 | Изоляция семейной записи, повторы, ревизии и защитные ответы | `budget-family-write.test.cjs` | `api/family-write/`, тестовые семьи и ACL в PGlite |
 | Частые операции API: область доступа, отмена, атомарность, квитанции | `budget-family-actions.test.cjs` | `api/family-actions/`, синтетические записи и роли в PGlite |
-| SQL cutover кубышек, кандидат | `api/pots/install.sql`, `tests/budget-pots-cutover.test.cjs` | `budget_pots_init`, `budget_pots_list` |
+| SQL cutover кубышек | `api/pots/install.sql`, `tests/budget-pots-cutover.test.cjs` | `budget_pots_init`, `budget_pots_list` |
 | Суммы, перенос и списания кубышек, условия релиза | `savings-release-gate.test.cjs`, [условия выпуска](savings-release-gate.md) | `design/pots-model.mjs`, `shared/domain.mjs` |
 | Резервная копия, шифрование, восстановление | `family-backup.test.cjs` | `scripts/family-backup.cjs`, `supabase/migration-order.json` |
 | Единый порядок миграций и версия пакета Pages | `migration-order.test.cjs`, `pages-package.test.cjs` | `supabase/migration-order.json`, `tests/package-pages.cjs` |
@@ -123,7 +124,7 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
   запрет внешнего HTTP и всех WebSocket;
   сервер `tests/e2e/server.cjs`: localhost 8138, MIME `.js/.mjs`; SW заблокирован в основных UI-тестах.
 
-Пробелы: production Supabase/Auth/PostgREST/Realtime, конкурентные PostgreSQL connections,
+Пробелы полного автоматического покрытия: production Supabase/Auth/PostgREST/Realtime, конкурентные PostgreSQL connections,
 телефоны, офлайн/установка на телефонах. RLS проверяется локально в PostgreSQL PGlite.
 
 ## Документы: источник фактов
@@ -134,6 +135,9 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 | Карта владельца / запуск / проверка / выпуск / восстановление | [README.md](../README.md) |
 | Архитектура / формулы / storage / ограничения | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Дизайн / demo | [design/README.md](../design/README.md) |
+| Production API кубышек и прогноза | [api/forecast/README.md](../api/forecast/README.md) · [OpenAPI](../api/forecast/openapi.json) |
+| Браузерный прогноз / роли / read RPC | [forecast-member-ui.md](forecast-member-ui.md) |
+| Перенос legacy-накоплений | [pots-production-cutover.md](pots-production-cutover.md) |
 | Ревью выпуска / план | [RELEASE_REVIEW.md](RELEASE_REVIEW.md) |
 | Пилот / устройства | [FREE_PILOT.md](FREE_PILOT.md) |
 
