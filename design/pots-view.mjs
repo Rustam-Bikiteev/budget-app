@@ -1,5 +1,5 @@
 import { amountField as currency, prepareAmounts, goalCaption, goalFields, bindGoalClear } from '../ui/amount-fields.mjs?v=4';
-import { installForecastView } from '../ui/forecast-view.mjs?v=14';
+import { installForecastView } from '../ui/forecast-view.mjs?v=15';
 
 const fmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits:2 });
 const rup = value => fmt.format(value) + ' ₽';
@@ -24,7 +24,9 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
   document.getElementById('q-purchase-fields').append(gift);
   document.getElementById('saved-inp').disabled=true;
   const opened = new Map();
-  const forecast = installForecastView({panel,request:forecastRequest,onBack:render,afterApply:loadAll,flash,onEditGoal:editGoal});
+  const current=document.createElement('div'), forecastPanel=document.createElement('section');
+  current.id='demo-current-pots';forecastPanel.id='linked-forecast';panel.replaceChildren(current,forecastPanel);
+  const forecast=installForecastView({panel:forecastPanel,request:forecastRequest,afterApply:loadAll,flash});
 
   function card(p) {
     const progress = p.target ? Math.min(100, 100*p.balance/p.target) : null;
@@ -36,11 +38,11 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
     </button>`;
   }
   function render() {
-    if(forecast.visible){forecast.render();return;}
+    const currentOpen=current.querySelector('.forecast-goal-disclosure')?.open;
     const goals=model.list(), now=model.summary(state.monthId), mid=state.monthId, allocations=model.allocations(mid);
-    panel.innerHTML=`
+    current.innerHTML=`
       <div class="lilac-asset pots-total"><span>Всего накоплено</span><strong id="pots-total">${rup(goals.reduce((sum,p)=>sum+p.balance,0))}</strong>
-      <button type="button" class="pots-quiet forecast-open" data-forecast="open">План вперёд</button></div>
+      </div><details class="forecast-goal-disclosure" ${currentOpen?'open':''}><summary>Кубышки сейчас</summary>
       <div class="pots-heading"><h2>Кубышки</h2><button type="button" class="pots-quiet" data-action="add">+ Кубышка</button></div>
       <div class="pots-list">${goals.map(card).join('')}</div>
       <details class="pots-sprint" ${opened.get(mid)?'open':''}>
@@ -48,10 +50,11 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
         ${mid? `<div class="pots-sprint-inner"><table aria-label="Взносы в спринте"><thead><tr><th>Кубышка</th><th>План</th><th>Факт</th></tr></thead>
         <tbody>${allocations.map(x=>`<tr><th scope="row"><button type="button" class="pots-quiet pots-row-name" data-goal="${x.id}">${enc(x.title)}</button></th><td>${x.plan?rup(x.plan):'—'}</td><td><button type="button" data-goal="${x.id}" aria-label="Внести: ${enc(x.title)}" class="pots-quiet pots-row-fact">${x.actual?rup(x.actual):'<span aria-hidden="true">＋</span>'} ${status(x)}</button></td></tr>`).join('')}</tbody></table>
         <button type="button" data-action="allocate" class="pots-quiet">Изменить план</button></div>` : '<p class="pots-muted">Нет спринта</p>'}
-      </details>`;
-    panel.querySelector('details').addEventListener('toggle', e => {
+      </details></details>`;
+    current.querySelector('.pots-sprint').addEventListener('toggle', e => {
       if (e.currentTarget.isConnected) opened.set(mid,e.currentTarget.open);
     });
+    void forecast.open();
   }
   function summary() {
     const mid=state.monthId, total=model.summary(mid);
@@ -89,7 +92,7 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
         save(new FormData(form));
         dialog.close();
         await loadCurrentMonth();
-        if(forecast.visible)await forecast.reload();else render();
+        render();
         flash('Демо обновлено');
       } catch(error) {
         if (dialog.open) form.querySelector('.pots-error').textContent=error.message;
@@ -123,7 +126,7 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
     if(!p)return;
     const {form,refresh}=sheet(p.title,`
       ${goalFields(p)}
-      ${forecast.visible?'':`<label>Остаток${currency('balance',p.balance,'Фактический остаток')}</label>`}`,
+      <label>Остаток${currency('balance',p.balance,'Фактический остаток')}</label>`,
       f=>model.saveGoal(id,{title:f.get('title'),balance:f.get('balance')??p.balance,target:f.get('target'),due:f.get('due'),period:state.monthId}));
     bindGoalClear(form,refresh);
   }

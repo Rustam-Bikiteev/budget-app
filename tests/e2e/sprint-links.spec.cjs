@@ -30,6 +30,7 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   await expect(savedLink.locator('b')).toHaveCSS('font-size',await balance.evaluate(el=>getComputedStyle(el).fontSize));
   await expect(savedLink.locator('b')).toHaveCSS('font-weight',await balance.evaluate(el=>getComputedStyle(el).fontWeight));
   await savedLink.click();
+  await page.locator('.forecast-goal-disclosure>summary').click();
   await expect(page.getByText('Всего накоплено',{exact:true})).toHaveCount(2);
   await expect(page.locator('.lilac-asset.lilac-savings')).toBeHidden();
   await expect(page.locator('#linked-savings')).toContainText('Всего накоплено');
@@ -216,6 +217,7 @@ for(const [theme,width] of [['ember',320],['lilac',390]]) {
     await page.goto('/');
     if(theme==='ember')await expect(page.locator('html')).toHaveAttribute('data-palette','ember');
     await page.locator('.lilac-bottom-nav [data-page=savings]').click();
+    await page.locator('.forecast-goal-disclosure>summary').click();
     const card=page.locator('.linked-sprint-contributions');
     const status=page.locator('.linked-sprint-status');
     const cushion=page.getByRole('button',{name:'Открыть кубышку: Подушка',exact:true});

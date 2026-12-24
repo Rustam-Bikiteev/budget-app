@@ -16,6 +16,7 @@ for (const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await page.setViewportSize({width,height:850});
     await page.goto('/design/preview.html?pots=1&theme='+theme);
     await page.locator('#pots-home').click();
+    await page.locator('.forecast-goal-disclosure>summary').click();
     const card=name=>page.getByRole('button',{name:'Открыть кубышку: '+name});
     await expect(card('Машина').locator('progress')).toHaveCount(0);
     await expect(card('Стоматология')).toContainText(/58\s000/);
@@ -50,10 +51,16 @@ for (const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await enterAmount(page,'Факт: Стоматология',13500);
     await page.getByRole('button',{name:'Сохранить',exact:true}).click();
     await expect(card('Стоматология')).toContainText(/58\s000/);
+    const future=page.locator('.forecast-periods>details').first();
+    await future.locator('summary').click();
+    const predicted=future.locator('[data-balance="2"]');
+    await expect(predicted).toBeVisible();
+    const previous=Number((await predicted.innerText()).replace(/[^0-9]/g,''));
     await table.getByRole('button',{name:'Внести: Стоматология'}).click();
     await enterAmount(page,'Сумма взноса',1500);
     await page.getByRole('button',{name:'Внести',exact:true}).click();
     await expect(card('Стоматология')).toContainText(/59\s500/);
+    await expect.poll(async()=>Number((await predicted.innerText()).replace(/[^0-9]/g,''))).toBe(previous+1500);
     await expect(table.getByRole('row').filter({hasText:'Стоматология'}).getByRole('img',{name:'Взнос внесён'})).toBeVisible();
     await page.locator('.lilac-bottom-nav [data-page=home]').click();
     const before=await page.locator('#lilac-total-remaining').innerText();

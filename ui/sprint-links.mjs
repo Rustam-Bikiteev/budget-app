@@ -1,7 +1,7 @@
 import {amountField,prepareAmounts,goalCaption,goalFields,bindGoalClear} from './amount-fields.mjs?v=4';
 import {esc} from '../shared/core.js';
 import {periodRange} from '../shared/domain.mjs';
-import {installForecastView} from './forecast-view.mjs?v=14';
+import {installForecastView} from './forecast-view.mjs?v=15';
 
 const rubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2,minimumFractionDigits:0});
 const money=n=>rubles.format(Number(n)||0);
@@ -126,7 +126,7 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     let live=parent.querySelector('#linked-savings');
     if(!live){live=document.createElement('div');live.id='linked-savings';parent.prepend(live);}
     let forecastPanel=parent.querySelector('#linked-forecast');
-    if(!forecastPanel){forecastPanel=document.createElement('section');forecastPanel.id='linked-forecast';parent.prepend(forecastPanel);}
+    if(!forecastPanel){forecastPanel=document.createElement('section');forecastPanel.id='linked-forecast';live.after(forecastPanel);}
     const generation=storage.getContext().generation;
     if(forecastGeneration!==generation){
       forecastView?.close();forecastGeneration=generation;
@@ -137,28 +137,29 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     // Do not disable the legacy experience on a host that lacks the new writer.
     const active=pots.length>0&&!!recorded;
     if(!active)forecastView?.close();
-    const showForecast=active&&forecastView?.visible;
-    live.hidden=!active||showForecast;
-    forecastPanel.hidden=!showForecast;
+    live.hidden=!active;
+    forecastPanel.hidden=!active;
     for(const node of parent.children)if(node!==live&&node!==forecastPanel)node.hidden=active;
-    if(showForecast)return true;
     if(!active)return false;
-    storage.prefetchForecast?.();
+    if(!forecastView)forecastView=installForecastView({panel:forecastPanel,request:storage.forecastRequest,
+      afterApply:refresh,flash});
+    void forecastView.open();
     const values=recorded.contributions??[];
     const allocations=pots.map(p=>({...p,plan:Number(planned.find(x=>x.id===p.id)?.amount??0),
       actual:total(values.filter(x=>x.pot_id===p.id))}));
     const visiblePots=allocations.filter(p=>p.id!==1||p.title!=='Без цели'||pots.length===1||
       Number(p.balance)!==0||p.target>0||p.due||p.plan||p.actual);
     const open=live.querySelector('.pots-sprint')?.open;
+    const currentOpen=live.querySelector('.forecast-goal-disclosure')?.open;
     const {start,end}=periodRange(state.year,state.month,state.half);
     const scheduled=allocations.filter(p=>p.plan>0);
     const done=scheduled.filter(completed).length;
     const summary=scheduled.length?`${done} из ${scheduled.length} взносов`:'Нет плана взносов';
     live.innerHTML=`<div class="linked-pots-total"><span>Всего накоплено</span>
       <strong>${money(pots.reduce((sum,p)=>sum+Number(p.balance),0))}</strong>
-      <div class="linked-pot-tools"><button type="button" class="confirm-cancel" data-open-forecast>План вперёд</button>
-      <button type="button" class="confirm-cancel" data-manage="create">+ Кубышка</button>
-      ${pots.length>1?`<button type="button" class="confirm-cancel" data-manage="transfer">Перенести</button>`:''}</div></div>
+      </div><details class="forecast-goal-disclosure" ${currentOpen?'open':''}><summary>Кубышки сейчас</summary>
+      <div class="linked-current-body"><div class="linked-pot-tools"><button type="button" class="confirm-cancel" data-manage="create">+ Кубышка</button>
+      ${pots.length>1?`<button type="button" class="confirm-cancel" data-manage="transfer">Перенести</button>`:''}</div>
       <div class="linked-sprint-status"><span>Спринт: ${sprintDate.formatRange(start,end)}</span>
       <span>${summary}${scheduled.length&&done===scheduled.length?' <span class="pots-status done" aria-label="План выполнен">✓</span>':''}</span></div>
       <div class="linked-pots-list">${visiblePots.map(p=>{
@@ -178,23 +179,8 @@ export function installSprintLinks({state,storage,refresh,flash}) {
           <td><button type="button" class="pots-quiet pots-row-fact" data-pot="${p.id}" aria-label="Факт: ${esc(p.title)}">
             ${p.actual?money(p.actual):'+'}${p.actual>0&&p.actual>=p.plan?' <span aria-label="Взнос внесён">✓</span>':''}</button></td></tr>`).join('')}</tbody></table>
         ${recorded.can_batch?`<button type="button" class="confirm-cancel" data-batch>Изменить взносы</button>`:''}
-      </details>`;
-    live.onclick=async e=>{
-      const openForecast=e.target.closest('[data-open-forecast]');
-      if(openForecast){
-        if(openForecast.disabled)return;
-        openForecast.disabled=true;openForecast.textContent='Загрузка…';openForecast.setAttribute('aria-busy','true');
-        if(!forecastView)forecastView=installForecastView({panel:forecastPanel,request:storage.forecastRequest,
-          onBack:renderSavings,afterApply:refresh,flash,onEditGoal:id=>{
-            const goal=rows().pots.find(p=>p.id===id);
-            if(goal)openPot(goal,[],0,[],null);
-          }});
-        try{await forecastView.open();}
-        finally{
-          if(storage.getContext().generation!==generation)forecastView.close();
-          renderSavings();
-        }return;
-      }
+      </details></div></details>`;
+    live.onclick=e=>{
       if(e.target.closest('[data-batch]')){openBatch(visiblePots,allocations,recorded.month_revision);return;}
       const manage=e.target.closest('[data-manage]');
       if(manage){
@@ -339,7 +325,6 @@ export function installSprintLinks({state,storage,refresh,flash}) {
         await operation();
         if(storage.getContext().generation!==epoch||state.monthId!==month)return;
         dialog.close();await refresh();
-        if(forecastView?.visible)await forecastView.reload();
         flash(notice);
       }catch(error){if(dialog.open&&dialog.firstElementChild===form)hint.textContent=error.message;}
       finally{busy=false;actions.forEach(b=>b.disabled=false);}

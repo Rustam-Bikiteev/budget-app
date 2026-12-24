@@ -6,7 +6,7 @@ import { openCover, closeCover, openQuick, closeQuick, renderWho, openPad, close
 import { installLilacView } from '../ui/lilac.js?v=32';
 import { registerInlineHandlers } from '../shared/inline-bridge.mjs';
 import { createPots } from './pots-model.mjs';
-import { installPotsView } from './pots-view.mjs?v=10';
+import { installPotsView } from './pots-view.mjs?v=11';
 import { createForecastApi, seedForecast } from './forecast-model.mjs';
 import { annualHorizon } from '../shared/forecast.mjs?v=4';
 /* In-memory implementation of the existing storage contract. No production API. */

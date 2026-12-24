@@ -6,18 +6,20 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await page.goto('/design/preview.html?pots=1&theme='+theme);
     await page.locator('#pots-home').click();
     const before=await page.locator('#pots-total').innerText();
-    await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+    await expect(page.locator('.forecast-periods')).toBeVisible();
     const periods=page.locator('.forecast-periods>details');
-    const headline=page.locator('.pots-total').filter({hasText:'Накоплено сейчас'}).locator('strong');
+    const headline=page.locator('#pots-total');
+    await expect(page.getByRole('button',{name:'К кубышкам',exact:true})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'План вперёд',exact:true})).toHaveCount(0);
     await expect(headline).toHaveText(before);
     await expect(page.locator('.forecast-goal-disclosure')).not.toHaveAttribute('open','');
-    await page.locator('.forecast-goal-disclosure summary').click();
-    const vacation=page.locator('.forecast-goal').filter({hasText:'Отпуск'});
+    await page.locator('.forecast-goal-disclosure>summary').click();
+    const vacation=page.getByRole('button',{name:'Открыть кубышку: Отпуск'});
     const last=periods.last();
     const predicted=last.locator('[data-balance="5"]');
     await expect(periods).toHaveCount(6);
     await expect(vacation).toContainText(/22\s000/);
-    await expect(vacation.locator('progress')).toHaveAttribute('value','22000');
+    await expect(vacation.locator('progress')).toBeVisible();
     await expect(last.locator('.forecast-period-total')).toBeHidden();
     await expect(predicted).toBeHidden();
     await last.locator('summary').click();
@@ -52,14 +54,13 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await expect(first.locator('[data-balance="5"]')).toHaveText(/42\s000/);
     await expect(last.getByRole('button',{name:'Взнос: Отпуск'})).toHaveText(laterContribution,{useInnerText:true});
     await expect(vacation).toContainText(/22\s000/);
-    await expect(vacation.locator('progress')).toHaveAttribute('value','22000');
+    await expect(vacation.locator('progress')).toBeVisible();
     await expect(predicted).toHaveText(/92\s000/);
     await last.locator('summary').click();
     await expect(last.locator('.forecast-period-total')).toBeHidden();
     await expect(predicted).toBeHidden();
-    await page.getByRole('button',{name:'К кубышкам',exact:true}).click();
     await expect(page.locator('#pots-total')).toHaveText(before);
-    await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+    await expect(page.locator('.forecast-periods')).toBeVisible();
     await expect(page.locator('.forecast-badge')).toHaveText('Черновик');
     await page.getByRole('button',{name:'Применить план',exact:true}).click();
     await page.getByRole('dialog',{name:'Применить прогноз?'}).getByRole('button',{name:'Применить',exact:true}).click();
@@ -68,7 +69,6 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     const future=await page.evaluate(async ()=>(await window.api.listMonths()).filter(p=>p.forecastIncome));
     expect(future).toHaveLength(6);
     expect(future.every(p=>p.saved===0&&p.income===0)).toBe(true);
-    await page.getByRole('button',{name:'К кубышкам',exact:true}).click();
     await expect(page.locator('#pots-total')).toHaveText(before);
   });
 }
@@ -78,7 +78,7 @@ test('edit per-pot expenses with several dates in one sprint and save draft',asy
   await page.setViewportSize({width:320,height:820});
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.locator('#pots-home').click();
-  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  await expect(page.locator('.forecast-periods')).toBeVisible();
   const first=page.locator('.forecast-periods>details').first();
   await first.locator('summary').click();
   await first.getByRole('button',{name:'Оплата из кубышки',exact:true}).click();
@@ -110,29 +110,18 @@ test('edit per-pot expenses with several dates in one sprint and save draft',asy
   await expect(first.getByRole('button',{name:'Траты: Стоматология',exact:true})).toHaveText(/3\s000/);
 });
 
-test('forecast date is a separate line with the production stylesheet scope',async({page})=>{
+test('single savings page shows total once and forecast range',async({page})=>{
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.locator('#pots-home').click();
-  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
-  // Production uses this same view, without the demo-only data-pots attribute.
-  await page.evaluate(()=>document.documentElement.removeAttribute('data-pots'));
-  const summary=page.locator('.pots-total').filter({hasText:'Накоплено сейчас'});
-  await expect(summary).toHaveCSS('display','grid');
+  await expect(page.locator('.forecast-periods')).toBeVisible();
   for(const width of [320,700,1440]){
     await page.setViewportSize({width,height:820});
-    const boxes=await summary.evaluate(el=>[el,...el.children].map(node=>{
-      const {x,right,top,bottom}=node.getBoundingClientRect();
-      return {x,right,top,bottom};
-    }));
-    const [card,label,amount,date]=boxes;
-    expect(amount.top).toBeGreaterThan(label.bottom);
-    expect(date.top).toBeGreaterThan(amount.bottom);
-    expect(date.x).toBe(amount.x);
-    expect(date.right).toBeLessThan(card.right);
+    await expect(page.locator('#pots-total')).toBeVisible();
+    await expect(page.locator('.forecast-range')).toBeVisible();
+    await expect(page.getByText('Накоплено сейчас',{exact:true})).toHaveCount(0);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });
-
 
 test('forecast shows an existing balance, and an unfunded pot only in its planned sprint',async({page})=>{
   await page.goto('/design/preview.html?pots=1&theme=ember');
@@ -149,10 +138,6 @@ test('forecast shows an existing balance, and an unfunded pot only in its planne
       flash:message=>{throw new Error(message);}});
     await view.open();
   });
-  const goals=page.locator('.forecast-goals');
-  await expect(goals).toContainText(/Зубы29\s700/);
-  await expect(goals.getByText('Без цели',{exact:true})).toHaveCount(0);
-  await expect(page.locator('.pots-total').filter({hasText:'Накоплено сейчас'})).toContainText(/73\s700/);
   const periods=page.locator('.forecast-periods>details');
   await periods.nth(0).locator('summary').click();
   await periods.nth(1).locator('summary').click();
@@ -209,7 +194,7 @@ test('two repeat templates can be saved without editing the saved forecast',asyn
   await page.setViewportSize({width:390,height:820});
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.locator('#pots-home').click();
-  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  await expect(page.locator('.forecast-periods')).toBeVisible();
   const period=page.locator('.forecast-periods>details').last();
   await period.locator('summary').click();
   const forecast=period.locator('.forecast-period-total');
@@ -234,7 +219,7 @@ test('two repeat templates can be saved without editing the saved forecast',asyn
 test('one finished sprint brings in just one unconfirmed row from a template',async({page})=>{
   await page.goto('/design/preview.html?pots=1&theme=ember&rolling=1');
   await page.locator('#pots-home').click();
-  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  await expect(page.locator('.forecast-periods')).toBeVisible();
   const badge=page.locator('.forecast-badge');
   const periods=page.locator('.forecast-periods>details');
   await expect(badge).toHaveText('Черновик');
@@ -251,21 +236,19 @@ test('one finished sprint brings in just one unconfirmed row from a template',as
   expect(rows.every(p=>p.income===0&&p.saved===0)).toBe(true);
 });
 
-test('the same goal is editable from savings and forecast; an unset amount shows no progress',async({page})=>{
+test('current pot settings work on the same page as the forecast',async({page})=>{
   await page.setViewportSize({width:1024,height:820});
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.locator('#pots-home').click();
-  const savings=page.getByRole('button',{name:'Открыть кубышку: Машина'});
-  await expect(savings.locator('progress')).toHaveCount(0);
-  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
-  const motor=page.locator('.forecast-goal').filter({hasText:'Машина'});
+  await expect(page.locator('.forecast-periods')).toBeVisible();
+  await page.locator('.forecast-goal-disclosure>summary').click();
+  const motor=page.getByRole('button',{name:'Открыть кубышку: Машина'});
   await expect(motor.locator('progress')).toHaveCount(0);
-  if (!(await motor.isVisible())) await page.locator('.forecast-goal-disclosure summary').click();
   await motor.click();
+  await page.getByRole('button',{name:'Настройки',exact:true}).click();
   const settings=page.getByRole('dialog',{name:'Машина'});
   const rect=await settings.boundingBox();
   expect(Math.abs(rect.x+rect.width/2-512)).toBeLessThan(3);
-  await expect(settings.getByText('Целевая сумма',{exact:true})).toBeVisible();
   await settings.getByRole('button',{name:'Целевая сумма',exact:true}).click();
   await page.keyboard.type('90000');
   await page.locator('#pad-ok').click();
@@ -273,26 +256,21 @@ test('the same goal is editable from savings and forecast; an unset amount shows
   await settings.getByRole('button',{name:'Сохранить',exact:true}).click();
   await expect(settings).toBeHidden();
   await expect(motor).toContainText(/Цель: 90\s000/);
-  await expect(motor.locator('progress')).toHaveAttribute('max','90000');
-  await page.getByRole('button',{name:'К кубышкам',exact:true}).click();
-  await expect(savings).toContainText(/Цель: 90\s000/);
-  await savings.click();
+  await expect(motor.locator('progress')).toHaveCount(1);
+  await expect(page.locator('.forecast-periods')).toBeVisible();
+  await motor.click();
   await page.getByRole('button',{name:'Настройки',exact:true}).click();
   await expect(settings.getByLabel('Срок')).toHaveValue('2027-10-10');
   await settings.getByRole('button',{name:'Сбросить цель',exact:true}).click();
-  // Date alone is still shown, without a meaningless bar.
   await settings.getByLabel('Срок').fill('2027-11-10');
   await settings.getByRole('button',{name:'Сохранить',exact:true}).click();
-  await expect(savings).toContainText(/до 10 нояб/);
-  await expect(savings.locator('progress')).toHaveCount(0);
-  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
   await expect(motor).toContainText(/до 10 нояб/);
   await expect(motor.locator('progress')).toHaveCount(0);
-  if (!(await motor.isVisible())) await page.locator('.forecast-goal-disclosure summary').click();
   await motor.click();
+  await page.getByRole('button',{name:'Настройки',exact:true}).click();
   await settings.getByRole('button',{name:'Сбросить цель'}).click();
   await settings.getByRole('button',{name:'Сохранить',exact:true}).click();
-  await expect(motor.locator('.forecast-meta')).toHaveCount(0);
+  await expect(motor.locator('.pots-card-meta')).toHaveCount(0);
   await expect(motor.locator('progress')).toHaveCount(0);
   await expect(page.locator('.forecast-badge')).toHaveText('Действующий план');
 });
@@ -302,7 +280,7 @@ test('forecast report opens a self-contained HTML tab, with no change to the pla
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.locator('#pots-home').click();
   const before=await page.locator('#pots-total').innerText();
-  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  await expect(page.locator('.forecast-periods')).toBeVisible();
   const [report]=await Promise.all([
     context.waitForEvent('page'),
     page.getByRole('button',{name:/График накоплений и оплат/}).click()
@@ -342,7 +320,7 @@ test('annual 2027 view has 24 sprints and an annual report with the transition b
   await page.setViewportSize({width:390,height:820});
   await page.goto('/design/preview.html?pots=1&theme=ember&annual=1');
   await page.locator('#pots-home').click();
-  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  await expect(page.locator('.forecast-periods')).toBeVisible();
   await expect(page.getByRole('button',{name:'2027',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('.forecast-templates')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Спланировать 2027',exact:true})).toHaveCount(0);
@@ -368,7 +346,7 @@ for(const [theme,width] of [['ember',390],['lilac',1440]])test(`annual explicit 
   await page.setViewportSize({width,height:850});
   await page.goto('/design/preview.html?pots=1&annual=partial&theme='+theme);
   await page.locator('#pots-home').click();
-  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  await expect(page.locator('.forecast-periods')).toBeVisible();
   await expect(page.locator('.forecast-badge')).toHaveText('Действующий план');
   await expect(page.locator('.forecast-templates')).toHaveCount(0);
   await expect(page.getByText('Из шаблона',{exact:true})).toHaveCount(0);
@@ -401,7 +379,7 @@ test('direct amount calculator cancels without mutating the plan',async({page})=
   await page.setViewportSize({width:390,height:820});
   await page.goto('/design/preview.html?pots=1&annual=1&theme=ember');
   await page.locator('#pots-home').click();
-  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  await expect(page.locator('.forecast-periods')).toBeVisible();
   const first=page.locator('.forecast-periods>details').first();
   await first.locator('summary').click();
   const before=await first.locator('.forecast-summary').innerText();
@@ -419,7 +397,7 @@ test('income components remain independent and later sprint plans remain unchang
   await page.setViewportSize({width:390,height:820});
   await page.goto('/design/preview.html?pots=1&annual=1&theme=ember');
   await page.locator('#pots-home').click();
-  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  await expect(page.locator('.forecast-periods')).toBeVisible();
   const first=page.locator('.forecast-periods>details').first(), next=page.locator('.forecast-periods>details').nth(1);
   await first.locator('summary').click();await next.locator('summary').click();
   const later=await next.locator('.forecast-summary').innerText();

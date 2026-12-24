@@ -64,11 +64,12 @@ for(const theme of ['ember','light']){
   await noOverflow(page);
   await nav.locator('[data-page=savings]').click();
   await expect(page.locator('#linked-savings')).toBeVisible();
+  await page.locator('.forecast-goal-disclosure>summary').click();
   await page.locator('.linked-sprint-contributions > summary').click();
   await expect(page.locator('.linked-sprint-contributions table')).toBeVisible();
   await noOverflow(page);
   await page.screenshot({path:`test-results/desktop-${theme}-savings.png`});
-  await page.getByRole('button',{name:'План вперёд',exact:true}).click();
+  await page.locator('.forecast-goal-disclosure>summary').click();
   await expect(page.locator('.forecast-periods')).toBeVisible();
   await expect(page.locator('.forecast-periods')).toHaveCSS('display','grid');
   const periods=page.locator('.forecast-periods details');
@@ -76,7 +77,6 @@ for(const theme of ['ember','light']){
   await expect(periods.first().locator('.forecast-period-total')).toBeVisible();
   await noOverflow(page);
   await page.screenshot({path:`test-results/desktop-${theme}-forecast.png`});
-  await page.getByRole('button',{name:'К кубышкам',exact:true}).click();
   await nav.locator('[data-page=home]').click();
   await expect(free).toHaveText(before);
   await page.setViewportSize({width:1100,height:850});
