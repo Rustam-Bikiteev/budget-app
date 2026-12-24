@@ -1,5 +1,6 @@
 const { test, expect } = require('./fixtures.cjs');
 test.setTimeout(120000);
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date('2026-12-24T12:00:00Z'));});
 
 async function enterAmount(page,label,number) {
   await page.getByRole('button',{name:label,exact:true}).click();
@@ -87,3 +88,14 @@ for (const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     expect(errors).toEqual([]);
   });
 }
+
+test('demo uses the business date at the sprint boundary',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-24T22:30:00Z'));
+  await page.goto('/design/preview.html?pots=1&theme=ember');
+  await page.locator('#pots-home').click();
+  await page.locator('.forecast-goal-disclosure>summary').click();
+  await page.locator('.pots-sprint>summary').click();
+  const gift=page.getByRole('table',{name:'Взносы в спринте'}).getByRole('row').filter({hasText:'Подарки'});
+  await expect(gift.getByRole('img',{name:'Взнос внесён'})).toBeVisible();
+  await expect(page.locator('.forecast-periods>details').first().locator('summary')).toContainText('10–24 янв.');
+});

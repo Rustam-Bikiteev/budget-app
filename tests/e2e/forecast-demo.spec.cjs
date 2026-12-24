@@ -1,5 +1,6 @@
 const {test,expect}=require('./fixtures.cjs');
 test.setTimeout(120000);
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date('2026-12-24T12:00:00Z'));});
 for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
   test(`one six-sprint draft applies only plan, ${theme} ${width}px`,async({page})=>{
     await page.setViewportSize({width,height:820});
@@ -18,6 +19,7 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     const last=periods.last();
     const predicted=last.locator('[data-balance="5"]');
     await expect(periods).toHaveCount(6);
+    await expect(periods.locator('.forecast-body')).toHaveCount(0);
     await expect(vacation).toContainText(/22\s000/);
     await expect(vacation.locator('progress')).toBeVisible();
     await expect(last.locator('.forecast-period-total')).toBeHidden();
@@ -57,7 +59,7 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await expect(vacation.locator('progress')).toBeVisible();
     await expect(predicted).toHaveText(/92\s000/);
     await last.locator('summary').click();
-    await expect(last.locator('.forecast-period-total')).toBeHidden();
+    await expect(last.locator('.forecast-body')).toHaveCount(0);
     await expect(predicted).toBeHidden();
     await expect(page.locator('#pots-total')).toHaveText(before);
     await expect(page.locator('.forecast-periods')).toBeVisible();
@@ -126,7 +128,7 @@ test('single savings page shows total once and forecast range',async({page})=>{
 test('forecast shows an existing balance, and an unfunded pot only in its planned sprint',async({page})=>{
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.evaluate(async()=>{
-    const {installForecastView}=await import('/ui/forecast-view.mjs?v=10');
+    const {installForecastView}=await import('/ui/forecast-view.mjs?v=16');
     const {emptyForecast,forecast}=await import('/shared/forecast.mjs');
     const goals=[{id:1,title:'Без цели',balance:0,target:0},{id:2,title:'Зубы',balance:29700,target:0},
       {id:3,title:'Подушка',balance:44000,target:44000}];
@@ -153,7 +155,7 @@ test('forecast movements show planned deposits and pot payments, including skipp
   await page.setViewportSize({width:320,height:820});
   await page.goto('/design/preview.html?pots=1&theme=ember');
   await page.evaluate(async()=>{
-    const {installForecastView}=await import('/ui/forecast-view.mjs?v=10');
+    const {installForecastView}=await import('/ui/forecast-view.mjs?v=16');
     const {emptyForecast,forecast}=await import('/shared/forecast.mjs');
     const goals=[{id:2,title:'Зубы',balance:20000,target:100000},{id:3,title:'Подушка',balance:44000,target:200000}];
     const active=emptyForecast({year:2026,month:12,half:1},goals);
@@ -411,4 +413,48 @@ test('income components remain independent and later sprint plans remain unchang
   await expect(next.locator('.forecast-summary')).toHaveText(later,{useInnerText:true});
   await first.getByRole('button',{name:'Даты операций'}).click();
   await expect(first.getByLabel('Дата: Взносы')).toBeVisible();
+});
+
+test('a rejected draft reloads the fresh revision and permits a deliberate retry',async({page})=>{
+  await page.goto('/design/preview.html?pots=1&theme=ember');
+  await page.locator('#pots-home').click();
+  await expect(page.locator('.forecast-periods')).toBeVisible();
+  await page.evaluate(async()=>{
+    const {installForecastView}=await import('/ui/forecast-view.mjs?v=16');
+    const {emptyForecast,forecast}=await import('/shared/forecast.mjs');
+    const goals=[{id:2,title:'Тестовая кубышка',balance:1000,target:5000}];
+    const active=emptyForecast({year:2026,month:12,half:2},goals);
+    active[0].income[0].amount=10000;
+    let revision=1, draft=null;
+    const panel=document.createElement('section');
+    document.querySelector('#linked-forecast').replaceWith(panel);
+    panel.id='test-forecast';
+    window.forecastCalls=[];
+    const result=()=>({revision,active,draft,result:forecast(draft??active,goals)});
+    const view=installForecastView({panel,request:async request=>{
+      window.forecastCalls.push(request.method);
+      if(request.method==='GET')return Response.json(result());
+      const body=await request.json();
+      window.forecastCalls.push(body.revision);
+      if(body.revision===1){
+        active[0].living.amount=2100;revision=2;
+        return Response.json({error:'revision_conflict'},{status:409});
+      }
+      if(body.revision!==revision)throw Error('Incorrect revision');
+      draft=body.plan;revision=3;
+      return Response.json(result());
+    },flash:()=>{}});
+    await view.open();
+  });
+  const first=page.locator('#test-forecast .forecast-periods>details').first();
+  const amount=first.getByRole('button',{name:'Редактировать: На жизнь'});
+  await first.locator('summary').click();
+  await amount.click();await page.keyboard.type('200');await page.locator('#pad-ok').click();
+  await expect(amount).toContainText(/2\s100/);
+  expect(await page.evaluate(()=>forecastCalls)).toEqual(['GET','PUT',1,'GET']);
+  await amount.click();await page.keyboard.type('2300');await page.locator('#pad-ok').click();
+  await expect(amount).toContainText(/2\s300/);
+  await expect(page.locator('#test-forecast .forecast-badge')).toHaveText('Черновик');
+  await expect(amount).toBeFocused();
+  expect(await page.evaluate(()=>forecastCalls)).toEqual(['GET','PUT',1,'GET','PUT',2]);
 });

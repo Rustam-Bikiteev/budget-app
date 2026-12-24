@@ -6,7 +6,7 @@ import { openCover, closeCover, openQuick, closeQuick, renderWho, openPad, close
 import { installLilacView } from '../ui/lilac.js?v=32';
 import { registerInlineHandlers } from '../shared/inline-bridge.mjs';
 import { createPots } from './pots-model.mjs';
-import { installPotsView } from './pots-view.mjs?v=11';
+import { installPotsView } from './pots-view.mjs?v=12';
 import { createForecastApi, seedForecast } from './forecast-model.mjs';
 import { annualHorizon } from '../shared/forecast.mjs?v=4';
 /* In-memory implementation of the existing storage contract. No production API. */
@@ -15,7 +15,7 @@ const initialCategories = [
   {id:'shared',name:'Общие',default:true,color:'#98c4aa'},
   {id:'nastya',name:'Настя',color:'#c49bd0'},
 ];
-const demoPeriod = finance.initialPeriod(new Date(), 'cloud');
+const demoPeriod = finance.initialPeriod(finance.businessDate(), 'cloud');
 const demoCopy = value => structuredClone(value);
 let demoID=100;
 const demoMonths=[{id:1,...demoPeriod,income:165000,saved:34500,transferred:null,savings_opening_balance:null}];

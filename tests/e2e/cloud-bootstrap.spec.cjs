@@ -1,7 +1,7 @@
 const { test, expect } = require('./fixtures.cjs');
 const { postgrestFixture } = require('../supabase-fixture.cjs');
 const { cloudSdkFixture } = require('./cloud-fixture.cjs');
-const { initialPeriod } = require('../../shared/domain.mjs');
+const { initialPeriod, businessDate } = require('../../shared/domain.mjs');
 const A = '00000000-0000-0000-0000-000000000010', B = '00000000-0000-0000-0000-000000000020';
 const user = { id: '00000000-0000-0000-0000-000000000001' }, token = 'a'.repeat(64);
 const household = (id = A, name = 'Семья Альфа', role = 'owner') => ({
@@ -239,7 +239,7 @@ test('family chooser closes with Cancel, Escape and Back while keeping the open 
 for (const outcome of ['success', 'conflict']) {
   test(`family chooser waits for a pending ${outcome === 'conflict' ? 'rejected' : 'successful'} write before leaving its source household`, async ({ page }) => {
     const first = household(), second = household(B, 'Семья Бета');
-    const month = { id: 1, household_id: A, revision: 1, income: 1000, saved: 200, ...initialPeriod(new Date(), 'cloud') };
+    const month = { id: 1, household_id: A, revision: 1, income: 1000, saved: 200, ...initialPeriod(businessDate(new Date()), 'cloud') };
     const expense = { id: 2, household_id: A, month_id: 1, revision: 1, type: 'planned', category: 'general', name: 'Покупка', planned: 50, actual: 10, is_reserve: false };
     const updated = { ...expense, actual: 45, revision: 2 };
     await openCloud(page, { session: { user }, households: [first, second], details: { [A]: first, [B]: second }, tables: { months: [month], entries: [expense] } });
@@ -287,7 +287,7 @@ for (const outcome of ['success', 'conflict']) {
 
 test('conflict refresh preserves edited fields; quick and cover use one atomic RPC without compensation', async ({ page }) => {
   const family = household();
-  const month = { id: 1, household_id: A, revision: 3, income: 1000, saved: 200, ...initialPeriod(new Date(), 'cloud') };
+  const month = { id: 1, household_id: A, revision: 3, income: 1000, saved: 200, ...initialPeriod(businessDate(new Date()), 'cloud') };
   const expense = { id: 2, household_id: A, month_id: 1, revision: 1, type: 'planned', category: 'general', name: 'Покупка', planned: 50, actual: 80, is_reserve: false };
   await openCloud(page, { session: { user }, households: [family], details: { [A]: family }, tables: { months: [month], entries: [expense] } });
   await expect(page.locator('#app')).toBeVisible();
@@ -345,7 +345,7 @@ test('conflict refresh preserves edited fields; quick and cover use one atomic R
 
 test('legacy reserve displays the unspent amount as a regular payment', async ({ page }) => {
   const family = household();
-  const month = { id: 1, household_id: A, revision: 1, income: 1000, saved: 0, ...initialPeriod(new Date(), 'cloud') };
+  const month = { id: 1, household_id: A, revision: 1, income: 1000, saved: 0, ...initialPeriod(businessDate(new Date()), 'cloud') };
   const entry = { id: 2, household_id: A, month_id: 1, revision: 1, type: 'mandatory', category: 'general', name: 'Старый платёж', planned: 100, actual: 40, is_reserve: true };
   await openCloud(page, { session: { user }, households: [family], details: { [A]: family }, tables: { months: [month], entries: [entry] } });
   await page.getByRole('button', { name: 'Обязательные платежи', exact: true }).click();

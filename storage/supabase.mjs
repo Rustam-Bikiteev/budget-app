@@ -38,8 +38,8 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
   let context = householdId, userId = null, generation = 0;
   const cache = { months: new Map(), entries: new Map(), backlog: new Map() };
   const pending = new Map(), missingLinks = new Set();
-  let forecastPrefetch=null,forecastVersion=0;
-  const invalidateForecast=()=>{forecastPrefetch=null;forecastVersion++;};
+  let forecastVersion=0;
+  const invalidateForecast=()=>{forecastVersion++;};
   const contextError = () => new Error('Контекст изменился. Откройте бюджет заново.');
   function ensure() { if (!context) throw new Error('Семья не выбрана'); return generation; }
   function check(epoch) { if (epoch !== generation) throw contextError(); }
@@ -181,20 +181,15 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       method:'GET',headers:{'X-Budget-Household':family}}));check(epoch);
     return data;
   }
-  function prefetchForecast(){
-    if(!context)return;
-    const epoch=generation,family=context;
-    if(forecastPrefetch?.epoch===epoch&&Date.now()-forecastPrefetch.at<5000)return;
-    const item={epoch,version:forecastVersion,at:Date.now(),promise:readForecast(epoch,family).catch(()=>null)};
-    forecastPrefetch=item;
-  }
+  // If a mutation or a Realtime event arrived during the read, do not render
+  // its outdated snapshot. Retry once, preserving the household generation.
   async function openForecastRead(epoch,family){
-    const item=forecastPrefetch;forecastPrefetch=null;
-    if(item?.epoch===epoch&&Date.now()-item.at<5000){
-      const data=await item.promise;check(epoch);
-      if(data&&item.version===forecastVersion)return data;
+    for(let attempt=0;attempt<2;attempt++){
+      const version=forecastVersion, data=await readForecast(epoch,family);
+      check(epoch);
+      if(version===forecastVersion)return data;
     }
-    return readForecast(epoch,family);
+    throw Object.assign(new Error('Перечитайте данные: прогноз изменился.'),{httpStatus:409});
   }
   async function forecastRequest(request) {
     const epoch=ensure(), family=context;
@@ -238,7 +233,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       for (const table of Object.values(cache)) table.clear(); pending.clear();invalidateForecast();
     },
     observe(table, value) { remember(table, value); invalidateForecast(); },
-    atomic, getSprintLinks, writePotFunding, writePotContribution, writePotGoal, writePotBatch, forecastRequest, prefetchForecast,
+    atomic, getSprintLinks, writePotFunding, writePotContribution, writePotGoal, writePotBatch, forecastRequest,
     listMonths: () => read('months', q => q.order('year', { ascending: false }).order('month', { ascending: false }).order('half', { ascending: false })),
     async getMonth(id) {
       const epoch = ensure();

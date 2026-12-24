@@ -11,7 +11,6 @@ const range = (start,end)=>days.formatRange(date(start),date(end));
 const rub = value=>fmt.format(value)+' ₽';
 const planFree = r=>Math.round((r.income-r.expenses-r.planned)*100)/100;
 const esc = value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
-const dateField = (name,value,s,label)=>`<input name="${name}" type="date" min="${s.start}" max="${s.end}" value="${value}" aria-label="${esc(label)}" required>`;
 
 export function installForecastView({panel,request,afterApply,flash}) {
   let snapshot, visible=false, selectedYear=null, saving=false, loading=null;
@@ -70,7 +69,7 @@ export function installForecastView({panel,request,afterApply,flash}) {
     const calendar=years.length?annualRows(snapshot,selectedYear):null;
     const empty=calendar?annualEmptyRows(plan,selectedYear):[];
     const warnings=result.rows.flatMap(s=>s.warnings);
-    const periodCard=(r,i)=>{
+    const periodBody=(r,i)=>{
         const s=plan[i], contributions=new Map(s.contributions.filter(x=>x.amount>0).map(x=>[x.id,x.amount]));
         const total=Object.values(r.balances).reduce((a,b)=>a+b,0);
         const payments=r.paymentResults??paymentsFor(s).map(p=>({...p,paid:r.paid>=p.amount?p.amount:0}));
@@ -95,9 +94,7 @@ export function installForecastView({panel,request,afterApply,flash}) {
             ${extraDate('p'+j,p.date,s,'Дата оплаты: '+selected.title)}
             <button type="button" class="pots-quiet" data-forecast="remove-payment" data-pay="${j}" aria-label="Удалить оплату: ${esc(selected.title)}">×</button></div>`:'').join('')}
           <button type="button" class="confirm-cancel" data-forecast="add-payment" data-pot="${selected.id}" value="0">+ Оплата</button>`:''}</div>`:'';
-        return `<details data-period="${i}" ${details.has(i)?'open':''}>
-          <summary><strong>${encRange(s)}</strong>${autoStarts.has(s.start)?'<small>Из шаблона</small>':''}</summary>
-          <div class="forecast-body">
+        return `<div class="forecast-body">
           ${summary(s,r)}
           ${incomeOpen.has(i)?`<div class="forecast-extra">
             ${s.income.map((row,j)=>`<div class="forecast-extra-row"><span>Поступление ${j+1}</span>${padButton('receipt',row.amount,'Поступление '+(j+1),rub(row.amount),`data-receipt="${j}"`)}${extraDate('i'+j,row.date,s,'Дата поступления '+(j+1))}</div>`).join('')}
@@ -113,8 +110,11 @@ export function installForecastView({panel,request,afterApply,flash}) {
           ${datesOpen.has(i)?`<div class="forecast-extra">${[[ 'Обязательные','m',s.mandatory.date],['На жизнь','l',s.living.date],['Взносы','t',s.transferDate]].map(([label,key,value])=>`<label class="forecast-extra-row"><span>${label}</span>${extraDate(key,value,s,'Дата: '+label)}</label>`).join('')}</div>`:''}
           ${r.paid?`<dl><div><dt>Оплаты из кубышек</dt><dd>${rub(r.paid)}</dd></div></dl>`:''}
           ${r.warnings.length?`<ul class="forecast-warnings">${r.warnings.map(x=>warning(x,goals)).join('')}</ul>`:''}
-          </div></details>`;
+          </div>`;
       };
+    const periodCard=(r,i)=>`<details data-period="${i}" ${details.has(i)?'open':''}>
+      <summary><strong>${encRange(plan[i])}</strong>${autoStarts.has(plan[i].start)?'<small>Из шаблона</small>':''}</summary>
+      ${details.has(i)?periodBody(r,i):''}</details>`;
     panel.innerHTML=`
       <div class="forecast-head"><h2 class="forecast-title">План вперёд</h2>
         <span class="forecast-badge ${draft?'is-draft':''}">${draft?'Черновик':'Действующий план'}</span></div>
@@ -137,7 +137,11 @@ export function installForecastView({panel,request,afterApply,flash}) {
       <button type="button" class="forecast-primary forecast-report-open" data-forecast="report">График накоплений и оплат ↗</button>`;
     panel.querySelectorAll('details[data-period]').forEach(el=>el.addEventListener('toggle',()=>{
       if (!el.isConnected) return;
-      if(el.open) details.add(Number(el.dataset.period));else details.delete(Number(el.dataset.period));
+      const i=Number(el.dataset.period), body=el.querySelector('.forecast-body');
+      if(el.open){
+        details.add(i);
+        if(!body)el.insertAdjacentHTML('beforeend',periodBody(result.rows[i],i));
+      }else{details.delete(i);body?.remove();}
     }));
   }
   function encRange(s){return esc(range(s.start,s.end));}
@@ -153,12 +157,12 @@ export function installForecastView({panel,request,afterApply,flash}) {
       catch(error){if(dialog.open) form.querySelector('.pots-error').textContent=error.message;else flash(error.message,true);}
       finally{button.disabled=false;}
     };
-    form.refreshAmounts=prepareAmounts(dialog, dialog.querySelector('h2').textContent);
+    prepareAmounts(dialog, dialog.querySelector('h2').textContent);
     dialog.showModal();
     return form;
   }
   async function saveEdit(i,base,mutate) {
-    if(saving||!visible||snapshot!==base){flash('План обновился. Повторите изменение.',true);return;}
+    if(saving||!visible||snapshot!==base){flash('План обновился. Повторите изменение.',true);return false;}
     const plan=structuredClone(base.draft??base.active), sprint=plan[i];
     mutate(sprint);
     if(JSON.stringify(sprint)===JSON.stringify((base.draft??base.active)[i]))return;
@@ -175,14 +179,25 @@ export function installForecastView({panel,request,afterApply,flash}) {
       if(saving===base){
         saving=false;panel.removeAttribute('aria-busy');
         controls.forEach(el=>el.disabled=false);
-        if(visible){if(failed)await reload();else render();}
+        if(visible){if(failed)await open();else render();}
       }
     }
+    return !failed;
   }
   const editAmount=(button,i,mutate)=>{
     const base=snapshot;
     openPad(button,{title:'Спринт · '+encRange((base.draft??base.active)[i]),
-      label:button.getAttribute('aria-label')||button.textContent,commit:value=>saveEdit(i,base,s=>mutate(s,value))});
+      label:button.getAttribute('aria-label')||button.textContent,commit:async value=>{
+        const restore=button===document.activeElement;
+        const ok=await saveEdit(i,base,s=>mutate(s,value));
+        // The calculator restores focus before saving; the redraw replaces that button.
+        if(restore&&document.activeElement===document.body){
+          const replacement=[...panel.querySelectorAll(`details[data-period="${i}"] button[data-forecast]`)]
+            .find(el=>Object.entries(button.dataset).every(([key,v])=>el.dataset[key]===v));
+          replacement?.focus({preventScroll:true});
+        }
+        return ok;
+      }});
   };
   function editPayments(s,mutate){
     const list=paymentsFor(s).map(p=>({...p}));
@@ -343,7 +358,7 @@ export function installForecastView({panel,request,afterApply,flash}) {
     })();
     loading=pending;return pending;
   }
-  return { get visible(){return visible;}, render, open, reload:open, close(){
+  return { open, close(){
     visible=false;snapshot=null;saving=false;loading=null;panel.removeAttribute('aria-busy');details.clear();incomeOpen.clear();allPots.clear();datesOpen.clear();paymentOpen.clear();if(dialog.open)dialog.close();panel.replaceChildren();
   } };
 }

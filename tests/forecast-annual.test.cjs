@@ -117,7 +117,6 @@ test('annual migration preserves six-period data, guards truncation, and publish
    rpc:async(name,args)=>{rpcCalls++;assert.equal(name,'budget_member_forecast_read');return {data:(await db.query('SELECT public.budget_member_forecast_read($1) v',[args.p_house])).rows[0].v};},
    functions:{invoke:async()=>{throw new Error('Unexpected Edge read');}}
  }});
- browser.prefetchForecast();
  const opened=await browser.forecastRequest(new Request('https://fixture.invalid/v1/forecast'));
  assert.equal(opened.status,200);
  const snapshotFromBrowser=await opened.json();

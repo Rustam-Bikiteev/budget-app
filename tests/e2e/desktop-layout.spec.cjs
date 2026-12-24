@@ -1,7 +1,7 @@
 const {test,expect}=require('./fixtures.cjs');
 const {postgrestFixture}=require('../supabase-fixture.cjs');
 const {cloudSdkFixture}=require('./cloud-fixture.cjs');
-const {initialPeriod}=require('../../shared/domain.mjs');
+const {businessDate,initialPeriod}=require('../../shared/domain.mjs');
 const {emptyForecast,annualHorizon}=require('../../shared/forecast.mjs');
 const H='00000000-0000-0000-0000-000000000010', U='00000000-0000-0000-0000-000000000001';
 const expenseRows=[
@@ -11,7 +11,7 @@ const expenseRows=[
 ];
 async function openFamily(page,theme){
  const family={id:H,name:'Семейный бюджет · демо',role:'owner',revision:1,settings:{categories:[{id:'general',name:'Общие',color:'#64748b',default:true}]},members:[{user_id:U,role:'owner'}]};
- const month={id:1,...initialPeriod(new Date(),'cloud'),income:210000,saved:30000,transferred:null,household_id:H,revision:1};
+ const month={id:1,...initialPeriod(businessDate(new Date()),'cloud'),income:210000,saved:30000,transferred:null,household_id:H,revision:1};
  const row=(id,type,[name,planned,actual])=>({id,month_id:1,household_id:H,type,category:'general',planned,actual,name,revision:1,is_reserve:false});
  const entries=[row(1,'mandatory',['Ипотека',29000,29000]),row(2,'mandatory',['Коммуналка',5000,0]),...expenseRows.map((r,i)=>row(21+i,'planned',r))];
  const pots=[{id:2,title:'Зубы',balance:58000,target:285000},{id:3,title:'Подушка',balance:44000,target:600000},{id:4,title:'Отпуск',balance:22000,target:200000},{id:5,title:'Ремонт',balance:8000},{id:6,title:'Машина',balance:5000},{id:7,title:'Подарки',balance:3000}];

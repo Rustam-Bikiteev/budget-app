@@ -145,7 +145,7 @@ test('expected SQL/transport errors have safe Russian messages without endpoints
   }
 });
 
-test('forecast GET uses one authorized RPC, consumes only fresh prefetch, fails closed and leaves writes on Edge',async()=>{
+test('forecast GET uses one authorized RPC, fails closed and leaves writes on Edge',async()=>{
   const {emptyForecast,annualHorizon}=await import('../shared/forecast.mjs');
   const after={year:2026,month:12,half:1},goals=[{id:2,title:'Отпуск',balance:22000,target:200000,due:''}];
   const active=emptyForecast(after,goals,[],annualHorizon(after));
@@ -159,10 +159,9 @@ test('forecast GET uses one authorized RPC, consumes only fresh prefetch, fails 
   },functions:{invoke:async(path,options)=>{calls.push({path,options});return {data:{revision:11,active,draft:null}};}}};
   const api=createSupabaseAdapter({client,householdId:'a'});
   const request=()=>new Request('https://budget-demo.invalid/v1/forecast');
-  api.prefetchForecast();api.prefetchForecast();
   const response=await api.forecastRequest(request());assert.equal(response.status,200);
   const snap=await response.json();assert.equal(snap.active.length,25);assert.equal(snap.result.goals[0].endBalance,32000);
-  assert.equal(calls.length,1); // prefetch and click share the same request
+  assert.equal(calls.length,1); // exactly one authorized read
   await api.forecastRequest(request());assert.equal(calls.length,2);
   denied=true;const deniedResponse=await api.forecastRequest(request());assert.equal(deniedResponse.status,403);
   assert.equal(calls.filter(c=>c.path).length,0);
@@ -171,15 +170,34 @@ test('forecast GET uses one authorized RPC, consumes only fresh prefetch, fails 
   assert.equal(calls.at(-1).path,'budget-member-forecast/v1/forecast/draft');
 });
 
-test('missing direct read RPC alone falls back to existing authorized edge and context switch rejects prefetch',async()=>{
+test('missing direct read RPC alone falls back to existing authorized edge and context switch rejects pending read',async()=>{
   let edge=0;const api=createSupabaseAdapter({householdId:'a',client:{
     rpc:async()=>({error:{code:'PGRST202'}}),functions:{invoke:async()=>{edge++;return {data:{revision:0,active:[],draft:null}};}}
   }});
   const get=()=>new Request('https://budget-demo.invalid/v1/forecast');
   assert.equal((await api.forecastRequest(get())).status,200);assert.equal(edge,1);
   let resolve;const second=createSupabaseAdapter({householdId:'a',client:{rpc:()=>new Promise(done=>{resolve=done;})}});
-  second.prefetchForecast();const opening=second.forecastRequest(get());second.setContext({householdId:'b'});
+  const opening=second.forecastRequest(get());second.setContext({householdId:'b'});
   resolve({data:{}});await assert.rejects(opening,/Контекст изменился/);
+});
+
+test('forecast read made stale by a concurrent change is retried once',async()=>{
+  const {emptyForecast,annualHorizon}=await import('../shared/forecast.mjs');
+  const after={year:2026,month:12,half:1},goals=[{id:2,title:'Тест',balance:1000,target:5000,due:''}];
+  const count=annualHorizon(after), active=emptyForecast(after,goals,[],count);
+  const raw=revision=>({inputs:{after,goals,horizonCount:count,history:[]},record:{revision,active,draft:null}});
+  let resolve,calls=0;
+  const api=createSupabaseAdapter({householdId:'a',client:{rpc:async()=>{
+    calls++;
+    return calls===1?new Promise(done=>{resolve=done;}):{data:raw(2)};
+  }}});
+  const read=api.forecastRequest(new Request('https://fixture.invalid/v1/forecast'));
+  api.observe('months',{id:1,revision:2});
+  resolve({data:raw(1)});
+  const response=await read;
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).revision,2);
+  assert.equal(calls,2);
 });
 
 test('sprint links use one guarded read with fallback only for missing RPC',async()=>{

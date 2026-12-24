@@ -1,13 +1,13 @@
 const {test,expect}=require('./fixtures.cjs');
 const {postgrestFixture}=require('../supabase-fixture.cjs');
 const {cloudSdkFixture}=require('./cloud-fixture.cjs');
-const {initialPeriod,shiftPeriod,periodRange}=require('../../shared/domain.mjs');
+const {businessDate,initialPeriod,shiftPeriod,periodRange}=require('../../shared/domain.mjs');
 const house='00000000-0000-0000-0000-000000000010', user='00000000-0000-0000-0000-000000000001';
 const date=d=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map((n,i)=>String(n).padStart(i?2:4,'0')).join('-');
 
 test('forecast-only future sprint and funding of an existing expense, no second purchase',async({page})=>{
   test.setTimeout(90000);
-  const current=initialPeriod(new Date(),'cloud'), next=shiftPeriod(current,1);
+  const current=initialPeriod(businessDate(new Date()),'cloud'), next=shiftPeriod(current,1);
   const bounds=periodRange(next.year,next.month,next.half);
   const household={id:house,name:'Тестовая семья',role:'owner',revision:1,
     settings:{categories:[{id:'general',name:'Общие',color:'#64748b',default:true}]},members:[{user_id:user,role:'owner'}]};
@@ -196,7 +196,7 @@ test('forecast-only future sprint and funding of an existing expense, no second 
 for(const [theme,width] of [['ember',320],['lilac',390]]) {
   test(`one sprint batch preserves separate plan and fact: ${theme}`,async({page})=>{
     test.setTimeout(90000);
-    const current=initialPeriod(new Date(),'cloud');
+    const current=initialPeriod(businessDate(new Date()),'cloud');
     const start=date(periodRange(current.year,current.month,current.half).start);
     const previous=shiftPeriod(current,-1);
     const household={id:house,name:'Тестовая семья',role:'owner',revision:1,

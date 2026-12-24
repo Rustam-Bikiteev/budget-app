@@ -49,7 +49,7 @@ html[data-theme=lilac][data-palette=ember]{
 [data-theme=lilac][data-palette=ember] .lilac-plan-values{gap:4px;font-size:11px}
 [data-theme=lilac][data-palette=ember] .lilac-plan-values b{font-size:12px}
 [data-theme=lilac][data-palette=ember] .budget-ring::after{background:var(--surface)}
-[data-theme=lilac][data-palette=ember] :is(.lilac-plan-track,.lilac-bar-track){background:var(--ember-raised)}
+[data-theme=lilac][data-palette=ember] .lilac-plan-track{background:var(--ember-raised)}
 [data-theme=lilac][data-palette=ember] .lilac-analytics .budget-ring-share{color:#211711}
 [data-theme=lilac][data-palette=ember] .lilac-plan-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-theme=lilac][data-palette=ember] .lilac-plan-values>span:last-child{text-align:left}
