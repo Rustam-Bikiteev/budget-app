@@ -158,3 +158,33 @@ button.forecast-goal{width:100%;font:inherit;text-align:left;cursor:pointer}
 
 .forecast-review{display:flex!important;align-items:center;gap:8px}
 .forecast-review input{width:20px!important;min-height:20px!important;flex-shrink:0}
+
+/* Two compact rows of plan metrics; values are the edit entry points. */
+.forecast-summary{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.95fr);align-items:end;gap:5px 0;padding:4px 0 9px;margin-bottom:8px;border-bottom:1px solid var(--border)}
+.forecast-metric{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;min-width:0;text-align:right;background:none;border:0;padding:0 3px;color:var(--text);font:inherit}
+.forecast-metric:nth-child(4){grid-column:2}
+.forecast-metric:nth-child(5){grid-column:3}
+.forecast-metric span{min-width:0;overflow-wrap:anywhere;font-size:.77rem;color:var(--muted);line-height:1.2}
+.forecast-metric b{font-size:.91rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.forecast-metric.is-deficit b{color:var(--red)}
+button.forecast-metric,button.forecast-movement-edit{cursor:pointer}
+button.forecast-metric b,button.forecast-movement-edit{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+.forecast-movement-edit{font:inherit;background:none;border:0;padding:0;color:var(--muted);min-width:0;max-width:100%;text-align:right;overflow-wrap:anywhere}
+.forecast-ledger [data-movements]{display:grid;justify-items:end;align-content:center;gap:3px}
+.forecast-ledger button[data-forecast=payments] span{display:block}
+.forecast-extra{display:grid;gap:5px;border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:8px}
+.forecast-extra-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:5px;font-size:.85rem}
+.forecast-body input[type=date]{min-width:0;max-width:100%;box-sizing:border-box;min-height:36px;padding:4px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+.forecast-card-tools{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+.forecast-payment-editor select{width:100%;margin-top:5px;min-height:36px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+.forecast-dates-button{padding:3px 0;background:none;border:0;color:var(--muted);font:inherit;font-size:.85rem;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.forecast-body>.forecast-edit-total,.forecast-body>dl,.forecast-card-tools{padding-inline:3px}
+/* The current-sprint purchase action must not cover a future plan editor. */
+html[data-lilac-page=savings]:has(.forecast-periods) .expense-fab{display:none}
+/* Avoid breaking header words on 320px phones while keeping the same columns. */
+@media(max-width:360px){
+  .forecast-body .forecast-ledger{font-size:.82rem}
+  .forecast-body .forecast-ledger>:nth-child(-n+3){white-space:nowrap;font-size:.81rem}
+  .forecast-metric span{font-size:.70rem}
+  .forecast-metric b{font-size:.85rem}
+}

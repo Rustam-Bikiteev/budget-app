@@ -1,3 +1,4 @@
+import {openPad} from '../app.js?v=23';
 import { amountField as amount, prepareAmounts, goalCaption } from './amount-fields.mjs?v=4';
 import { forecast,paymentsFor,calendarYears,annualRows,firstAnnualYear,annualEmptyRows,fillAnnualPlan } from '../shared/forecast.mjs?v=4';
 import {openForecastReport} from './forecast-report.mjs?v=4';
@@ -8,12 +9,13 @@ const date = value=>new Date(value+'T12:00:00');
 const pretty = value=>short.format(date(value));
 const range = (start,end)=>days.formatRange(date(start),date(end));
 const rub = value=>fmt.format(value)+' ₽';
+const planFree = r=>Math.round((r.income-r.expenses-r.planned)*100)/100;
 const esc = value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const dateField = (name,value,s,label)=>`<input name="${name}" type="date" min="${s.start}" max="${s.end}" value="${value}" aria-label="${esc(label)}" required>`;
 
 export function installForecastView({panel,request,onBack,afterApply,flash,onEditGoal}) {
-  let snapshot, visible=false, selectedYear=null, goalsOpen=false;
-  const details = new Set();
+  let snapshot, visible=false, selectedYear=null, goalsOpen=false, saving=false;
+  const details = new Set(), incomeOpen=new Set(), allPots=new Set(), datesOpen=new Set(), paymentOpen=new Map();
   const dialog = document.createElement('dialog');
   dialog.className='pots-dialog forecast-dialog';
   dialog.setAttribute('aria-labelledby','forecast-dialog-title');
@@ -51,8 +53,15 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
       <div class="forecast-body">${h?`<div class="forecast-ledger"><span></span><b>План</b><span>Факт</span>${pairs.map(([title,key])=>`<span>${title}</span><b>${value(h[key+'Plan'])}</b><span>${value(h[key+'Actual'])}</span>`).join('')}</div>`:'<div class="forecast-meta">Нет записанных данных</div>'}</div>
     </details>`;
   }
+  function summary(s,r) {
+    const free=planFree(r);
+    const metric=(title,value,key)=>`<${key?'button':'div'} class="forecast-metric${!key&&value<0?' is-deficit':''}"${key?` type="button" value="${value}" data-forecast="${key}" aria-label="Редактировать: ${title}"`:''}><span>${title}</span><b>${rub(value)}</b></${key?'button':'div'}>`;
+    return `<div class="forecast-summary">${metric('Плановый доход',r.income,'income')}${metric('Обязательные',s.mandatory.amount,'mandatory')}${metric('На жизнь',s.living.amount,'living')}${metric('Взносы',r.planned,'pots')}${metric(free<0?'Дефицит':'Свободно',free)}</div>`;
+  }
+  const padButton=(action,value,label,content,attrs='')=>`<button type="button" class="forecast-movement-edit" data-forecast="${action}" value="${value}" aria-label="${esc(label)}" ${attrs}>${content}</button>`;
+  const extraDate=(key,value,s,label)=>`<input data-forecast-date="${key}" type="date" min="${s.start}" max="${s.end}" value="${value}" aria-label="${esc(label)}" required>`;
   function render() {
-    if(!visible||!snapshot) return;
+    if(!visible||!snapshot||saving) return;
     const {result,draft,active}=snapshot, plan=draft??active;
     const autoStarts=new Set(snapshot.autoStarts??[]);
     const goals=new Map(result.goals.map(p=>[p.id,p]));
@@ -68,34 +77,46 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
         const s=plan[i], contributions=new Map(s.contributions.filter(x=>x.amount>0).map(x=>[x.id,x.amount]));
         const total=Object.values(r.balances).reduce((a,b)=>a+b,0);
         const payments=r.paymentResults??paymentsFor(s).map(p=>({...p,paid:r.paid>=p.amount?p.amount:0}));
-        const shown=result.goals.filter(g=>r.balances[g.id]>0||contributions.has(g.id)||payments.some(p=>p.id===g.id));
+        const shown=result.goals.filter(g=>allPots.has(i)||r.balances[g.id]>0||contributions.has(g.id)||payments.some(p=>p.id===g.id));
         const skipped=new Set(r.warnings.filter(w=>w.kind==='contribution').map(w=>w.id));
         const movement=g=>{
-          const contribution=contributions.get(g.id);
+          const contribution=contributions.get(g.id)??0;
           const outgoing=payments.filter(p=>p.id===g.id);
           const paid=outgoing.reduce((sum,p)=>sum+p.paid,0);
           const unpaid=outgoing.reduce((sum,p)=>sum+p.amount-p.paid,0);
-          const items=[];
-          if(contribution)items.push(`<span data-movement="contribution">+${rub(contribution)}${skipped.has(g.id)?' <small>не учтено</small>':''}</span>`);
-          if(paid)items.push(`<span data-movement="payment" class="forecast-payment">−${rub(paid)}</span>`);
-          if(unpaid)items.push(`<span data-movement="payment" class="forecast-payment">−${rub(unpaid)} <small>не учтено</small></span>`);
-          return items.join('')||'—';
+          const paymentText=(paid?`<span data-movement="payment" class="forecast-payment">−${rub(paid)}</span>`:'')+
+            (unpaid?`<span data-movement="payment" class="forecast-payment">−${rub(unpaid)} <small>не учтено</small></span>`:'');
+          return padButton('contribution',contribution,'Взнос: '+g.title,contribution?`+${rub(contribution)}${skipped.has(g.id)?' <small>не учтено</small>':''}`:paymentText?'＋':'—',`data-pot="${g.id}" data-movement="contribution"`)+
+            (paymentText?padButton('payments',0,'Траты: '+g.title,paymentText,`data-pot="${g.id}" aria-expanded="${paymentOpen.get(i)===g.id}"`):'');
         };
+        const selected=result.goals.find(g=>g.id===paymentOpen.get(i));
+        const paymentEditor=paymentOpen.has(i)?`<div class="forecast-payment-editor">
+          <label>Оплаты из кубышки <select data-forecast-payment-pot aria-label="Кубышка для оплаты"><option value="">Выбрать кубышку</option>
+          ${result.goals.map(g=>`<option value="${g.id}" ${g.id===selected?.id?'selected':''}>${esc(g.title)}</option>`).join('')}</select></label>
+          ${selected?`${paymentsFor(s).map((p,j)=>p.id===selected.id?`<div class="forecast-payment-row" data-pay-key="${j}">
+            ${padButton('payment',p.amount,'Сумма оплаты: '+selected.title,rub(p.amount),`data-pay="${j}"`)}
+            ${extraDate('p'+j,p.date,s,'Дата оплаты: '+selected.title)}
+            <button type="button" class="pots-quiet" data-forecast="remove-payment" data-pay="${j}" aria-label="Удалить оплату: ${esc(selected.title)}">×</button></div>`:'').join('')}
+          <button type="button" class="confirm-cancel" data-forecast="add-payment" data-pot="${selected.id}" value="0">+ Оплата</button>`:''}</div>`:'';
         return `<details data-period="${i}" ${details.has(i)?'open':''}>
           <summary><strong>${encRange(s)}</strong>${autoStarts.has(s.start)?'<small>Из шаблона</small>':''}</summary>
           <div class="forecast-body">
+          ${summary(s,r)}
+          ${incomeOpen.has(i)?`<div class="forecast-extra">
+            ${s.income.map((row,j)=>`<div class="forecast-extra-row"><span>Поступление ${j+1}</span>${padButton('receipt',row.amount,'Поступление '+(j+1),rub(row.amount),`data-receipt="${j}"`)}${extraDate('i'+j,row.date,s,'Дата поступления '+(j+1))}</div>`).join('')}
+          </div>`:''}
           <div class="forecast-edit-total"><span>К концу спринта</span><strong class="forecast-period-total">${rub(total)}</strong></div>
           <div class="forecast-ledger">
             <span></span><b>Накопится</b><span>Движение</span>
             ${shown.map(g=>`<span>${esc(g.title)}</span><b data-balance="${g.id}">${r.balances[g.id]>0?rub(r.balances[g.id]):'—'}</b>
               <span data-movements="${g.id}">${movement(g)}</span>`).join('')}
-          </div><dl>
-            <div><dt>Всего взносов</dt><dd>${rub(r.contributed)}</dd></div>
-            ${r.contributed!==r.planned?`<div><dt>Взносы по плану</dt><dd>${rub(r.planned)}</dd></div>`:''}
-            ${r.paid?`<div><dt>Оплаты из кубышек</dt><dd>${rub(r.paid)}</dd></div>`:''}
-            <div><dt>Свободно</dt><dd>${rub(r.closing)}</dd></div></dl>
+          </div>
+          <div class="forecast-card-tools"><button type="button" class="forecast-dates-button" data-forecast="dates" aria-expanded="${datesOpen.has(i)}">Даты операций</button>
+          <button type="button" class="forecast-dates-button" data-forecast="select-payment" aria-expanded="${paymentOpen.has(i)}">Оплата из кубышки</button></div>${paymentEditor}
+          ${datesOpen.has(i)?`<div class="forecast-extra">${[[ 'Обязательные','m',s.mandatory.date],['На жизнь','l',s.living.date],['Взносы','t',s.transferDate]].map(([label,key,value])=>`<label class="forecast-extra-row"><span>${label}</span>${extraDate(key,value,s,'Дата: '+label)}</label>`).join('')}</div>`:''}
+          ${r.paid?`<dl><div><dt>Оплаты из кубышек</dt><dd>${rub(r.paid)}</dd></div></dl>`:''}
           ${r.warnings.length?`<ul class="forecast-warnings">${r.warnings.map(x=>warning(x,goals)).join('')}</ul>`:''}
-          <button type="button" class="pots-quiet" data-forecast="edit" data-index="${i}">Изменить спринт</button></div></details>`;
+          </div></details>`;
       };
     panel.innerHTML=`
       <div class="forecast-head"><button type="button" class="pots-quiet" data-forecast="back">К кубышкам</button>
@@ -151,84 +172,53 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
     dialog.showModal();
     return form;
   }
-  function edit(i) {
-    const plan=structuredClone(snapshot.draft??snapshot.active), s=plan[i];
-    const fields=(title,key,row)=>`<div class="forecast-input-row"><strong>${title}</strong>${amount('a'+key,row.amount,title)}${dateField('d'+key,row.date,s,'Дата: '+title)}</div>`;
-    const revision=snapshot.revision;
-    let serial=0;
-    const paymentRow=(g,p={amount:0,date:s.end})=>{
-      const key='pay'+serial++;
-      return `<div class="forecast-payment-row" data-pay-pot="${g.id}" data-pay-key="${key}">
-        ${amount('a'+key,p.amount||'','Сумма оплаты: '+g.title)}
-        ${dateField('d'+key,p.date,s,'Дата оплаты: '+g.title)}
-        <button type="button" class="pots-quiet" data-remove-payment aria-label="Удалить оплату: ${esc(g.title)}">×</button></div>`;
-    };
-    function read(f) {
-      const row = key=>({amount:Number(f.get('a'+key)||0),date:f.get('d'+key)});
-      const payments=[...form.querySelectorAll('[data-pay-key]')].map(el=>({id:Number(el.dataset.payPot),...row(el.dataset.payKey)}))
-        .filter(p=>p.amount!==0);
-      return {...s,income:[row('i0'),row('i1')],mandatory:row('m'),living:row('l'),transferDate:f.get('transfer'),
-        contributions:snapshot.goals.map(g=>({id:g.id,amount:Number(f.get('c'+g.id)||0)})),payment:null,payments};
-    }
-    const form=showDialog('Спринт · '+encRange(s),`
-      <div class="forecast-edit-total"><span>Накопится</span><strong data-edit-total></strong></div>
-      <details class="pots-movements" open><summary>Взносы и траты</summary>
-        <div class="forecast-edit-ledger">
-          <div class="forecast-edit-row forecast-edit-head"><span></span><b>Накопится</b><span>Взнос</span><span>Траты</span></div>
-          ${snapshot.goals.map(g=>`<div class="forecast-edit-row" data-edit-pot="${g.id}">
-            <span class="forecast-edit-name">${esc(g.title)}</span><b data-edit-balance="${g.id}"></b>
-            <div class="forecast-edit-field"><span>Взнос</span>${amount('c'+g.id,s.contributions.find(c=>c.id===g.id)?.amount||'','Взнос: '+g.title)}</div>
-            <div class="forecast-edit-field"><span>Траты</span><button type="button" class="pots-amount" data-toggle-payments="${g.id}" aria-expanded="false" aria-label="Траты: ${esc(g.title)}"></button></div>
-            <div class="forecast-payment-editor" hidden>
-              <div data-payment-list>${paymentsFor(s).filter(p=>p.id===g.id).map(p=>paymentRow(g,p)).join('')}</div>
-              <button type="button" class="confirm-cancel" data-add-payment>+ Оплата</button>
-            </div></div>`).join('')}
-        </div>
-        <label>Дата взносов ${dateField('transfer',s.transferDate,s,'Дата взносов')}</label>
-      </details>
-      <details><summary>Доходы и расходы</summary><div class="forecast-input-grid">
-        ${fields('Поступление 1','i0',s.income[0])}${fields('Поступление 2','i1',s.income[1])}
-        ${fields('Обязательные','m',s.mandatory)}${fields('На жизнь','l',s.living)}
-      </div></details>`,'Сохранить черновик',async f=>{
-      plan[i]=read(f);
-      snapshot=await call('/v1/forecast/draft','PUT',{revision,plan});
-      flash('Черновик сохранён');
-    });
-    function update() {
-      const edited=read(new FormData(form));
-      const next=plan.map((period,j)=>j===i?edited:period);
-      const {balances}=forecast(next,snapshot.goals).rows[i];
-      form.querySelector('[data-edit-total]').textContent=rub(Object.values(balances).reduce((a,b)=>a+b,0));
-      for(const cell of form.querySelectorAll('[data-edit-balance]')) cell.textContent=rub(balances[cell.dataset.editBalance]);
-      for(const cell of form.querySelectorAll('[data-toggle-payments]')){
-        const total=edited.payments.filter(p=>p.id===Number(cell.dataset.togglePayments)).reduce((sum,p)=>sum+p.amount,0);
-        cell.textContent=total?rub(total):'—';
+  async function saveEdit(i,base,mutate) {
+    if(saving||!visible||snapshot!==base){flash('План обновился. Повторите изменение.',true);return;}
+    const plan=structuredClone(base.draft??base.active), sprint=plan[i];
+    mutate(sprint);
+    if(JSON.stringify(sprint)===JSON.stringify((base.draft??base.active)[i]))return;
+    saving=base;
+    panel.setAttribute('aria-busy','true');
+    const controls=[...panel.querySelectorAll('button,input,select')].filter(el=>!el.disabled);
+    controls.forEach(el=>el.disabled=true);
+    let failed=false;
+    try{
+      const data=await call('/v1/forecast/draft','PUT',{revision:base.revision,plan});
+      if(snapshot===base&&visible){snapshot=data;flash('Черновик сохранён');}
+    }catch(error){failed=true;if(visible)flash(error.message,true);}
+    finally{
+      if(saving===base){
+        saving=false;panel.removeAttribute('aria-busy');
+        controls.forEach(el=>el.disabled=false);
+        if(visible){if(failed)await reload();else render();}
       }
     }
-    function add(row){
-      if(form.querySelectorAll('[data-pay-key]').length>=50){
-        form.querySelector('.pots-error').textContent='До 50 оплат в одном спринте.';return;
-      }
-      const g=snapshot.goals.find(g=>g.id===Number(row.dataset.editPot));
-      row.querySelector('[data-payment-list]').insertAdjacentHTML('beforeend',paymentRow(g));
-      form.refreshAmounts();update();
-    }
-    form.addEventListener('click',event=>{
-      const toggle=event.target.closest('[data-toggle-payments]');
-      if(toggle){
-        const row=toggle.closest('[data-edit-pot]'), editor=row.querySelector('.forecast-payment-editor');
-        editor.hidden=!editor.hidden;
-        toggle.setAttribute('aria-expanded',String(!editor.hidden));
-        if(!editor.hidden&&!row.querySelector('[data-pay-key]'))add(row);
-        return;
-      }
-      const plus=event.target.closest('[data-add-payment]');
-      if(plus){add(plus.closest('[data-edit-pot]'));return;}
-      const remove=event.target.closest('[data-remove-payment]');
-      if(remove){remove.closest('[data-pay-key]').remove();update();}
-    });
-    form.oninput=update;update();
   }
+  const editAmount=(button,i,mutate)=>{
+    const base=snapshot;
+    openPad(button,{title:'Спринт · '+encRange((base.draft??base.active)[i]),
+      label:button.getAttribute('aria-label')||button.textContent,commit:value=>saveEdit(i,base,s=>mutate(s,value))});
+  };
+  function editPayments(s,mutate){
+    const list=paymentsFor(s).map(p=>({...p}));
+    mutate(list);
+    s.payment=null;s.payments=list;
+  }
+  panel.addEventListener('change',event=>{
+    if(event.target.matches('[data-forecast-payment-pot]')&&!saving){
+      paymentOpen.set(Number(event.target.closest('[data-period]').dataset.period),Number(event.target.value));render();return;
+    }
+    const input=event.target.closest('[data-forecast-date]');
+    if(!input||!input.checkValidity()||saving)return;
+    const i=Number(input.closest('[data-period]').dataset.period), key=input.dataset.forecastDate, value=input.value;
+    void saveEdit(i,snapshot,s=>{
+      if(key==='t')s.transferDate=value;
+      else if(key==='m')s.mandatory.date=value;
+      else if(key==='l')s.living.date=value;
+      else if(key.startsWith('i'))s.income[Number(key.slice(1))].date=value;
+      else if(key.startsWith('p'))editPayments(s,list=>{list[Number(key.slice(1))].date=value;});
+    });
+  });
   function editYear(year){
     const plan=structuredClone(snapshot.draft??snapshot.active), empty=annualEmptyRows(plan,year);
     if(!empty.length)return;
@@ -300,11 +290,34 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
   panel.addEventListener('click',async event=>{
     const button=event.target.closest('[data-forecast]');
     if(!button) return;
+    if(saving){flash('Черновик сохраняется.');return;}
+    const card=button.closest('[data-period]'), i=Number(card?.dataset.period), pot=Number(button.dataset.pot);
+
     switch(button.dataset.forecast) {
       case 'open': await open();break;
       case 'back': visible=false;onBack();break;
       case 'year': selectedYear=Number(button.dataset.year);render();break;
-      case 'edit': edit(Number(button.dataset.index));break;
+      case 'income': if(incomeOpen.has(i))incomeOpen.delete(i);else incomeOpen.add(i);render();break;
+      case 'dates': if(datesOpen.has(i))datesOpen.delete(i);else datesOpen.add(i);render();break;
+      case 'pots': if(allPots.has(i))allPots.delete(i);else allPots.add(i);render();break;
+      case 'mandatory': editAmount(button,i,(s,v)=>{s.mandatory.amount=v;});break;
+      case 'living': editAmount(button,i,(s,v)=>{s.living.amount=v;});break;
+      case 'receipt': editAmount(button,i,(s,v)=>{s.income[Number(button.dataset.receipt)].amount=v;});break;
+      case 'contribution': editAmount(button,i,(s,v)=>{
+        const c=s.contributions.find(c=>c.id===pot);
+        if(c)c.amount=v;else s.contributions.push({id:pot,amount:v});
+      });break;
+      case 'select-payment': if(paymentOpen.has(i))paymentOpen.delete(i);else paymentOpen.set(i,0);render();break;
+      case 'payments': if(paymentOpen.get(i)===pot)paymentOpen.delete(i);else paymentOpen.set(i,pot);render();break;
+      case 'add-payment': {
+        const s=(snapshot.draft??snapshot.active)[i];
+        if(paymentsFor(s).length>=50){flash('До 50 оплат в одном спринте.',true);break;}
+        editAmount(button,i,(s,v)=>{if(v)editPayments(s,list=>list.push({id:pot,amount:v,date:s.end}));});break;
+      }
+      case 'payment': editAmount(button,i,(s,v)=>editPayments(s,list=>{
+        const j=Number(button.dataset.pay);if(v)list[j].amount=v;else list.splice(j,1);
+      }));break;
+      case 'remove-payment': await saveEdit(i,snapshot,s=>editPayments(s,list=>list.splice(Number(button.dataset.pay),1)));break;
       case 'goal-settings': onEditGoal?.(Number(button.dataset.id));break;
       case 'template': editTemplate(Number(button.dataset.half));break;
       case 'fill-year': editYear(selectedYear);break;
@@ -339,10 +352,10 @@ export function installForecastView({panel,request,onBack,afterApply,flash,onEdi
     const previous=snapshot;
     try{
       const data=await call();
-      if(visible&&snapshot===previous){snapshot=data;render();}
+      if(visible&&snapshot===previous&&!saving){snapshot=data;render();}
     }catch(e){if(visible)flash(e.message,true);}
   }
   return { get visible(){return visible;}, render, open, reload, close(){
-    visible=false;snapshot=null;goalsOpen=false;if(dialog.open)dialog.close();panel.replaceChildren();
+    visible=false;snapshot=null;goalsOpen=false;saving=false;panel.removeAttribute('aria-busy');incomeOpen.clear();allPots.clear();datesOpen.clear();paymentOpen.clear();if(dialog.open)dialog.close();panel.replaceChildren();
   } };
 }
