@@ -44,7 +44,7 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
       <div class="lilac-asset pots-total"><span>Всего накоплено</span><strong id="pots-total">${rup(goals.reduce((sum,p)=>sum+p.balance,0))}</strong>
       </div><details class="forecast-goal-disclosure" ${currentOpen?'open':''}><summary>Кубышки сейчас</summary>
       <div class="pots-heading"><h2>Кубышки</h2><button type="button" class="pots-quiet" data-action="add">+ Кубышка</button></div>
-      ${mid?currentSprintSummary(state,now.plan,state.allMonths.find(p=>p.id===mid)?.forecastIncome):''}
+      ${mid?currentSprintSummary(state,now.plan,{plannedIncome:state.allMonths.find(p=>p.id===mid)?.forecastIncome}):''}
       <div class="pots-list">${goals.map(card).join('')}</div>
       <details class="pots-sprint" ${opened.get(mid)?'open':''}>
         <summary><span>Взносы в спринте</span><small>${mid ? `${rup(now.actual)} из ${rup(now.plan)}` : 'Спринт не создан'}</small></summary>

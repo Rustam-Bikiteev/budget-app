@@ -76,9 +76,10 @@ export function cloudSummary({ income, saved, entries, savingsDetail }) {
   const available = income + (savingsDetail?.funding ?? 0);
   // Keep the original payment plan visible, but reserve the full cost of overruns.
   const mandatoryUsed = sumBy(mandatory, row => isReserve(row) ? reserveLeft(row) : used(row));
-  const life = roundedMoney(available - mandatoryUsed - saved - (savingsDetail?.toSetAside ?? 0));
+  const reserved = roundedMoney(saved + (savingsDetail?.toSetAside ?? 0));
+  const life = roundedMoney(available - mandatoryUsed - reserved);
   const allocated = sumBy(planned, used), spent = sumBy(planned, row => row.actual);
-  return { mand, mandPaid, mandActual, life, allocated, spent, free: roundedMoney(life - allocated),
+  return { mand, mandPaid, mandActual, available, mandatoryUsed, reserved, life, allocated, spent, free: roundedMoney(life - allocated),
     remaining: roundedMoney(available - saved - mandActual - spent) };
 }
 

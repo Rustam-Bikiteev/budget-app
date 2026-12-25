@@ -1,4 +1,4 @@
-import {sumBy} from '../shared/domain.mjs';
+import {sumBy,cloudSummary,businessDate,periodRange} from '../shared/domain.mjs';
 import {openPad} from '../app.js?v=23';
 import { amountField as amount, prepareAmounts } from './amount-fields.mjs?v=4';
 import { forecast,paymentsFor,calendarYears,annualRows,firstAnnualYear,annualEmptyRows,fillAnnualPlan } from '../shared/forecast.mjs?v=4';
@@ -19,14 +19,22 @@ export function sprintSummary({income,mandatory,living,planned,incomeLabel='Пл
   return `<div class="forecast-summary${editable?'':' forecast-summary-current'}" role="group" aria-label="План спринта">${metric(incomeLabel,income,editable&&'income')}${metric('Обязательные',mandatory,editable&&'mandatory')}${metric('На жизнь',living,editable&&'living')}${metric('Взносы',planned,editable&&'pots')}${metric(free<0?'Дефицит':'Свободно',free)}</div>`;
 }
 
-export function currentSprintSummary(state, planned, plannedIncome) {
-  return sprintSummary({
-    income:plannedIncome??state.income,
-    incomeLabel:plannedIncome==null?'Доход спринта':'Плановый доход',
-    mandatory:sumBy(state.entries.filter(e=>e.type==='mandatory'),e=>e.planned),
-    living:sumBy(state.entries.filter(e=>e.type==='planned'),e=>e.planned),
-    planned,
-  });
+export function sprintOverview(state, planned, projection) {
+  const started=state.monthId!=null&&periodRange(state.year,state.month,state.half).start<=businessDate();
+  if(started){
+    const summary=cloudSummary(state);
+    return {started,income:summary.available,mandatory:summary.mandatoryUsed,living:summary.allocated,
+      planned:summary.reserved,incomeLabel:state.savingsDetail?.funding?'Поступления':'Доход спринта'};
+  }
+  return {started,income:projection?.plannedIncome??(state.monthId!=null?state.income:0),
+    incomeLabel:projection?.plannedIncome==null?'Доход спринта':'Плановый доход',
+    mandatory:projection?.mandatoryPlan??sumBy(state.entries.filter(e=>e.type==='mandatory'),e=>e.planned),
+    living:projection?.livingPlan??sumBy(state.entries.filter(e=>e.type==='planned'),e=>e.planned),
+    planned};
+}
+
+export function currentSprintSummary(state, planned, projection) {
+  return sprintSummary(sprintOverview(state,planned,projection));
 }
 
 export function installForecastView({panel,request,afterApply,flash}) {

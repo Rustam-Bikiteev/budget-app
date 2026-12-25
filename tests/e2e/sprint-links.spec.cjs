@@ -202,16 +202,17 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     test.setTimeout(90000);
     const current=initialPeriod(businessDate(new Date()),'cloud');
     const start=date(periodRange(current.year,current.month,current.half).start);
-    const previous=shiftPeriod(current,-1);
+    const previous=shiftPeriod(current,-1), next=shiftPeriod(current,1);
+    const nextStart=date(periodRange(next.year,next.month,next.half).start);
     const household={id:house,name:'Тестовая семья',role:'owner',revision:1,
       settings:{categories:[{id:'general',name:'Общие',color:'#64748b',default:true}]},members:[{user_id:user,role:'owner'}]};
     const month={id:1,...current,income:10000,saved:500,transferred:null,household_id:house,revision:8};
     const pots=[{id:1,title:'Подушка',balance:4500,target:200000},{id:2,title:'Зубы',balance:5400,target:285000}];
     const config={households:[household],details:{[house]:household},session:{user:{id:user,email:'tester@example.invalid'}},
-      tables:{months:[month,{...month,...previous,id:2,saved:0}],entries:[],backlog:[]},forecasts:{[house]:{[start]:{plannedIncome:12000,mandatoryPlan:0,livingPlan:0,
-        potTargets:[{id:1,amount:1500},{id:2,amount:2000}],paymentForecast:null}}},
-      contributions:{[house]:{1:{can_batch:true,month_revision:8,plan:null,actual:500,contributions:[{id:'a',pot_id:1,amount:500}]},2:{actual:0,contributions:[]}}},
-      potFunding:{[house]:{1:{pots,funding:0,fundings:[]},2:{pots,funding:0,fundings:[]}}}};
+      tables:{months:[month,{...month,...previous,id:2,saved:0},{...month,...next,id:3,income:0,saved:0}],entries:[],backlog:[]},forecasts:{[house]:{[start]:{plannedIncome:12000,mandatoryPlan:0,livingPlan:0,
+        potTargets:[{id:1,amount:1500},{id:2,amount:2000}],paymentForecast:null},[nextStart]:{plannedIncome:15000,mandatoryPlan:5000,livingPlan:6000,potTargets:[{id:1,amount:4000}],paymentForecast:null}}},
+      contributions:{[house]:{1:{can_batch:true,month_revision:8,plan:null,actual:500,contributions:[{id:'a',pot_id:1,amount:500}]},2:{actual:0,contributions:[]},3:{actual:0,contributions:[]}}},
+      potFunding:{[house]:{1:{pots,funding:0,fundings:[]},2:{pots,funding:0,fundings:[]},3:{pots,funding:0,fundings:[]}}}};
     await page.route('**/vendor/supabase-js/*/supabase.js', route=>route.fulfill({
       contentType:'text/javascript',
       body:`window.supabase={createClient(){return (${cloudSdkFixture.toString()})(${postgrestFixture.toString()},${JSON.stringify(config)})}};`,
@@ -233,8 +234,8 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await expect.poll(normalizedDate).toBe(('Спринт: '+title).replace(/\s+/g,' '));
     await expect(page.locator('.linked-sprint-status')).toHaveCount(0);
     const currentSummary=page.locator('#linked-savings .forecast-summary-current');
-    await expect(currentSummary.locator('.forecast-metric span')).toHaveText(['Плановый доход','Обязательные','На жизнь','Взносы','Свободно']);
-    await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['12 000 ₽','0 ₽','0 ₽','3 500 ₽','8 500 ₽']);
+    await expect(currentSummary.locator('.forecast-metric span')).toHaveText(['Доход спринта','Обязательные','На жизнь','Взносы','Свободно']);
+    await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['10 000 ₽','0 ₽','0 ₽','3 500 ₽','6 500 ₽']);
     if(width===1440){
       for(const desktopWidth of [1440,1100]){
         await page.setViewportSize({width:desktopWidth,height:820});
@@ -309,7 +310,7 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
     await expect(dialog).toBeHidden();
     await expect(card).toContainText(/3\s600\s₽ из 3\s700/);
-    await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['12 000 ₽','0 ₽','0 ₽','3 700 ₽','8 300 ₽']);
+    await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['10 000 ₽','0 ₽','0 ₽','3 700 ₽','6 300 ₽']);
     await expect(cushion.locator('.linked-pot-sprint')).toHaveText(/Спринт: 1\s700\s₽ ✓/);
     await expect(cushion.locator('.pots-status.done')).toBeVisible();
     await expect(dental.locator('.linked-pot-sprint')).toHaveText(/Спринт: 1\s900 \/ 2\s000\s₽/);
@@ -337,7 +338,7 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     },{house});
     await potDialog.getByRole('button',{name:'Сохранить спринт'}).click();
     await expect(potDialog).toBeHidden();
-    await expect(currentSummary.locator('.forecast-metric b').last()).toHaveText('8 400 ₽');
+    await expect(currentSummary.locator('.forecast-metric b').last()).toHaveText('6 400 ₽');
     await expect(dental.locator('.pots-status.done')).toBeVisible();
     const singleton=await page.evaluate(()=>window.cloudTest.fixture.calls.filter(c=>c.rpc==='budget_pots_contribution_batch').at(-1));
     expect(singleton.args).toMatchObject({p_month:1,p_revision:9,p_set_plan:true,p_rows:[
@@ -352,5 +353,33 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await expect.poll(normalizedDate).toBe(('Спринт: '+new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'}).formatRange(previousRange.start,previousRange.end)).replace(/\s+/g,' '));
     await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['10 000 ₽','0 ₽','0 ₽','0 ₽','10 000 ₽']);
     await expect(page.locator('.linked-pot-sprint')).toHaveCount(0);
+    if(width===390){
+      await page.locator('.lilac-bottom-nav [data-page=home]').click();
+      await page.locator('#month-label').click();
+      await page.getByRole('button',{name:'Следующий спринт',exact:true}).click();
+      const overview=page.locator('#linked-sprint-plan');
+      await expect(overview.locator('summary')).toHaveText('Сводка спринта');
+      await overview.locator('summary').click();
+      await expect(overview.locator('dd')).toHaveText(['10 000 ₽','0 ₽','0 ₽','3 600 ₽']);
+      await page.locator('#income-inp').click();
+      await page.keyboard.type('9000');
+      await page.evaluate(({house})=>{
+        const f=window.cloudTest, month=f.fixture.tables.months[0];
+        Object.assign(month,{income:9000,revision:11});
+        f.replies.push({name:'budget_mutate',operation:'update_month',data:{row:month}});
+      },{house});
+      await page.locator('#pad-ok').click();
+      await expect(overview.locator('dd')).toHaveText(['9 000 ₽','0 ₽','0 ₽','3 600 ₽']);
+      await expect(page.locator('#lilac-analytics-free')).toHaveText(/5\s400/);
+      await page.locator('.lilac-bottom-nav [data-page=savings]').click();
+      await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['9 000 ₽','0 ₽','0 ₽','3 600 ₽','5 400 ₽']);
+      await page.locator('.lilac-bottom-nav [data-page=home]').click();
+      await page.locator('#month-label').click();
+      await page.getByRole('button',{name:'Следующий спринт',exact:true}).click();
+      await expect(overview.locator('summary')).toHaveText('План спринта');
+      await expect(overview.locator('dd')).toHaveText(['15 000 ₽','5 000 ₽','6 000 ₽','4 000 ₽']);
+      await page.locator('.lilac-bottom-nav [data-page=savings]').click();
+      await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['15 000 ₽','5 000 ₽','6 000 ₽','4 000 ₽','0 ₽']);
+    }
   });
 }

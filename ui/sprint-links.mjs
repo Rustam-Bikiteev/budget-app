@@ -1,7 +1,7 @@
 import {amountField,prepareAmounts,goalCaption,goalFields,bindGoalClear} from './amount-fields.mjs?v=4';
 import {esc} from '../shared/core.js';
 import {periodRange} from '../shared/domain.mjs';
-import {installForecastView,currentSprintSummary} from './forecast-view.mjs?v=16';
+import {installForecastView,currentSprintSummary,sprintOverview} from './forecast-view.mjs?v=16';
 
 const rubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2,minimumFractionDigits:0});
 const money=n=>rubles.format(Number(n)||0);
@@ -43,13 +43,15 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     const {projection,unavailable}=state.sprintLinks??{};
     const rolled=total(sprintTargets());
     panel.hidden=!projection&&!unavailable&&!rolled;
+    const overview=sprintOverview(state,rolled,projection);
     const payments=Array.isArray(projection?.paymentForecast)?projection.paymentForecast:projection?.paymentForecast?[projection.paymentForecast]:[];
+    const fromPots=overview.started?Number(state.savingsDetail?.funding??0):total(payments);
     const fields=[
-      ['Поступления',projection?.plannedIncome],['Платежи',projection?.mandatoryPlan],['На жизнь',projection?.livingPlan],
-      ['В кубышки',rolled],
-      ...(payments.length?[['Из кубышек',total(payments)]]:[]),
+      ['Поступления',overview.income],['Платежи',overview.mandatory],['На жизнь',overview.living],
+      ['В кубышки',overview.planned],
+      ...(fromPots?[[overview.started?'В т. ч. из кубышек':'Из кубышек',fromPots]]:[]),
     ];
-    panel.innerHTML=projection?'<summary>План спринта</summary><dl>'+fields.map(([title,value])=>
+    panel.innerHTML=projection||overview.started&&rolled?`<summary>${overview.started?'Сводка спринта':'План спринта'}</summary><dl>`+fields.map(([title,value])=>
       `<div><dt>${title}</dt><dd>${money(value)}</dd></div>`).join('')+'</dl>':
       rolled?`<summary>В кубышки по плану · ${money(rolled)}</summary>`:
       unavailable?'<summary>План и кубышки недоступны</summary>':'';
@@ -160,7 +162,7 @@ export function installSprintLinks({state,storage,refresh,flash}) {
       </div><details class="forecast-goal-disclosure" ${currentOpen?'open':''}><summary class="linked-current-title"><span class="linked-current-caption">Кубышки сейчас</span><span class="linked-sprint-date" title="Спринт: ${period}" aria-label="Спринт: ${period}"><span class="linked-date-short">${shortPeriod}</span><span class="linked-date-full">${period}</span></span></summary>
       <div class="linked-current-body"><div class="linked-current-head"><div class="linked-pot-tools"><button type="button" class="pots-quiet" data-manage="create">+ Кубышка</button>
       ${pots.length>1?`<button type="button" class="pots-quiet" data-manage="transfer"><span aria-hidden="true">⇄ </span>Перенести</button>`:''}</div>
-      ${currentSprintSummary(state,total(planned),state.sprintLinks?.projection?.plannedIncome)}</div>
+      ${currentSprintSummary(state,total(planned),state.sprintLinks?.projection)}</div>
       <div class="linked-pots-list">${visiblePots.map(p=>{
         const caption=goalCaption(p);
         return `<div class="linked-pot-row"><button type="button" class="lilac-plan-tile linked-pot" data-pot="${p.id}" aria-label="Открыть кубышку: ${esc(p.title)}">

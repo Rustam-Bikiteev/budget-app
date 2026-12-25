@@ -15,7 +15,7 @@ test('local and cloud summaries intentionally use different reserve/allocation r
     { type: 'planned', planned: 100, actual: 130 },
   ] };
   assert.deepEqual(domain.localSummary(input), { mandatory: 200, spent: 130, allowed: 700, remain: 570 });
-  assert.deepEqual(domain.cloudSummary(input), { mand: 150, mandPaid: 0, mandActual: 0, life: 750, allocated: 130, spent: 130, free: 620, remaining: 770 });
+  assert.deepEqual(domain.cloudSummary(input), { mand: 150, mandPaid: 0, mandActual: 0, available:1000,mandatoryUsed:150,reserved:100, life: 750, allocated: 130, spent: 130, free: 620, remaining: 770 });
 });
 
 test('periods keep local/current-month and cloud/previous-sprint boundary rules', () => {
@@ -60,6 +60,7 @@ test('mandatory overruns reduce free money without rewriting the payment plan', 
   assert.equal(summary.mandActual, 150);
   assert.equal(summary.remaining, 650);
   assert.equal(summary.free, 490);
+  assert.equal(summary.available-summary.mandatoryUsed-summary.allocated-summary.reserved,summary.free);
   assert.equal(summary.remaining - summary.free, 50 + 20 + 50 + 40);
   assert.equal(domain.cloudSummary({ income: 1000, saved: 0, entries: [entries[0]] }).free, 870);
 });
