@@ -157,7 +157,7 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     const shortPeriod=start.getFullYear()===end.getFullYear()?sprintDateShort.formatRange(start,end):sprintDateShort.format(start)+' – '+sprintDateShort.format(end);
     live.innerHTML=`<div class="linked-pots-total"><span>Всего накоплено</span>
       <strong>${money(pots.reduce((sum,p)=>sum+Number(p.balance),0))}</strong>
-      </div><details class="forecast-goal-disclosure" ${currentOpen?'open':''}><summary>Кубышки сейчас<span class="linked-sprint-date" title="Спринт: ${period}" aria-label="Спринт: ${period}"><span class="linked-date-short">${shortPeriod}</span><span class="linked-date-full">${period}</span></span></summary>
+      </div><details class="forecast-goal-disclosure" ${currentOpen?'open':''}><summary class="linked-current-title"><span class="linked-current-caption">Кубышки сейчас</span><span class="linked-sprint-date" title="Спринт: ${period}" aria-label="Спринт: ${period}"><span class="linked-date-short">${shortPeriod}</span><span class="linked-date-full">${period}</span></span></summary>
       <div class="linked-current-body"><div class="linked-current-head"><div class="linked-pot-tools"><button type="button" class="pots-quiet" data-manage="create">+ Кубышка</button>
       ${pots.length>1?`<button type="button" class="pots-quiet" data-manage="transfer"><span aria-hidden="true">⇄ </span>Перенести</button>`:''}</div>
       ${currentSprintSummary(state,total(planned),state.sprintLinks?.projection?.plannedIncome)}</div>

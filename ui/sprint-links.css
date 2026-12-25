@@ -28,7 +28,12 @@ html[data-lilac-page]:not([data-lilac-page=home]) #linked-sprint-plan{display:no
 .linked-savings-link::after{content:"";position:absolute;inset:0}
 .linked-pot-tools{display:flex;flex-wrap:wrap;gap:12px}
 .linked-pot-tools .pots-quiet{min-height:44px;padding-inline:4px;font-size:.875rem}
-.linked-sprint-date{float:right;color:var(--muted);font-size:.75rem;font-weight:400;white-space:nowrap;margin-inline-start:4px}
+.forecast-goal-disclosure>.linked-current-title{display:flex;align-items:center;gap:4px;line-height:1.2}
+.linked-current-title::-webkit-details-marker{display:none}
+.linked-current-title::before{content:"▸";flex:none}
+.forecast-goal-disclosure[open]>.linked-current-title::before{content:"▾"}
+.linked-current-caption{flex:1;min-width:0}
+.linked-sprint-date{flex:none;color:var(--muted);font-size:.75rem;font-weight:400;white-space:nowrap;margin-inline-start:4px}
 .linked-date-full{display:none}
 .linked-current-head .forecast-summary-current{column-gap:6px}
 .linked-current-head .forecast-summary-current .forecast-metric{grid-column:auto;text-align:left;padding-inline:0}

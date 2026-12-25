@@ -254,6 +254,15 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
       const dateBox=await sprintDate.boundingBox(), tools=await page.locator('.linked-pot-tools').boundingBox();
       expect(dateBox.y+dateBox.height).toBeLessThanOrEqual(tools.y+1);
       expect(await page.locator('.linked-pot-tools button').first().evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+      if(width===320){
+        const enlarged=await page.addStyleTag({content:'.linked-current-caption{font-size:18px}.linked-sprint-date{font-size:14px}'});
+        const heading=await page.locator('.linked-current-caption').boundingBox();
+        const date=await sprintDate.boundingBox();
+        const buttons=await page.locator('.linked-pot-tools').boundingBox();
+        expect(date.x).toBeGreaterThanOrEqual(heading.x+heading.width);
+        expect(date.y+date.height).toBeLessThanOrEqual(buttons.y+1);
+        await enlarged.evaluate(el=>el.remove());
+      }
     }
 
     await expect(cushion.locator('.linked-pot-sprint')).toContainText(/Спринт: 500 \/ 1\s500\s₽/);
