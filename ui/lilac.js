@@ -75,7 +75,7 @@ bindAmountPad(totalSavingsInput, 'Всего накоплено', () => 'Общ�
 const budgetFields = document.querySelector('.budget-fields');
 const editableFields = [...budgetFields.querySelectorAll('.budget-field:not(.forecast)')];
 const lilacAnalytics=document.createElement('section');lilacAnalytics.className='lilac-only lilac-analytics';
-lilacAnalytics.innerHTML=`<div class="lilac-available"><span id="lilac-available-label">На новые траты до выплаты</span><b id="lilac-analytics-free"></b><small id="lilac-available-note"></small></div><div class="lilac-money-grid lilac-stat-pills" id="lilac-stat-pills"><div><span>Остаток по факту</span><b id="lilac-total-remaining"></b></div></div><div class="lilac-plan-tiles" id="lilac-plan-tiles"></div>`;
+lilacAnalytics.innerHTML=`<div class="lilac-available" aria-live="polite" aria-atomic="true"><span id="lilac-available-label">Свободно до выплаты</span><b id="lilac-analytics-free"></b><small id="lilac-available-note"></small></div><div class="lilac-money-grid lilac-stat-pills" id="lilac-stat-pills"><div><span>Остаток по факту</span><b id="lilac-total-remaining"></b></div></div><div class="lilac-plan-tiles" id="lilac-plan-tiles"></div>`;
 lilacMain.append(lilacAnalytics);
 const lilacBudgetStats=$('lilac-stat-pills');
 const lilacAccount=document.createElement('section');lilacAccount.className='lilac-only lilac-account';
@@ -186,9 +186,11 @@ function lilacRender(){
   $('expense-fab').disabled=!state.monthId;
   $('expense-fab').title=state.monthId?'Добавить трату':'Сначала создайте бюджет спринта';
   const set=(id,value)=>$(id).textContent=value;
-  set('lilac-available-label', k.free < 0 ? 'Не хватает на запланированное' : 'На новые траты до выплаты');
-  set('lilac-analytics-free',money(Math.abs(k.free)));
-  set('lilac-available-note', 'После отложенного, платежей и запланированных трат');
+  const balance = k.free > 0 ? 'positive' : k.free < 0 ? 'negative' : 'zero';
+  $('lilac-available-label').parentElement.dataset.balance = balance;
+  set('lilac-available-label', k.free < 0 ? 'Не хватает до выплаты' : k.free > 0 ? 'Свободно до выплаты' : 'Всё распределено');
+  set('lilac-analytics-free', (k.free < 0 ? '−' : k.free > 0 ? '+' : '') + savingsAmount.format(Math.abs(k.free)) + ' ₽');
+  set('lilac-available-note', k.free < 0 ? 'Платежи, траты и взносы не покрыты полностью.' : k.free > 0 ? 'Можно потратить сверх текущего плана.' : 'На новые траты денег не осталось.');
   if (lilacPage === 'savings') lilacRenderSavings();
   set('lilac-total-remaining',money(k.remaining));
   lilacRenderPlan(k,{totPlan,totActual,totRem});

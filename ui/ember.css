@@ -24,17 +24,17 @@ html[data-theme=lilac][data-palette=ember]{
 }
 [data-theme=lilac][data-palette=ember] .lilac-topbar .month-label-btn.period{border:1px solid var(--border);padding-inline:11px}
 [data-theme=lilac][data-palette=ember] .lilac-available{
-  position:relative;isolation:isolate;overflow:hidden;padding:22px 20px 21px;min-height:154px;align-content:center;
-  border:1px solid #6a4c34;border-radius:22px;margin-bottom:12px;
-  background:radial-gradient(ellipse at 104% 5%,#9f653d 0%,#62412a 24%,#38271d 52%,#291f18 74%);
+  padding:22px 20px;min-height:154px;align-content:center;
+  border-color:#655340;margin-bottom:12px;
+  background:linear-gradient(115deg,#2b241d,#43382b);color:#e8d8c3;
 }
-[data-theme=lilac][data-palette=ember] .lilac-available::after{
-  content:'';position:absolute;z-index:-1;pointer-events:none;right:-60px;top:-126px;width:255px;height:255px;
-  border:1px solid #f3bb8259;border-radius:50%;box-shadow:0 0 0 13px #dca87c17,0 0 0 28px #dca87c12,0 0 0 45px #dca87c0b;
+[data-theme=lilac][data-palette=ember] .lilac-available[data-balance=positive]{
+  background:linear-gradient(115deg,#222a20,#3a4930);border-color:#526b45;color:#d2e8bf;
 }
-[data-theme=lilac][data-palette=ember] .lilac-available span{color:#f7dabb;font-size:13px;font-weight:600}
-[data-theme=lilac][data-palette=ember] .lilac-available b{font:400 clamp(36px,10.5vw,51px)/1.08 Georgia,serif;color:#fff4e6;letter-spacing:-1.6px}
-[data-theme=lilac][data-palette=ember] .lilac-available small{font-size:12px;line-height:1.35;color:#e5cdb6}
+[data-theme=lilac][data-palette=ember] .lilac-available[data-balance=negative]{
+  background:linear-gradient(115deg,#34201e,#5a302b);border-color:#88514a;color:#ffc1b6;
+}
+[data-theme=lilac][data-palette=ember] .lilac-available b{font-size:clamp(34px,9vw,48px)}
 [data-theme=lilac][data-palette=ember] :is(.lilac-stat-pills>div,.lilac-plan-tile,.budget-disclosure,.lilac-chart-empty,.lilac-account-action,.empty-state,.tfoot.r-plan,.lilac-savings){
   background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:16px;
 }

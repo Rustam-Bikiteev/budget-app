@@ -149,8 +149,12 @@
 [data-theme=lilac] .lilac-plan-track>i{display:block;height:100%}
 [data-theme=lilac] .lilac-money-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 [data-theme=lilac] .lilac-money-grid>div{display:grid;grid-template-rows:1fr auto;gap:3px;min-width:0;font-size:var(--metric-label-size)}
-[data-theme=lilac] .lilac-available{display:grid;gap:4px;margin-bottom:8px;padding:14px 16px;border-radius:22px;background:var(--pistachio);font-size:var(--metric-label-size);color:var(--metric-ink)}
-[data-theme=lilac] .lilac-available b{font-size:clamp(24px,6.5vw,32px);line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+[data-theme=lilac] .lilac-available{display:grid;gap:8px;margin-bottom:8px;padding:20px;border-radius:22px;background:#e6e3de;border:1px solid #d2ccc4;color:#49423b}
+[data-theme=lilac] .lilac-available[data-balance=positive]{background:#e2ebd8;border-color:#c3d4b8;color:#304d32}
+[data-theme=lilac] .lilac-available[data-balance=negative]{background:#f6e1de;border-color:#e4b7b0;color:#7c2d32}
+[data-theme=lilac] .lilac-available span{font-size:16px;font-weight:600;line-height:1.3}
+[data-theme=lilac] .lilac-available b{font-size:clamp(30px,8.5vw,42px);font-weight:600;line-height:1.1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+[data-theme=lilac] .lilac-available small{font-size:14px;line-height:1.4}
 [data-theme=lilac] .lilac-stat-pills{margin-bottom:12px}
 [data-theme=lilac] .lilac-stat-pills>div{background:#eee;border-radius:18px;padding:10px}
 [data-theme=lilac] .lilac-stat-pills>div:first-child{background:#e9e2f5}

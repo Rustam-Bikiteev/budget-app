@@ -49,6 +49,33 @@ async function setAmount(page, field, expression) {
   await expect(page.locator('#pad-overlay')).toBeHidden();
 }
 
+for (const theme of ['ember', 'lilac']) {
+  test(`free balance indicates surplus, deficit and zero (${theme})`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/design/preview.html?theme=${theme}`);
+    const card = page.locator('.lilac-available');
+    const income = page.getByRole('textbox', { name: 'Доход', exact: true });
+    const colorSchemes = new Set();
+    for (const [amount, balance, label, value] of [
+      ['133800', 'positive', 'Свободно до выплаты', '+9 400 ₽'],
+      ['115000', 'negative', 'Не хватает до выплаты', '−9 400 ₽'],
+      ['124400', 'zero', 'Всё распределено', '0 ₽'],
+    ]) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await setAmount(page, income, amount);
+      await expect(card).toHaveAttribute('data-balance', balance);
+      await expect(card.locator('#lilac-available-label')).toHaveText(label);
+      await expect(card.locator('#lilac-analytics-free')).toHaveText(value);
+      colorSchemes.add(await card.evaluate(el => getComputedStyle(el).background));
+      await card.screenshot({path:testInfo.outputPath(`desktop-${balance}.png`)});
+      await page.setViewportSize({ width: 320, height: 740 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await card.screenshot({path:testInfo.outputPath(`mobile-${balance}.png`)});
+    }
+    expect(colorSchemes.size).toBe(3);
+  });
+}
+
 test('cloud UI: new period, expense edit, cover overspend, move purchase', async ({ page }) => {
   await page.goto('/design/preview.html?theme=lilac');
   await expect(page.locator('#lilac-analytics-free')).not.toBeEmpty();
