@@ -34,7 +34,11 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   await expect(page.getByText('Всего накоплено',{exact:true})).toHaveCount(2);
   await expect(page.locator('.lilac-asset.lilac-savings')).toBeHidden();
   await expect(page.locator('#linked-savings')).toContainText('Всего накоплено');
-  await expect(page.locator('.linked-sprint-status')).toContainText('Нет плана взносов');
+  await expect(page.locator('.linked-sprint-status')).toHaveCount(0);
+  const currentSummary=page.locator('#linked-savings .forecast-summary-current');
+  await expect(currentSummary.locator('.forecast-metric span')).toHaveText(['Доход спринта','Обязательные','На жизнь','Взносы','Свободно']);
+  await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['10 000 ₽','0 ₽','3 000 ₽','0 ₽','7 000 ₽']);
+
   await expect(page.locator('.linked-pot-sprint')).toHaveCount(0);
   await page.getByRole('button',{name:'Открыть кубышку: Без цели',exact:true}).click();
   const settings=page.getByRole('dialog',{name:'Без цели'});
@@ -118,7 +122,7 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   await deposit.getByRole('button',{name:'Внести',exact:true}).click();
   await expect(deposit).toBeHidden();
   await expect(page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true})).toContainText(/3\s000/);
-  await expect(page.locator('.linked-sprint-status')).toContainText('Нет плана взносов');
+  await expect(page.locator('.linked-sprint-status')).toHaveCount(0);
   await expect(page.locator('.linked-pot-sprint')).toHaveCount(0);
   // A historical balance adjustment is not an extra contribution or a change to the sprint.
   await page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true}).click();
@@ -193,8 +197,8 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   expect(await page.evaluate(()=>window.cloudTest.fixture.calls.some(c=>c.args?.operation==='create_month'))).toBe(false);
 });
 
-for(const [theme,width] of [['ember',320],['lilac',390]]) {
-  test(`one sprint batch preserves separate plan and fact: ${theme}`,async({page})=>{
+for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
+  test(`one sprint batch preserves separate plan and fact: ${theme} ${width}px`,async({page})=>{
     test.setTimeout(90000);
     const current=initialPeriod(businessDate(new Date()),'cloud');
     const start=date(periodRange(current.year,current.month,current.half).start);
@@ -204,7 +208,7 @@ for(const [theme,width] of [['ember',320],['lilac',390]]) {
     const month={id:1,...current,income:10000,saved:500,transferred:null,household_id:house,revision:8};
     const pots=[{id:1,title:'Подушка',balance:4500,target:200000},{id:2,title:'Зубы',balance:5400,target:285000}];
     const config={households:[household],details:{[house]:household},session:{user:{id:user,email:'tester@example.invalid'}},
-      tables:{months:[month,{...month,...previous,id:2,saved:0}],entries:[],backlog:[]},forecasts:{[house]:{[start]:{plannedIncome:10000,mandatoryPlan:0,livingPlan:0,
+      tables:{months:[month,{...month,...previous,id:2,saved:0}],entries:[],backlog:[]},forecasts:{[house]:{[start]:{plannedIncome:12000,mandatoryPlan:0,livingPlan:0,
         potTargets:[{id:1,amount:1500},{id:2,amount:2000}],paymentForecast:null}}},
       contributions:{[house]:{1:{can_batch:true,month_revision:8,plan:null,actual:500,contributions:[{id:'a',pot_id:1,amount:500}]},2:{actual:0,contributions:[]}}},
       potFunding:{[house]:{1:{pots,funding:0,fundings:[]},2:{pots,funding:0,fundings:[]}}}};
@@ -219,13 +223,37 @@ for(const [theme,width] of [['ember',320],['lilac',390]]) {
     await page.locator('.lilac-bottom-nav [data-page=savings]').click();
     await page.locator('.forecast-goal-disclosure>summary').click();
     const card=page.locator('.linked-sprint-contributions');
-    const status=page.locator('.linked-sprint-status');
+    const sprintDate=page.locator('.linked-sprint-date');
     const cushion=page.getByRole('button',{name:'Открыть кубышку: Подушка',exact:true});
     const dental=page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true});
     const range=periodRange(current.year,current.month,current.half);
     const title=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'}).formatRange(range.start,range.end);
-    await expect(status).toContainText(title);
-    await expect(status).toContainText('0 из 2 взносов');
+    await expect(sprintDate).toHaveAttribute('title','Спринт: '+title);
+    await expect(page.locator('.linked-sprint-status')).toHaveCount(0);
+    const currentSummary=page.locator('#linked-savings .forecast-summary-current');
+    await expect(currentSummary.locator('.forecast-metric span')).toHaveText(['Плановый доход','Обязательные','На жизнь','Взносы','Свободно']);
+    await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['12 000 ₽','0 ₽','0 ₽','3 500 ₽','8 500 ₽']);
+    if(width===1440){
+      for(const desktopWidth of [1440,1100]){
+        await page.setViewportSize({width:desktopWidth,height:820});
+        const tools=await page.locator('.linked-pot-tools').boundingBox();
+        const header=await currentSummary.boundingBox();
+        const dateBox=await sprintDate.boundingBox();
+        expect(header.x).toBeGreaterThanOrEqual(tools.x+tools.width);
+        expect(header.y).toBeLessThan(tools.y+tools.height);
+        expect(dateBox.y+dateBox.height).toBeLessThanOrEqual(tools.y+1);
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(desktopWidth);
+      }
+      await page.setViewportSize({width,height:820});
+    }else{
+      await expect(sprintDate.locator('.linked-date-short')).toBeVisible();
+      await expect(sprintDate.locator('.linked-date-full')).toBeHidden();
+      await expect(currentSummary.locator('.forecast-metric').first()).toHaveCSS('text-align','left');
+      const dateBox=await sprintDate.boundingBox(), tools=await page.locator('.linked-pot-tools').boundingBox();
+      expect(dateBox.y+dateBox.height).toBeLessThanOrEqual(tools.y+1);
+      expect(await page.locator('.linked-pot-tools button').first().evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    }
+
     await expect(cushion.locator('.linked-pot-sprint')).toContainText(/Спринт: 500 \/ 1\s500\s₽/);
     await expect(cushion.locator('.linked-pot-meta>span').last()).toContainText(/Цель: 200\s000\s₽/);
     await expect(dental.locator('.linked-pot-sprint')).toContainText(/0 \/ 2\s000/);
@@ -270,7 +298,7 @@ for(const [theme,width] of [['ember',320],['lilac',390]]) {
     await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
     await expect(dialog).toBeHidden();
     await expect(card).toContainText(/3\s600\s₽ из 3\s700/);
-    await expect(status).toContainText('1 из 2 взносов');
+    await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['12 000 ₽','0 ₽','0 ₽','3 700 ₽','8 300 ₽']);
     await expect(cushion.locator('.linked-pot-sprint')).toHaveText(/Спринт: 1\s700\s₽ ✓/);
     await expect(cushion.locator('.pots-status.done')).toBeVisible();
     await expect(dental.locator('.linked-pot-sprint')).toHaveText(/Спринт: 1\s900 \/ 2\s000\s₽/);
@@ -298,8 +326,8 @@ for(const [theme,width] of [['ember',320],['lilac',390]]) {
     },{house});
     await potDialog.getByRole('button',{name:'Сохранить спринт'}).click();
     await expect(potDialog).toBeHidden();
-    await expect(status).toContainText('2 из 2 взносов');
-    await expect(status.locator('.pots-status.done')).toBeVisible();
+    await expect(currentSummary.locator('.forecast-metric b').last()).toHaveText('8 400 ₽');
+    await expect(dental.locator('.pots-status.done')).toBeVisible();
     const singleton=await page.evaluate(()=>window.cloudTest.fixture.calls.filter(c=>c.rpc==='budget_pots_contribution_batch').at(-1));
     expect(singleton.args).toMatchObject({p_month:1,p_revision:9,p_set_plan:true,p_rows:[
       {id:1,plan:1700,actual:1700},{id:2,plan:1900,actual:1900}]});
@@ -310,8 +338,8 @@ for(const [theme,width] of [['ember',320],['lilac',390]]) {
     await page.getByRole('button',{name:'Предыдущий спринт',exact:true}).click();
     await page.locator('.lilac-bottom-nav [data-page=savings]').click();
     const previousRange=periodRange(previous.year,previous.month,previous.half);
-    await expect(status).toContainText(new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'}).formatRange(previousRange.start,previousRange.end));
-    await expect(status).toContainText('Нет плана взносов');
+    await expect(sprintDate).toHaveAttribute('title','Спринт: '+new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'}).formatRange(previousRange.start,previousRange.end));
+    await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['10 000 ₽','0 ₽','0 ₽','0 ₽','10 000 ₽']);
     await expect(page.locator('.linked-pot-sprint')).toHaveCount(0);
   });
 }

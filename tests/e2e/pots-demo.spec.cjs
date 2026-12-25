@@ -18,6 +18,10 @@ for (const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await page.goto('/design/preview.html?pots=1&theme='+theme);
     await page.locator('#pots-home').click();
     await page.locator('.forecast-goal-disclosure>summary').click();
+    const currentSummary=page.locator('#demo-current-pots .forecast-summary-current');
+    await expect(currentSummary.locator('.forecast-metric span')).toHaveText(['Доход спринта','Обязательные','На жизнь','Взносы','Свободно']);
+    await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['165 000 ₽','42 800 ₽','46 500 ₽','52 600 ₽','23 100 ₽']);
+
     const card=name=>page.getByRole('button',{name:'Открыть кубышку: '+name});
     await expect(card('Машина').locator('progress')).toHaveCount(0);
     await expect(card('Стоматология')).toContainText(/58\s000/);

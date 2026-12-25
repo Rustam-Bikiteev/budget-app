@@ -1,3 +1,4 @@
+import {sumBy} from '../shared/domain.mjs';
 import {openPad} from '../app.js?v=23';
 import { amountField as amount, prepareAmounts } from './amount-fields.mjs?v=4';
 import { forecast,paymentsFor,calendarYears,annualRows,firstAnnualYear,annualEmptyRows,fillAnnualPlan } from '../shared/forecast.mjs?v=4';
@@ -9,8 +10,24 @@ const date = value=>new Date(value+'T12:00:00');
 const pretty = value=>short.format(date(value));
 const range = (start,end)=>days.formatRange(date(start),date(end));
 const rub = value=>fmt.format(value)+' ₽';
-const planFree = r=>Math.round((r.income-r.expenses-r.planned)*100)/100;
 const esc = value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+
+
+export function sprintSummary({income,mandatory,living,planned,incomeLabel='Плановый доход'}, editable=false) {
+  const free=Math.round((income-mandatory-living-planned)*100)/100;
+  const metric=(title,value,key)=>`<${key?'button':'div'} class="forecast-metric${!key&&value<0?' is-deficit':''}"${key?` type="button" value="${value}" data-forecast="${key}" aria-label="Редактировать: ${title}"`:''}><span>${title}</span><b>${rub(value)}</b></${key?'button':'div'}>`;
+  return `<div class="forecast-summary${editable?'':' forecast-summary-current'}" role="group" aria-label="План спринта">${metric(incomeLabel,income,editable&&'income')}${metric('Обязательные',mandatory,editable&&'mandatory')}${metric('На жизнь',living,editable&&'living')}${metric('Взносы',planned,editable&&'pots')}${metric(free<0?'Дефицит':'Свободно',free)}</div>`;
+}
+
+export function currentSprintSummary(state, planned, plannedIncome) {
+  return sprintSummary({
+    income:plannedIncome??state.income,
+    incomeLabel:plannedIncome==null?'Доход спринта':'Плановый доход',
+    mandatory:sumBy(state.entries.filter(e=>e.type==='mandatory'),e=>e.planned),
+    living:sumBy(state.entries.filter(e=>e.type==='planned'),e=>e.planned),
+    planned,
+  });
+}
 
 export function installForecastView({panel,request,afterApply,flash}) {
   let snapshot, visible=false, selectedYear=null, saving=false, loading=null;
@@ -52,11 +69,6 @@ export function installForecastView({panel,request,afterApply,flash}) {
       <div class="forecast-body">${h?`<div class="forecast-ledger"><span></span><b>План</b><span>Факт</span>${pairs.map(([title,key])=>`<span>${title}</span><b>${value(h[key+'Plan'])}</b><span>${value(h[key+'Actual'])}</span>`).join('')}</div>`:'<div class="forecast-meta">Нет записанных данных</div>'}</div>
     </details>`;
   }
-  function summary(s,r) {
-    const free=planFree(r);
-    const metric=(title,value,key)=>`<${key?'button':'div'} class="forecast-metric${!key&&value<0?' is-deficit':''}"${key?` type="button" value="${value}" data-forecast="${key}" aria-label="Редактировать: ${title}"`:''}><span>${title}</span><b>${rub(value)}</b></${key?'button':'div'}>`;
-    return `<div class="forecast-summary">${metric('Плановый доход',r.income,'income')}${metric('Обязательные',s.mandatory.amount,'mandatory')}${metric('На жизнь',s.living.amount,'living')}${metric('Взносы',r.planned,'pots')}${metric(free<0?'Дефицит':'Свободно',free)}</div>`;
-  }
   const padButton=(action,value,label,content,attrs='')=>`<button type="button" class="forecast-movement-edit" data-forecast="${action}" value="${value}" aria-label="${esc(label)}" ${attrs}>${content}</button>`;
   const extraDate=(key,value,s,label)=>`<input data-forecast-date="${key}" type="date" min="${s.start}" max="${s.end}" value="${value}" aria-label="${esc(label)}" required>`;
   function render() {
@@ -95,7 +107,7 @@ export function installForecastView({panel,request,afterApply,flash}) {
             <button type="button" class="pots-quiet" data-forecast="remove-payment" data-pay="${j}" aria-label="Удалить оплату: ${esc(selected.title)}">×</button></div>`:'').join('')}
           <button type="button" class="confirm-cancel" data-forecast="add-payment" data-pot="${selected.id}" value="0">+ Оплата</button>`:''}</div>`:'';
         return `<div class="forecast-body">
-          ${summary(s,r)}
+          ${sprintSummary({income:r.income,mandatory:s.mandatory.amount,living:s.living.amount,planned:r.planned},true)}
           ${incomeOpen.has(i)?`<div class="forecast-extra">
             ${s.income.map((row,j)=>`<div class="forecast-extra-row"><span>Поступление ${j+1}</span>${padButton('receipt',row.amount,'Поступление '+(j+1),rub(row.amount),`data-receipt="${j}"`)}${extraDate('i'+j,row.date,s,'Дата поступления '+(j+1))}</div>`).join('')}
           </div>`:''}
