@@ -228,7 +228,9 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     const dental=page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true});
     const range=periodRange(current.year,current.month,current.half);
     const title=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'}).formatRange(range.start,range.end);
-    await expect(sprintDate).toHaveAttribute('title','Спринт: '+title);
+    // Browser and Node ICU may use different non-breaking spaces.
+    const normalizedDate=async()=>((await sprintDate.getAttribute('title'))??'').replace(/\s+/g,' ');
+    await expect.poll(normalizedDate).toBe(('Спринт: '+title).replace(/\s+/g,' '));
     await expect(page.locator('.linked-sprint-status')).toHaveCount(0);
     const currentSummary=page.locator('#linked-savings .forecast-summary-current');
     await expect(currentSummary.locator('.forecast-metric span')).toHaveText(['Плановый доход','Обязательные','На жизнь','Взносы','Свободно']);
@@ -338,7 +340,7 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await page.getByRole('button',{name:'Предыдущий спринт',exact:true}).click();
     await page.locator('.lilac-bottom-nav [data-page=savings]').click();
     const previousRange=periodRange(previous.year,previous.month,previous.half);
-    await expect(sprintDate).toHaveAttribute('title','Спринт: '+new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'}).formatRange(previousRange.start,previousRange.end));
+    await expect.poll(normalizedDate).toBe(('Спринт: '+new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'}).formatRange(previousRange.start,previousRange.end)).replace(/\s+/g,' '));
     await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['10 000 ₽','0 ₽','0 ₽','0 ₽','10 000 ₽']);
     await expect(page.locator('.linked-pot-sprint')).toHaveCount(0);
   });
