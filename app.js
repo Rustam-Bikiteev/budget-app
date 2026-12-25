@@ -886,19 +886,19 @@ function confirmLogout() {
 // ── калькулятор для сумм ───────────────────────────────────────────────────
 
 function padAttrs() {
-  return 'readonly inputmode="none" aria-haspopup="dialog" onclick="openPad(this)" onkeydown="if(event.key === &quot;Enter&quot; || event.key === &quot; &quot;) { event.preventDefault(); openPad(this); }"';
+  return 'readonly inputmode="none" aria-haspopup="dialog" onclick="openPad(this, null, event)" onkeydown="if(event.key === &quot;Enter&quot; || event.key === &quot; &quot;) { event.preventDefault(); openPad(this, null, event); }"';
 }
 
 let pad = null;
 
 function bindAmountPad(input, title, getLabel, commit) {
-  const open = () => openPad(input, { title, label: getLabel(), commit });
+  const open = event => openPad(input, { title, label: getLabel(), commit }, event);
   input.addEventListener('click', open);
   if (input.tagName === 'BUTTON') return;
   input.addEventListener('keydown', event => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
-    open();
+    open(event);
   });
 }
 
@@ -929,10 +929,26 @@ function padOld() {
   return item?.[pad.field] ?? 0;
 }
 
-function openPad(inp, editor) {
+// A read-only native text field is only a trigger, not a keyboard editor.
+document.addEventListener('pointerdown', event => {
+  if (event.pointerType === 'touch' && event.target.matches('input[readonly][aria-haspopup="dialog"]')) {
+    event.preventDefault();
+  }
+});
+// Safari may ignore the viewport's scale limit; suppress its in-app gesture.
+document.addEventListener('gesturestart', event => {
+  if (matchMedia('(pointer: coarse)').matches) event.preventDefault();
+}, { passive: false });
+
+function openPad(inp, editor, event) {
   if (inp.disabled) return;
+  const touch = event?.pointerType === 'touch' ||
+    (event?.type === 'click' && event.detail > 0 && matchMedia('(pointer: coarse)').matches);
+  // Don't restore a touch-tapped text field when the calculator closes.
+  // Keyboard activation still restores focus for navigation.
+  if (touch) document.activeElement?.blur();
+  else inp.focus({ preventScroll: true });
   if (editor) {
-    inp.focus();
     pad = { editor, old: parseSum(inp.value, 0) ?? 0, expr: '' };
     renderPad();
     openModal($('pad-overlay'));
@@ -940,7 +956,6 @@ function openPad(inp, editor) {
   }
   const row = inp.closest('.row');
   if (!row) return;
-  inp.focus();
   const kind = row.dataset.eid ? 'entry' : 'backlog';
   const raw = row.dataset.eid || row.dataset.bid;
   const id = /^\d+$/.test(raw) ? Number(raw) : raw;

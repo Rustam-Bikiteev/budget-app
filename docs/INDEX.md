@@ -33,7 +33,7 @@
 | Траты, план/факт, CRUD, порядок строк и ширина сумм | `shared/core.js`, `app.js`, `ui/lilac.css` | `renderPlanned`, `sortClosedLast`, `saveEntry`, `writeEntryPatch`, `addEntry`, `deleteEntry`, `patchPlannedRow`, `expenseCategoryIcon`; `.r-plan` |
 | Платежи, оплачено, резерв | `shared/domain.mjs`, `app.js`, `shared/core.js`; `storage/` | `normalizeEntry`, `isReserve`, `isPaid`, `paymentPlan`, `setPaid` |
 | Расход вне плана, источники, перерасход | `app.js`, `index.html` | `openQuick`, `saveQuick`, `savePurchase`, `quickSources`, `openCover`, `coverFrom` |
-| Суммы, клавиатура, калькулятор | `app.js`, `ui/lilac.js`, `index.html` | `parseSum`, `installAmountPads`, `bindAmountPad`, `openPad`, `renderPad`, `padKey`, `padDone` |
+| Суммы, клавиатура, калькулятор | `app.js`, `ui/base.css`, `ui/lilac.js`, `index.html` | `parseSum`, `installAmountPads`, `bindAmountPad`, `openPad`, `renderPad`, `padKey`, `padDone`; touch/фокус: `tests/e2e/budget.spec.cjs` |
 | Бэклог, перенос | `shared/core.js`, `app.js`; `api` режима | `entryToBacklog`, `moveBacklogEntry`, `renderBacklog`, `saveBacklogEntry`, `backlogToEntry` (API) |
 | HTTP API v1, `/purchases`, `/amounts`, сводка, скоупы | `api/budget-v1.mjs`, `api/postgrest.mjs`, `api/assistant-access.mjs`, `docs/budget-api-v1.openapi.json` | `createBudgetApi`, `createPostgrestStore`, `createAssistantAccess` (временные ключи) |
 | Пробное облачное развёртывание API | `api/staging/index.mjs`, `api/staging/setup.mjs`, `api/staging/grants.sql` | Edge Function только для отдельного тестового Supabase, не входит в Pages |

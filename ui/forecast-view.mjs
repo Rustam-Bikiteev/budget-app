@@ -196,7 +196,7 @@ export function installForecastView({panel,request,afterApply,flash}) {
     }
     return !failed;
   }
-  const editAmount=(button,i,mutate)=>{
+  const editAmount=(button,i,mutate,event)=>{
     const base=snapshot;
     openPad(button,{title:'Спринт · '+encRange((base.draft??base.active)[i]),
       label:button.getAttribute('aria-label')||button.textContent,commit:async value=>{
@@ -209,7 +209,7 @@ export function installForecastView({panel,request,afterApply,flash}) {
           replacement?.focus({preventScroll:true});
         }
         return ok;
-      }});
+      }},event);
   };
   function editPayments(s,mutate){
     const list=paymentsFor(s).map(p=>({...p}));
@@ -304,6 +304,7 @@ export function installForecastView({panel,request,afterApply,flash}) {
     if(!button) return;
     if(saving){flash('Черновик сохраняется.');return;}
     const card=button.closest('[data-period]'), i=Number(card?.dataset.period), pot=Number(button.dataset.pot);
+    const edit=mutate=>editAmount(button,i,mutate,event);
 
     switch(button.dataset.forecast) {
       case 'open': await open();break;
@@ -311,10 +312,10 @@ export function installForecastView({panel,request,afterApply,flash}) {
       case 'income': if(incomeOpen.has(i))incomeOpen.delete(i);else incomeOpen.add(i);render();break;
       case 'dates': if(datesOpen.has(i))datesOpen.delete(i);else datesOpen.add(i);render();break;
       case 'pots': if(allPots.has(i))allPots.delete(i);else allPots.add(i);render();break;
-      case 'mandatory': editAmount(button,i,(s,v)=>{s.mandatory.amount=v;});break;
-      case 'living': editAmount(button,i,(s,v)=>{s.living.amount=v;});break;
-      case 'receipt': editAmount(button,i,(s,v)=>{s.income[Number(button.dataset.receipt)].amount=v;});break;
-      case 'contribution': editAmount(button,i,(s,v)=>{
+      case 'mandatory': edit((s,v)=>{s.mandatory.amount=v;});break;
+      case 'living': edit((s,v)=>{s.living.amount=v;});break;
+      case 'receipt': edit((s,v)=>{s.income[Number(button.dataset.receipt)].amount=v;});break;
+      case 'contribution': edit((s,v)=>{
         const c=s.contributions.find(c=>c.id===pot);
         if(c)c.amount=v;else s.contributions.push({id:pot,amount:v});
       });break;
@@ -323,9 +324,9 @@ export function installForecastView({panel,request,afterApply,flash}) {
       case 'add-payment': {
         const s=(snapshot.draft??snapshot.active)[i];
         if(paymentsFor(s).length>=50){flash('До 50 оплат в одном спринте.',true);break;}
-        editAmount(button,i,(s,v)=>{if(v)editPayments(s,list=>list.push({id:pot,amount:v,date:s.end}));});break;
+        edit((s,v)=>{if(v)editPayments(s,list=>list.push({id:pot,amount:v,date:s.end}));});break;
       }
-      case 'payment': editAmount(button,i,(s,v)=>editPayments(s,list=>{
+      case 'payment': edit((s,v)=>editPayments(s,list=>{
         const j=Number(button.dataset.pay);if(v)list[j].amount=v;else list.splice(j,1);
       }));break;
       case 'remove-payment': await saveEdit(i,snapshot,s=>editPayments(s,list=>list.splice(Number(button.dataset.pay),1)));break;

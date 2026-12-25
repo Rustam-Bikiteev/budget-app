@@ -147,3 +147,17 @@ main{max-width:1120px;padding:16px 28px 70px;gap:24px}
 }
 @media(max-width:360px){header{padding:12px}.header-actions{gap:4px}.refresh-btn,.logout-btn{width:30px;min-width:30px;height:30px}.period-text b{font-size:11px}.period-text span{font-size:9px}main{padding:8px 12px 35px}.budget-chart{grid-template-columns:145px minmax(0,1fr);gap:12px;padding:12px 15px 20px}.budget-donut{width:145px}.hero-val{font-size:21px}.budget-legend dt{font-size:10px}.budget-legend dd{font-size:15px}.section-header{padding:20px 16px 14px}.section-header h2{font-size:15px}.r-mand{grid-template-columns:24px 16px minmax(0,1fr) 75px 25px}.row-wrap{padding:0 10px}.row .ci{font-size:13px}.row .name-cell .ci{font-size:14px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Touch entry is calculator-driven. Keep scrolling, not pinch/double-tap zoom. */
+@media (pointer: coarse) {
+  html, body { touch-action: pan-x pan-y; }
+  :root input:not([readonly]):not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=color]),
+  :root select:not([hidden]), :root textarea { font-size: max(16px, 1rem); }
+  input[readonly][aria-haspopup=dialog] {
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+  }
+  input[readonly][aria-haspopup=dialog]:focus:not([aria-invalid=true]) { border-color: var(--border); }
+  input[readonly][aria-haspopup=dialog]:focus-visible {
+    outline:none; text-decoration:underline; text-underline-offset:3px;
+  }
+}

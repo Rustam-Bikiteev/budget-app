@@ -415,3 +415,59 @@ test('spending keeps row amounts without bars and can cover an overrun', async (
     await expect(rows.locator('.entry-progress')).toHaveCount(0);
   }
 });
+
+test.describe('touch amount entry without zoom or sticky focus', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('tap opens calculator without focusing amount; keyboard still restores focus', async ({ page }) => {
+    await page.goto('/design/preview.html?theme=ember');
+    await expect(page.locator('meta[name=viewport]')).toHaveAttribute('content', /maximum-scale=1, user-scalable=no/);
+    await page.locator('.lilac-bottom-nav [data-page=planned]').tap();
+    const touch=await page.evaluate(()=>({
+      action:getComputedStyle(document.documentElement).touchAction,
+      gestureBlocked:!document.dispatchEvent(new Event('gesturestart',{cancelable:true})),
+      scale:visualViewport.scale
+    }));
+    expect(touch).toEqual({action:'pan-x pan-y',gestureBlocked:true,scale:1});
+    const field=page.locator('#planned-body [data-f=actual]').first();
+    await expect(field).toBeVisible();
+    await field.evaluate(el=>{
+      window.amountFocusCount=0;
+      el.addEventListener('focus',()=>window.amountFocusCount++);
+    });
+    await field.tap();
+    await expect(page.locator('#pad-overlay')).toBeVisible();
+    await expect(field).not.toBeFocused();
+    expect(await page.evaluate(()=>window.amountFocusCount)).toBe(0);
+    await page.getByRole('button',{name:'Закрыть ввод суммы'}).tap();
+    await expect(field).not.toBeFocused();
+    await expect(field).toHaveCSS('outline-style','none');
+    await field.tap();
+    await page.getByRole('button',{name:'+',exact:true}).tap();
+    await page.getByRole('button',{name:'1',exact:true}).tap();
+    await page.getByRole('button',{name:'Сохранить сумму'}).tap();
+    await expect(page.locator('#pad-overlay')).toBeHidden();
+    await expect(field).not.toBeFocused();
+    expect(await page.evaluate(()=>visualViewport.scale)).toBe(1);
+
+    // Touchscreen devices with a physical keyboard keep keyboard focus.
+    await field.focus();
+    await field.press('Enter');
+    await expect(page.locator('#pad-overlay')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(field).toBeFocused();
+    await expect(field).toHaveCSS('outline-style','none');
+
+    await page.getByRole('button',{name:'Добавить трату',exact:true}).tap();
+    await page.locator('#q-mode-new').tap();
+    const name=page.locator('#q-name');
+    expect(await name.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+    const sum=page.locator('#q-sum');
+    await sum.tap();
+    await expect(page.locator('#pad-overlay')).toBeVisible();
+    await page.getByRole('button',{name:'2',exact:true}).tap();
+    await page.getByRole('button',{name:'Сохранить сумму'}).tap();
+    await expect(sum).toHaveValue('2');
+    await expect(sum).not.toBeFocused();
+    expect(await page.evaluate(()=>visualViewport.scale)).toBe(1);
+  });
+});
