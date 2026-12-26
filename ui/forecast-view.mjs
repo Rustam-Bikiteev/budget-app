@@ -1,7 +1,7 @@
 import {sumBy,cloudSummary,businessDate,periodRange} from '../shared/domain.mjs';
 import {openPad} from './amount-pad.mjs';
 import { amountField as amount, prepareAmounts } from './amount-fields.mjs?v=4';
-import { forecast,paymentsFor,calendarYears,annualRows,firstAnnualYear,annualEmptyRows,fillAnnualPlan } from '../shared/forecast.mjs?v=5';
+import { paymentProposal,forecast,paymentsFor,calendarYears,annualRows,firstAnnualYear,annualEmptyRows,fillAnnualPlan } from '../shared/forecast.mjs?v=5';
 import {openForecastReport} from './forecast-report.mjs?v=4';
 const fmt = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const days = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
@@ -67,7 +67,7 @@ export function installForecastView({panel,request,afterApply,flash}) {
   function warning(w, goals) {
     const title=goals.get(w.id)?.title;
     if(w.kind==='cash') return `<li>${pretty(w.date)} · Нехватка ${rub(w.amount)}</li>`;
-    return `<li>${pretty(w.date)} · ${esc(title)} · ${w.kind==='payment'?'Оплата':'Взнос'}: −${rub(w.amount)}</li>`;
+    return `<li>${pretty(w.date)} · ${esc(title)} · ${w.kind==='payment'?'Оплата':'Взнос'}: не хватает ${rub(w.amount)}</li>`;
   }
   function pastCard(row) {
     const h=row.history;
@@ -148,7 +148,8 @@ export function installForecastView({panel,request,afterApply,flash}) {
         <div class="forecast-toolbar">${[1,2].map(half=>`<button type="button" class="confirm-cancel" data-forecast="template"
           data-half="${half}">С ${half===1?'10-го':'25-го'}${snapshot.rolling.halves[half]?' ✓':''}</button>`).join('')}</div>
       </details>`:''}
-      ${warnings.length ? `<p class="forecast-alert" role="status">${warning(warnings[0],goals).replace(/^<li>|<\/li>$/g,'')}${warnings.length>1?` · +${warnings.length-1}`:''}</p>` : ''}
+      ${warnings.length ? `<details class="forecast-alert"><summary>${warning(warnings[0],goals).slice(4,-5)}${warnings.length>1?` · +${warnings.length-1}`:''}
+        <span>Посмотреть план</span></summary><div class="forecast-options"></div></details>` : ''}
       <h2 class="forecast-title">${calendar?'Спринты':'Шесть спринтов'}</h2>
       <div class="forecast-periods">${calendar?`
         ${selectedYear===firstAnnualYear?plan.map((s,i)=>s.start<firstAnnualYear+'-01-01'?`<div class="forecast-month">Переходный спринт</div>${periodCard(result.rows[i],i)}`:'').join(''):''}
@@ -157,6 +158,26 @@ export function installForecastView({panel,request,afterApply,flash}) {
       ${draft?`<div class="forecast-toolbar">${(snapshot.hasSavedDraft??!!draft)?`<button type="button" class="pots-quiet" data-forecast="discard">Отменить черновик</button>`:''}
       <button type="button" class="forecast-primary" data-forecast="apply">Применить план</button></div>`:''}
       <button type="button" class="forecast-primary forecast-report-open" data-forecast="report">График накоплений и оплат ↗</button>`;
+    const alert=panel.querySelector('.forecast-alert');
+    const proposal = w => {
+      const {changes,uncovered}=paymentProposal(plan,snapshot.goals??result.goals,w);
+      const steps=changes.map(c=>`<div>${encRange(c)} · <b>+${rub(c.amount)}</b></div>`).join('');
+      return `${steps?`<p>Дополнительные взносы из свободного плана</p>${steps}`:''}
+        ${uncovered?`<p>Не покрыто: ${rub(uncovered)}. ${w.kind==='payment'?'Больше безопасных взносов до оплаты нет.':'Проверьте даты доходов и расходов.'}</p>`:'<p>Нехватка покрывается полностью.</p>'}`;
+    };
+    alert?.addEventListener('toggle',()=>{
+      if(!alert.open || !alert.isConnected || alert.dataset.loaded)return;
+      alert.dataset.loaded='true';
+      const target=alert.querySelector('.forecast-options');
+      target.innerHTML=`<section>${proposal(warnings[0])}</section>`+warnings.slice(1).map((w,i)=>
+        `<details data-warning="${i+1}"><summary>${warning(w,goals).slice(4,-5)}</summary><section></section></details>`).join('')+
+        '<small>Варианты рассчитаны по отдельности. План не изменён.</small>';
+      target.querySelectorAll('[data-warning]').forEach(detail=>detail.addEventListener('toggle',()=>{
+        if(detail.open && !detail.dataset.loaded && detail.isConnected){
+          detail.dataset.loaded='true'; detail.querySelector('section').innerHTML=proposal(warnings[Number(detail.dataset.warning)]);
+        }
+      }));
+    });
     panel.querySelectorAll('details[data-period]').forEach(el=>el.addEventListener('toggle',()=>{
       if (!el.isConnected) return;
       const i=Number(el.dataset.period), body=el.querySelector('.forecast-body');

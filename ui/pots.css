@@ -161,3 +161,10 @@ html[data-lilac-page=savings]:has(.forecast-periods):not(:has(.forecast-goal-dis
   .forecast-metric span{font-size:.70rem}
   .forecast-metric b{font-size:.85rem}
 }
+.forecast-alert summary{cursor:pointer;overflow-wrap:anywhere;line-height:1.5}
+.forecast-alert summary span{text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.forecast-options{max-height:42dvh;overflow:auto;overflow-wrap:anywhere;line-height:1.45}
+.forecast-options section{border-top:1px solid var(--border);margin:8px 0;padding-top:6px}
+.forecast-options p{margin:5px 0}
+.forecast-options small{color:var(--muted)}
+.forecast-options details{border-top:1px solid var(--border);padding:4px 0}

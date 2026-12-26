@@ -342,3 +342,23 @@
 .expense-actions-menu{position:absolute;right:0;top:100%;width:174px;z-index:3;display:grid;border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:4px;box-shadow:0 6px 16px #0002}
 [data-theme=lilac] .expense-actions-menu .mini-btn{padding:4px 8px;color:var(--text);font:inherit;text-align:left;min-height:44px}
 [data-theme=lilac] .expense-actions-menu .del{color:var(--red)}
+
+.insight-tools,.insight-head,.insight-line{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.insight-tools button,.insight-head button,.insight-empty{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;min-height:32px}
+.insight-tools button,.insight-empty{font-size:13px;text-decoration:underline;text-underline-offset:4px}
+#insight-overlay{z-index:450;padding:12px}
+#insight-overlay section{box-sizing:border-box;width:min(100%,410px);max-height:90dvh;overflow:auto;overscroll-behavior:contain;background:var(--surface);color:var(--text);border-radius:20px;padding:18px;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.insight-head h2{font-size:19px;margin:0}
+.insight-head button{font-size:25px;width:34px}
+#insight-body small,#insight-body label{display:block;color:var(--muted);font-size:14px}
+#insight-body label,#insight-body h3{margin:14px 0 4px;font-size:14px}
+#insight-body select,.insight-amount{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:16px;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:12px;min-height:44px;margin:6px 0 12px;padding:6px 10px;cursor:pointer}
+.insight-amount{font-weight:600}
+.insight-line{padding:7px 0;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
+.insight-line b{margin-left:auto}
+#insight-body .loss{color:#a12d34}
+[data-palette=ember] #insight-body .loss{color:#ff998e}
+@media(max-width:600px){#insight-overlay{align-items:flex-end;padding-bottom:max(12px,env(safe-area-inset-bottom))}}
+[data-theme=lilac] #insight-overlay :focus-visible,[data-theme=lilac] .insight-tools :focus-visible{outline:2px solid currentColor;outline-offset:2px}
+#insight-body .insight-line span{min-width:0;flex:1}
+#insight-body .insight-line b{flex:0 0 auto;max-width:100%;text-align:right}

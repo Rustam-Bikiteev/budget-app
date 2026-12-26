@@ -273,3 +273,60 @@ export function annualRows(snapshot,year){
       status:start===current?'current':start<current?'past':forecastIndex!==undefined?'future':'unplanned'};
   });
 }
+
+// Simulate one payment at a time, never editing a saved plan or moving existing funds.
+export function paymentProposal(plan, pots, warning) {
+  const none = {changes:[], uncovered:warning.amount};
+  if (warning.kind !== 'payment') return none;
+  const original = forecast(plan,pots);
+  const draft = structuredClone(plan);
+  const changes = [];
+  let left = warning.amount;
+  function safe(result) {
+    return result.rows.every((row,i) => {
+      const prior = original.rows[i];
+      if (row.minCash < Math.min(0,prior.minCash)) return false;
+      if (row.paymentResults.some((p,j) => p.paid < prior.paymentResults[j].paid)) return false;
+      const old = [...prior.warnings];
+      return row.warnings.every(w => {
+        const j = old.findIndex(o => o.kind===w.kind && o.id===w.id && o.date===w.date &&
+          o.requested===w.requested && o.amount>=w.amount);
+        if (j<0) return false;
+        old.splice(j,1);
+        return true;
+      });
+    }) && result.goals.every((g,i) => g.atDeadline == null ||
+      g.atDeadline >= Math.min(g.target,original.goals[i].atDeadline));
+  }
+  for (let i=draft.length-1; i>=0 && left>0; i--) {
+    const sprint=draft[i], row=original.rows[i];
+    if (sprint.end >= warning.date || sprint.transferDate >= warning.date) continue;
+    const free=money(row.income-row.expenses-row.planned);
+    let item=sprint.contributions.find(c=>c.id===warning.id);
+    if (free<=0 || row.contributed!==row.planned) continue;
+    if (!item) {
+      item={id:warning.id,amount:0};
+      sprint.contributions.push(item);
+    }
+    const base=item.amount;
+    // Capacity at transfer time can be lower than the closing free balance.
+    let lo=0, hi=Math.round(Math.min(left,free,1e8-base)*100);
+    while (lo<hi) {
+      const mid=Math.ceil((lo+hi)/2);
+      item.amount=money(base+mid/100);
+      if (safe(forecast(draft,pots))) lo=mid;
+      else hi=mid-1;
+    }
+    item.amount=money(base+lo/100);
+    if (lo>0) {
+      changes.push({start:sprint.start,end:sprint.end,date:sprint.transferDate,amount:lo/100});
+      left=money(left-lo/100);
+    }
+  }
+  const checked=forecast(draft,pots);
+  if (!safe(checked)) return none;
+  const missing=checked.rows.flatMap(r=>r.warnings).find(w=>w.kind==='payment' &&
+    w.id===warning.id && w.date===warning.date && w.requested===warning.requested);
+  if ((missing?.amount??0)!==left) return none;
+  return {changes:changes.reverse(), uncovered:left};
+}

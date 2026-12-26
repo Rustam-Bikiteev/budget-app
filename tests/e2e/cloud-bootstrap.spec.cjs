@@ -503,3 +503,26 @@ test('root uses one snapshot and discards a delayed read when editing starts', a
   expect(calls.filter(c=>c.table)).toEqual([]);
   expect(calls.filter(c=>c.rpc===rpc)).toHaveLength(3);
 });
+
+test('closed sprint insights ignore a late reply after logout and never write',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00Z'));
+  const family=household();
+  const current={id:1,household_id:A,revision:1,year:2026,month:12,half:2,income:1000,saved:0};
+  const past={...current,id:2,half:1};
+  const oldEntry={id:9,household_id:A,month_id:2,revision:1,type:'planned',category:'general',name:'Секрет прошлой семьи',planned:100,actual:42};
+  const snapshot={months:[current,past],backlog:[],entries:[],links:{}};
+  const rpc='budget_member_snapshot';
+  await openCloud(page,{session:{user},households:[family],details:{[A]:family},replies:[{name:rpc,data:snapshot},{name:rpc,data:{...snapshot,entries:[oldEntry]},defer:true}]});
+  await expect(page.locator('#app')).toBeVisible();
+  await page.getByRole('button',{name:'Итоги спринта',exact:true}).filter({visible:true}).click();
+  await expect(page.locator('#insight-body')).toContainText('Считаем итоги');
+  await expect.poll(()=>page.evaluate(()=>!!cloudTest.release)).toBe(true);
+  await page.evaluate(()=>cloudTest.setSession(null));
+  await expect(page.locator('#login-overlay')).toBeVisible();
+  await page.evaluate(()=>cloudTest.release());
+  await expect(page.locator('#insight-overlay')).toBeHidden();
+  await expect(page.locator('#insight-body')).toBeEmpty();
+  const calls=await page.evaluate(()=>cloudTest.fixture.calls);
+  expect(calls.filter(c=>c.rpc==='budget_mutate')).toEqual([]);
+  expect(calls.filter(c=>c.rpc===rpc).map(c=>c.args.p_house)).toEqual([A,A]);
+});
