@@ -1,4 +1,3 @@
-import { installInsights } from './insights.mjs';
 import { showBacklog, state, configureViewHooks, $, esc, flash, saveMonthAmounts, activeModal, closeConfirm } from '../shared/core.js';
 import { money, bindAmountPad } from './amount-pad.mjs';
 import { calc, initPullToRefresh, installAmountPads, onEscape } from '../app.js?v=23';
@@ -79,7 +78,6 @@ const editableFields = [...budgetFields.querySelectorAll('.budget-field:not(.for
 const lilacAnalytics=document.createElement('section');lilacAnalytics.className='lilac-only lilac-analytics';
 lilacAnalytics.innerHTML=`<div class="lilac-available" aria-live="polite" aria-atomic="true"><span id="lilac-available-label">Свободно до выплаты</span><b id="lilac-analytics-free"></b><small id="lilac-available-note"></small></div><div class="lilac-money-grid lilac-stat-pills" id="lilac-stat-pills"><div><span>Остаток по факту</span><b id="lilac-total-remaining"></b></div></div><div class="lilac-plan-tiles" id="lilac-plan-tiles"></div>`;
 lilacMain.append(lilacAnalytics);
-const closeInsights=installInsights();
 const lilacBudgetStats=$('lilac-stat-pills');
 const lilacAccount=document.createElement('section');lilacAccount.className='lilac-only lilac-account';
 lilacAccount.innerHTML='<div class="lilac-account-action" data-account-action="refresh"><span>Обновить данные</span></div><div class="lilac-account-action" data-account-action="logout"><span>Выйти из аккаунта</span></div>';
@@ -217,10 +215,10 @@ function lilacRenderPlan(k,{totPlan,totActual,totRem}){
 }
 function budgetDialogOpen() {
   const id = activeModal()?.id;
-  return id === 'insight-overlay' || id === 'confirm-overlay' || id === 'pad-overlay' || id === 'sheet-overlay' || id === 'cover-overlay';
+  return id === 'confirm-overlay' || id === 'pad-overlay' || id === 'sheet-overlay' || id === 'cover-overlay';
 }
 
-configureViewHooks({ summary: lilacRender, loaded: () => { closeInsights(); lilacRender(); }, modal: active => {
+configureViewHooks({ summary: lilacRender, loaded: lilacRender, modal: active => {
   lilacTop.inert=active; lilacNav.inert=active; $('expense-fab').inert=active;
   if (document.documentElement.dataset.theme !== 'lilac') return;
   if (budgetDialogOpen() && !history.state?.budgetDialog) {

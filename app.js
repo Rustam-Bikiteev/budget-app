@@ -475,11 +475,6 @@ let quickSaving = false;
 let quickBlocked = false;
 function resetCloudContext() {
   resetPad();
-  const insights = $('insight-overlay');
-  if (insights?.querySelector) {
-    closeModal(insights);
-    $('insight-body').replaceChildren();
-  }
   quickCat = quickMonthId = coverId = purchaseAttempt = null;
   quickPurchase = false;
   quickSaving = quickBlocked = false;
@@ -803,7 +798,6 @@ async function saveQuick(ev) {
 function onEscape() {
   const active = activeModal();
   if (active === $('pad-overlay')) closePad();
-  else if (active === $('insight-overlay')) closeModal(active);
   else if (active === $('sheet-overlay')) closeQuick();
   else if (active === $('cover-overlay')) closeCover();
 }

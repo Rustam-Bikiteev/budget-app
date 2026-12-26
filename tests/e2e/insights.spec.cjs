@@ -1,57 +1,12 @@
 const {test,expect}=require('./fixtures.cjs');
 test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date('2026-12-26T12:00:00Z'));});
-for(const [theme,width] of [['ember',390],['lilac',320],['lilac',1440]]) {
-  test(`purchase preview is read only and compact ${theme} ${width}`,async({page},info)=>{
-    await page.setViewportSize({width,height:844});
-    await page.goto('/design/preview.html?theme='+theme);
-    await expect(page.locator('#lilac-analytics-free')).not.toBeEmpty();
-    const before=await page.evaluate(()=>JSON.stringify({entries:state.entries, income:state.income,saved:state.saved}));
-    if(width===390)await page.screenshot({path:info.outputPath('home-mobile.png')});
-    await page.getByRole('button',{name:'Проверить покупку',exact:true}).click();
-    const modal=page.locator('#insight-overlay');
-    await modal.getByRole('button',{name:'Сумма покупки'}).click();
-    await page.keyboard.type('2500'); await page.locator('#pad-ok').click();
-    await expect(modal).toContainText('Свободно после');
-    await expect(modal).toContainText('На карте после');
-    await modal.getByRole('combobox').selectOption({label:'Продукты'});
-    await expect(modal).toContainText(/2\s500 ₽/);
-    await expect(modal.locator('.insight-line').filter({hasText:'Уже выделено'})).toContainText(/2\s500 ₽/);
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    if(width===390)await page.screenshot({path:info.outputPath('purchase-mobile.png')});
-    await modal.getByRole('button',{name:'Сумма покупки'}).click();
-    await page.keyboard.type('1000000');await page.locator('#pad-ok').click();
-    await expect(modal).toContainText('Недостаточно денег по факту');
-    await modal.getByRole('button',{name:'Закрыть'}).click();
-    await expect(modal).toBeHidden();
-    expect(await page.evaluate(()=>JSON.stringify({entries:state.entries, income:state.income,saved:state.saved}))).toBe(before);
-  });
-}
-test('closed sprint summary requests history on demand and recommends only repeated gaps',async({page},info)=>{
+test('home stays compact without purchase or sprint report actions',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto('/design/preview.html?theme=ember');
   await expect(page.locator('#lilac-analytics-free')).not.toBeEmpty();
-  const open=()=>page.getByRole('button',{name:'Итоги спринта',exact:true}).filter({visible:true}).click();
-  await open(); await expect(page.locator('#insight-body')).toContainText('Нет завершённых спринтов');
-  await page.locator('#insight-overlay').getByRole('button',{name:'Закрыть'}).click();
-  await page.evaluate(async()=>{
-    for (const [month,half] of [[12,1],[11,2],[11,1]]){
-      const m=await api.createMonth(2026,month,half,null);
-      await api.updateMonth(m.id,{income:120000,saved:2000});
-      await api.createEntry({month_id:m.id,type:'planned',category:'shared',name:'Продукты',planned:10000,actual:12000});
-      await api.createEntry({month_id:m.id,type:'mandatory',category:'shared',name:'Ипотека',planned:30000,actual:30000});
-    }
-    await refreshData();
-  });
-  await expect.poll(()=>page.evaluate(()=>state.allMonths.length)).toBe(4);
-  await open();const modal=page.locator('#insight-overlay');
-  await expect(modal).toContainText(/Факт минус план\s*2\s000 ₽/);
-  await expect(modal).toContainText('Обязательные отдельно');
-  await expect(modal).not.toContainText('Рассмотрите прибавку');
-  await modal.getByRole('button',{name:'Сравнить спринты (3)'}).click();
-  await expect(modal).toContainText('Продукты');
-  await expect(modal).toContainText(/Рассмотрите прибавку к плану от 2\s000 ₽/);
-  await page.screenshot({path:info.outputPath('review-mobile.png')});
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expect(page.getByRole('button',{name:'Проверить покупку',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Итоги спринта',exact:true})).toHaveCount(0);
+  await expect(page.locator('#insight-overlay')).toHaveCount(0);
 });
 test('forecast warning is collapsed; expanding a proposal does not change plan',async({page},info)=>{
   await page.setViewportSize({width:390,height:844});
