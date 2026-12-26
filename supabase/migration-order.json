@@ -25,5 +25,6 @@
   "api/forecast/multiple-payments.sql",
   "api/forecast/annual.sql",
   "api/forecast/member-read.sql",
-  "api/forecast/member-sprint-links.sql"
+  "api/forecast/member-sprint-links.sql",
+  "supabase/migrations/004_member_snapshot.sql"
 ]

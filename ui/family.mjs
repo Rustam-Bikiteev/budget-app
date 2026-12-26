@@ -28,7 +28,48 @@ export function installFamily({ client: sb, storage }) {
   document.querySelector('.lilac-account').prepend(account);
   let chooser = null, selecting = false;
   const saveStatus = () => $('save-status').dataset.state;
+  let dirty = false, reading = false, timer, editVersion = 0, saveVersion = 0, changes = 0;
+  const blocked = () => selecting || document.hidden || activeModal() || document.querySelector('dialog[open]') || ['saving','error'].includes(saveStatus())
+    || document.activeElement?.matches('input,select,textarea');
+  function schedule() {
+    if (!dirty || reading || blocked()) return;
+    clearTimeout(timer);
+    timer = setTimeout(sync, 80);
+  }
+  function invalidate() {
+    if (!selected) return;
+    changes++;
+    dirty = true;
+    schedule();
+  }
+  async function sync() {
+    if (!dirty || reading || blocked()) return;
+    const stamp = epoch, version = editVersion, saves = saveVersion;
+    dirty = false;
+    reading = true;
+    try {
+      const loaded = await loadAll(() => stamp === epoch && version === editVersion && saves === saveVersion && !blocked());
+      if (stamp === epoch && loaded === false) dirty = true;
+    } catch (error) {
+      if (stamp === epoch) flash(message(error), true);
+    } finally {
+      if (stamp === epoch) { reading = false; schedule(); }
+    }
+  }
+  document.addEventListener('focusin', event => {
+    if (event.target.matches('input,select,textarea')) editVersion++;
+  });
+  document.addEventListener('input', () => editVersion++);
+  document.addEventListener('focusout', () => queueMicrotask(schedule));
+  document.addEventListener('close', schedule, true);
+  new MutationObserver(() => {
+    if (chooser) renderChooserStatus();
+    if (saveStatus() === 'saving') saveVersion++;
+    schedule();
+  }).observe($('save-status'), {attributes:true, attributeFilter:['data-state']});
   function clear() {
+    clearTimeout(timer);
+    reading = dirty = false;
     epoch++; selected = null; selecting = false;
     if (chooser) dismissChooser();
     if (channel) { sb.removeChannel(channel); channel = null; }
@@ -175,12 +216,11 @@ export function installFamily({ client: sb, storage }) {
     runSaveAction(async () => {
       const stamp = epoch;
       try {
-        await refresh();
-        if (stamp !== epoch) return false;
+        if (!await refresh() || stamp !== epoch) return false;
         const row = document.querySelector(selector);
         if (!row) return false;
-        if (row.dataset.eid) await saveEntry(Number(row.dataset.eid));
-        else await saveBacklogEntry(Number(row.dataset.bid));
+        if (row.dataset.eid) return await saveEntry(Number(row.dataset.eid));
+        return await saveBacklogEntry(Number(row.dataset.bid));
       } catch (error) {
         if (stamp === epoch) flash(message(error), true);
         return false;
@@ -199,8 +239,6 @@ export function installFamily({ client: sb, storage }) {
     event.preventDefault(); event.stopImmediatePropagation();
     if (!chooser.submitting) dismissChooser();
   }, true);
-  new MutationObserver(() => { if (chooser) renderChooserStatus(); })
-    .observe($('save-status'), { attributes: true, attributeFilter: ['data-state'] });
   // Only edited controls survive an explicit refresh. Untouched controls show
   // the new server values, so retry cannot silently overwrite another member.
   function captureDraft() {
@@ -272,15 +310,15 @@ export function installFamily({ client: sb, storage }) {
     if (stamp !== epoch) return;
     selecting = false;
     renderAccount(); panel.classList.add('hidden'); $('app').classList.remove('hidden');
-    const receive = () => {
-      if (stamp !== epoch || ['saving', 'error'].includes(saveStatus()) || document.activeElement?.matches('input,select,textarea')) return;
-      loadAll().catch(error => { if (stamp === epoch) flash(message(error), true); });
-    };
+    const receive = () => { if (stamp === epoch) invalidate(); };
     channel = sb.channel('family-' + id)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'months', filter: `household_id=eq.${id}` }, receive)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'entries', filter: `household_id=eq.${id}` }, receive)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'backlog', filter: `household_id=eq.${id}` }, receive)
-      .subscribe(status => { if (stamp === epoch && ['CHANNEL_ERROR','TIMED_OUT'].includes(status)) flash('Живая синхронизация отключилась. Обновите данные вручную.', true); });
+      .subscribe(status => {
+        if (status === 'SUBSCRIBED') receive();
+        if (stamp === epoch && ['CHANNEL_ERROR','TIMED_OUT'].includes(status)) flash('Живая синхронизация отключилась. Обновите данные вручную.', true);
+      });
   }
   function editCategories(form) {
     const rows = new Map();
@@ -442,19 +480,26 @@ export function installFamily({ client: sb, storage }) {
   let authEvents = 0;
   sb.auth.onAuthStateChange?.((_event, session) => { authEvents++; queueMicrotask(() => showSession(session)); });
   document.addEventListener('visibilitychange', () => {
-    const stamp = epoch;
-    if (document.visibilityState === 'visible' && selected && !['saving', 'error'].includes(saveStatus()) && !document.activeElement?.matches('input,select,textarea')) loadAll().catch(error => { if (stamp === epoch) flash(message(error), true); });
+    if (!document.hidden) invalidate();
   });
   async function refresh() {
     if (!selected) return;
-    const stamp = epoch, draft = captureDraft();
+    const stamp = epoch, version = editVersion, draft = captureDraft();
     const added = categoryEditor ? [...categoryEditor.rows.values()]
       .filter(({ category }) => !selected.settings.categories.some(cat => cat.id === category.id))
       .map(({ category, input, color }) => ({ ...category, name: input.value, color: color.value })) : [];
     const removed = categoryEditor ? selected.settings.categories.filter(cat => !categoryEditor.rows.has(cat.id)) : [];
     const details = await rpc('budget_household_details', { household_id: selected.id });
-    selected = { ...details, role: selected.role }; setCategories(details.settings.categories);
-    await loadAll(); if (stamp !== epoch) return;
+    if (stamp !== epoch || version !== editVersion) return false;
+    const observed = changes;
+    const loaded = await loadAll(() => {
+      if (stamp !== epoch || version !== editVersion) return false;
+      selected = { ...details, role: selected.role };
+      setCategories(details.settings.categories);
+      return true;
+    });
+    if (loaded === false || stamp !== epoch) return false;
+    if (observed === changes) dirty = false;
     renderAccount();
     if (categoryEditor) {
       for (const cat of added) if (categoryEditor.rows.size < 100 && !categoryEditor.rows.has(cat.id)) categoryEditor.append(cat);
@@ -465,6 +510,7 @@ export function installFamily({ client: sb, storage }) {
     }
     restoreDraft(draft);
     categoryEditor?.updateControls();
+    return true;
   }
   return { login, logout, refresh, start: async () => {
     const event = authEvents;

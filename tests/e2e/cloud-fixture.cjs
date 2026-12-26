@@ -4,7 +4,7 @@ function cloudSdkFixture(postgrestFixture, config) {
   const fixture = postgrestFixture();
   Object.assign(fixture.tables, config.tables || {});
   const state = window.cloudTest = {
-    fixture, replies: [], channels: [], authCalls: [],
+    fixture, replies: config.replies || [], channels: [], authCalls: [],
     households: config.households || [], details: config.details || {},
     forecasts: config.forecasts, potFunding: config.potFunding, contributions: config.contributions,
     session: config.session || null, loginError: null, confirmEmail: false,
@@ -26,6 +26,7 @@ function cloudSdkFixture(postgrestFixture, config) {
       if (reply.tables) Object.assign(fixture.tables, reply.tables);
       return { data: reply.data, error: reply.error };
     }
+    if (name === 'budget_member_snapshot') return {error:{code:'PGRST202'}};
     if (name === 'budget_member_sprint_links') return {data:structuredClone({
       projection:state.forecasts?.[args.p_house]?.[args.p_start]??null,
       funding:state.potFunding?.[args.p_house]?.[args.p_month]??null,

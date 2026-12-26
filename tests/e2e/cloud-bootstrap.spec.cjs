@@ -436,3 +436,70 @@ test('the Evening demo shares settings but never changes the real preference', a
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'ember');
 });
+
+test('root delays a Realtime burst through editing and saving, then reconciles on reconnect', async ({page}) => {
+  const family = household();
+  const month = { id:1, household_id:A, revision:1, income:1000, saved:0, ...initialPeriod(businessDate(new Date()),'cloud') };
+  const entry = { id:2, household_id:A, month_id:1, revision:1, type:'planned', category:'general', name:'Обед', planned:100, actual:10 };
+  await openCloud(page,{session:{user},households:[family],details:{[A]:family},tables:{months:[month],entries:[entry]}});
+  await expect(page.locator('#app')).toBeVisible();
+  await page.locator('.lilac-bottom-nav').getByRole('button',{name:'Траты',exact:true}).click();
+  const row = page.locator('.row[data-eid="2"]');
+  const name = row.locator('[data-f=name]');
+  await name.fill('Кафе');
+  const reads = () => page.evaluate(() => cloudTest.fixture.calls.filter(c=>c.table==='months').length);
+  await page.evaluate(({month,entry}) => {
+    const saved = {...entry,name:'Кафе',revision:2};
+    const updated = {...month,revision:2};
+    cloudTest.replies.push({name:'budget_mutate',defer:true,data:{row:saved,month:updated},
+      tables:{months:[{...updated,revision:3}],entries:[{...saved,revision:3,actual:55}]}});
+    for(let i=0;i<30;i++) cloudTest.channels[0].handlers[1].callback({});
+  },{month,entry});
+  await page.waitForTimeout(180);
+  expect(await reads()).toBe(1);
+  await name.press('Enter');
+  await expect(page.locator('#save-status')).toHaveAttribute('data-state','saving');
+  await page.waitForTimeout(180);
+  expect(await reads()).toBe(1);
+  await page.evaluate(()=>cloudTest.release());
+  await expect(row.locator('[data-f=actual]')).toHaveValue('55');
+  expect(await reads()).toBe(2);
+  await page.evaluate(()=>{
+    cloudTest.channels[0].status('SUBSCRIBED');
+    document.dispatchEvent(new Event('visibilitychange'));
+    for(let i=0;i<30;i++) cloudTest.channels[0].handlers[0].callback({});
+  });
+  await expect.poll(reads).toBe(3);
+  await page.waitForTimeout(180);
+  expect(await reads()).toBe(3);
+});
+
+test('root uses one snapshot and discards a delayed read when editing starts', async ({page}) => {
+  const family = household();
+  const month = {id:1,household_id:A,revision:1,income:1000,saved:0,...initialPeriod(businessDate(new Date()),'cloud')};
+  const entry = {id:2,household_id:A,month_id:1,revision:1,type:'planned',category:'general',name:'Обед',planned:100,actual:10};
+  const initial = {months:[month],entries:[entry],backlog:[],links:{}};
+  const rpc = 'budget_member_snapshot';
+  await openCloud(page,{session:{user},households:[family],details:{[A]:family},replies:[{name:rpc,data:initial}]});
+  await expect(page.locator('#app')).toBeVisible();
+  await page.locator('.lilac-bottom-nav').getByRole('button',{name:'Траты',exact:true}).click();
+  const row = page.locator('.row[data-eid="2"]');
+  const name = row.locator('[data-f=name]');
+  await page.evaluate(({rpc,initial,entry,month})=>{
+    const newer = {...initial,entries:[{...entry,actual:75,revision:2}],months:[{...month,revision:2}]};
+    cloudTest.replies.push({name:rpc,data:newer,defer:true},{name:rpc,data:newer});
+    cloudTest.channels[0].handlers[1].callback({});
+  },{rpc,initial,entry,month});
+  await page.waitForFunction(()=>!!cloudTest.release);
+  await name.fill('Мой ввод');
+  await page.evaluate(()=>cloudTest.release());
+  await page.waitForTimeout(150);
+  await expect(name).toHaveValue('Мой ввод');
+  await expect(row.locator('[data-f=actual]')).toHaveValue('10');
+  await name.fill('Обед');
+  await name.press('Enter');
+  await expect(row.locator('[data-f=actual]')).toHaveValue('75');
+  const calls = await page.evaluate(()=>cloudTest.fixture.calls);
+  expect(calls.filter(c=>c.table)).toEqual([]);
+  expect(calls.filter(c=>c.rpc===rpc)).toHaveLength(3);
+});

@@ -43,9 +43,20 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
   const contextError = () => new Error('Контекст изменился. Откройте бюджет заново.');
   function ensure() { if (!context) throw new Error('Семья не выбрана'); return generation; }
   function check(epoch) { if (epoch !== generation) throw contextError(); }
-  function remember(table, rows) { for (const row of [].concat(rows || [])) if (row) cache[table].set(row.id, row); return rows; }
+  // Identity keys are never reused. Keep deletions scoped to the current session.
+  const deleted = (table,row) => cache[table].get(row.id)?.deleted ||
+    (table === 'entries' && cache.months.get(row.month_id)?.deleted);
+  const older = (table,row) => row && (deleted(table,row) ||
+    Number(row.revision) < Number(cache[table].get(row.id)?.revision));
+  function remember(table, rows) {
+    for (const row of [].concat(rows || [])) {
+      if (row && !older(table,row)) cache[table].set(row.id, row);
+    }
+    return rows;
+  }
   function revision(table, id) {
-    const value = cache[table].get(id)?.revision;
+    const row = cache[table].get(id);
+    const value = row && !deleted(table,row) ? row.revision : null;
     if (value == null) throw new Error('Перечитайте данные перед сохранением');
     return value;
   }
@@ -57,11 +68,15 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
     if(Number.isInteger(error.context?.status)) reported.httpStatus=error.context.status;
     onError(reported); return reported;
   }
-  async function read(table, configure = query => query) {
+  async function read(table, configure = query => query, publish = true) {
     const epoch = ensure();
     try {
       const result = unwrap(await configure(sb.from(table).select('*').eq('household_id', context)));
-      check(epoch); return remember(table, result);
+      check(epoch);
+      if (!publish) return result;
+      if (Array.isArray(result)) return remember(table, result.filter(row => !deleted(table,row)));
+      if (result && deleted(table,result)) throw new Error('not_found');
+      return remember(table,result);
     } catch (error) { check(epoch); throw report(error); }
   }
   async function atomic(operation, payload, custom) {
@@ -89,10 +104,13 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       if (result.month) remember('months', result.month);
       const table = operation.includes('backlog') && operation !== 'backlog_to_entry' ? 'backlog'
         : operation.includes('month') ? 'months' : 'entries';
-      if (result.row && operation !== 'update_settings' && !operation.startsWith('delete_')) remember(table, result.row);
-      if (operation === 'delete_entry' || operation === 'entry_to_backlog') cache.entries.delete(payload.id);
-      if (operation === 'delete_backlog' || operation === 'backlog_to_entry') cache.backlog.delete(payload.id);
-      if (operation === 'delete_month') cache.months.delete(payload.month_id);
+      if (result.row && operation !== 'update_settings' && !operation.startsWith('delete_')) {
+        if (older(table,result.row)) throw Object.assign(new Error('revision_conflict'), {code:'40001'});
+        remember(table, result.row);
+      }
+      if (operation === 'delete_entry' || operation === 'entry_to_backlog') cache.entries.set(payload.id,{id:payload.id,deleted:true});
+      if (operation === 'delete_backlog' || operation === 'backlog_to_entry') cache.backlog.set(payload.id,{id:payload.id,deleted:true});
+      if (operation === 'delete_month') cache.months.set(payload.month_id,{id:payload.month_id,deleted:true});
       return result;
     } catch (error) {
       // SQL rejection is definitive. Transport uncertainty retains the original UUID.
@@ -110,15 +128,58 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       return {data:result.data};
     } catch {check(epoch);return {data:null,unavailable:true};}
   }
+  function normalizeLinks(data, unavailable) {
+    const keys=['projection','funding','contributions','reserve'];
+    return {...Object.fromEntries(keys.map(key=>[key,data[key]?.error?null:data[key]??null])),
+      unavailable:!!(unavailable||keys.some(key=>data[key]?.error))};
+  }
+  const monthsOrder = q => q.order('year', { ascending: false }).order('month', { ascending: false }).order('half', { ascending: false });
+  const backlogOrder = q => q.order('category').order('planned', { ascending: false });
+  const entriesOrder = id => q => q.eq('month_id', id).order('type').order('category').order('planned', { ascending: false });
+
+  let retrySnapshotAt = 0;
+  async function getSnapshot({year,month,half}) {
+    const epoch = ensure(), name = 'budget_member_snapshot';
+    let snapshot;
+    if (Date.now() >= retrySnapshotAt) {
+      try {
+        const response = await sb.rpc(name,{p_house:context,p_year:year,p_month:month,p_half:half});
+        check(epoch);
+        if (response.error?.code === 'PGRST202') retrySnapshotAt = Date.now() + 60_000;
+        else {
+          snapshot = unwrap(response);
+          snapshot.links = normalizeLinks(snapshot.links);
+        }
+      } catch (error) { check(epoch); throw report(error); }
+    }
+    if (!snapshot) {
+      // Old schemas have no atomic read. Stage all rows until the controller accepts the load.
+      const [months, backlog] = await Promise.all([
+        read('months',monthsOrder,false), read('backlog',backlogOrder,false)
+      ]);
+      check(epoch);
+      const found = months.find(m => m.year === year && m.month === month && m.half === half);
+      const [entries,links] = await Promise.all([
+        found ? read('entries',entriesOrder(found.id),false) : [],
+        getSprintLinks({year,month,half},found?.id)
+      ]);
+      check(epoch);
+      snapshot = {months,backlog,entries,links};
+    }
+    return {...snapshot, publish() {
+      check(epoch);
+      for (const table of Object.keys(cache)) {
+        if (snapshot[table].some(row => older(table,row))) throw report(new Error('revision_conflict'));
+      }
+      for (const table of Object.keys(cache)) remember(table,snapshot[table]);
+    }};
+  }
   async function getSprintLinks({year,month,half},id=null) {
     const epoch=ensure(), family=context;
     const start=[year,month,half===1?10:25].map((n,i)=>String(n).padStart(i?2:4,'0')).join('-');
     const bundled=await readLink('budget_member_sprint_links',{p_house:family,p_start:start,p_month:id},epoch);
     if(!missingLinks.has('budget_member_sprint_links')){
-      const data=bundled.data??{};
-      const keys=['projection','funding','contributions','reserve'];
-      return {...Object.fromEntries(keys.map(key=>[key,data[key]?.error?null:data[key]??null])),
-        unavailable:!!(bundled.unavailable||keys.some(key=>data[key]?.error))};
+      return normalizeLinks(bundled.data ?? {}, bundled.unavailable);
     }
     // Older databases retain their original four guarded entrypoints.
     const [projection,funding,contributions,reserve]=await Promise.all([
@@ -230,16 +291,19 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
     getContext: () => ({ householdId: context, generation }),
     setContext(value) {
       context = value?.householdId ?? null; userId = value?.userId ?? null; generation++;
+      retrySnapshotAt = 0;
       for (const table of Object.values(cache)) table.clear(); pending.clear();invalidateForecast();
     },
     observe(table, value) { remember(table, value); invalidateForecast(); },
-    atomic, getSprintLinks, writePotFunding, writePotContribution, writePotGoal, writePotBatch, forecastRequest,
-    listMonths: () => read('months', q => q.order('year', { ascending: false }).order('month', { ascending: false }).order('half', { ascending: false })),
+    atomic, getSnapshot, getSprintLinks, writePotFunding, writePotContribution, writePotGoal, writePotBatch, forecastRequest,
+    listMonths: () => read('months', monthsOrder),
     async getMonth(id) {
       const epoch = ensure();
       const month = await read('months', q => q.eq('id', id).single());
-      const entries = await read('entries', q => q.eq('month_id', id).order('type').order('category').order('planned', { ascending: false }));
-      check(epoch); return { month, entries };
+      const entries = await read('entries', entriesOrder(id));
+      check(epoch);
+      if (older('months',month)) throw report(new Error('revision_conflict'));
+      return { month, entries };
     },
     async createMonth(year, month, half, copyFromId) {
       try { return await row('create_month', { year, month, half, ...(copyFromId ? { copy_from_id: copyFromId, expected_revision: revision('months', copyFromId) } : {}) }); }
@@ -252,7 +316,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       row('update_entry', { id, expected_revision: expectedRevision, ...entryPatch(patch) }),
     deleteEntry: id => row('delete_entry', { id, expected_revision: revision('entries', id) }),
     entryToBacklog: id => row('entry_to_backlog', { id, expected_revision: revision('entries', id) }),
-    listBacklog: () => read('backlog', q => q.order('category').order('planned', { ascending: false })),
+    listBacklog: () => read('backlog', backlogOrder),
     createBacklog: value => row('create_backlog', value),
     updateBacklog: (id, patch) => row('update_backlog', { id, expected_revision: revision('backlog', id), ...patch }),
     deleteBacklog: id => row('delete_backlog', { id, expected_revision: revision('backlog', id) }),

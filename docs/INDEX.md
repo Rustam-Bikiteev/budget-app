@@ -44,6 +44,7 @@
 | Перенос будущего плана и управление целями | `api/pots/plan-rollover.sql`, `goals.sql`, `goals-allow-opening-edit.sql`, `goal-balance.sql`, `reset-opening.sql`, `api/forecast/pot-balance-access.sql`, `family-snapshot-rollover.sql`, `cutover-preflight.sql` | `budget_pots_init_with_legacy_plan`, `budget_pots_goal_write`, `openPot`; `budget-pots-goals.test.cjs`; [порядок переноса](pots-production-cutover.md) |
 | Семейный API ограниченной записи | `api/family-write/index.mjs`, `api/family-write/install.sql` | `/v1/entries/:id/purchases`, `/v1/entries/:id/amounts`, краткоживущие ключи и квитанции |
 | Ежедневные операции семейного API | `api/family-actions/index.mjs`, `api/family-actions/install.sql` | `undo`, `new_expense`, `payment`, `reallocate`; сценарии и права в архитектуре |
+| Снимок спринта, очередь Realtime, гонки загрузок | `supabase/migrations/004_member_snapshot.sql`, `storage/supabase.mjs`, `shared/core.js`, `ui/family.mjs` | `budget_member_snapshot`, `getSnapshot`, `loadAll`, `loadCurrentMonth`, `invalidate`, `sync` |
 | Supabase CRUD/revisions/retry | `storage/supabase.mjs` | `createSupabaseAdapter`, `atomic`, `setContext`, `revision`, `read`, `cloudErrorMessage` |
 | Auth, семьи, onboarding, приглашения, настройки, Realtime | `ui/family.mjs`; `index.html` inline module | `installFamily`, `showSession`, `login`, `logout`, `list`, `select`, `openChooser`, `renderAccount`, `captureDraft`, `restoreDraft`; `doLogin`, `doSignup`, `doLogout` |
 | Загрузка экрана входа, Supabase SDK | `index.html`, `vendor/supabase-js/2.58.0/supabase.js`, `tests/package-pages.cjs` | `window.supabase.createClient`, `family.start()` |
@@ -94,6 +95,7 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 | Резервная копия, шифрование, восстановление | `family-backup.test.cjs` | `scripts/family-backup.cjs`, `supabase/migration-order.json` |
 | Единый порядок миграций и версия пакета Pages | `migration-order.test.cjs`, `pages-package.test.cjs` | `supabase/migration-order.json`, `tests/package-pages.cjs` |
 | Чистый domain / периоды / резерв / категории | `domain.test.cjs` | `shared/domain.mjs` |
+| Снимок, ACL, поздние ответы, отложенные обновления | `forecast-annual.test.cjs`, `migration-order.test.cjs`, `storage.test.cjs`, `save-status.test.cjs`, `e2e/cloud-bootstrap.spec.cjs` | PGlite, смена периода и семьи, Realtime |
 | Storage contract через PostgreSQL RPC, filters/revisions/retry/context, atomic quick/cover, безопасные ошибки | `storage.test.cjs` | `storage/supabase.mjs`, `storage-contract.mjs`, `supabase-fixture.cjs`, PGlite и auth/SQL fixtures |
 | PostgreSQL fresh/legacy, RLS семей, RPC, invite, revision/idempotency/rollback, quick matching/delete_month, перенос удалённых категорий, сохранение чужих sequence ACL | `database.test.cjs`, `fixtures/budget-auth.sql`, `fixtures/budget-legacy.sql` | `supabase/migrations/001_households.sql`, `supabase/migrations/002_category_removal.sql`, `supabase/legacy/prepare.sql`, `supabase/legacy/import.sql`; настоящий SET ROLE, JWT claims fixture |
 | Доход / накопления | `save-month-fields.test.cjs` | `shared/core.js` |

@@ -75,3 +75,29 @@ test('context reset isolates save status from a late failure in the previous fam
   assert.equal(status.textContent, 'Сохранено');
   assert.equal(run('savePending'), 0);
 });
+
+test('overlapping full loads, navigation and context reset publish only the current screen', async () => {
+  const {run,context} = setup();
+  const waiting = [], published = [];
+  context.storage = {getSnapshot: ({month}) => new Promise(resolve => {
+    waiting.push(id => resolve({months:[], entries:[], backlog:[{id}], links:{month},
+      publish: () => published.push(id)}));
+  })};
+  run(`api = storage; renderTabs = renderBacklog = () => {};
+    document.getElementById = () => ({style:{}, dataset:{}, classList:{add(){},remove(){}},replaceChildren(){}});
+    state.month = 1;`);
+  const first = run('loadAll()'), second = run('loadAll()');
+  waiting[1](2); await second;
+  waiting[0](1); assert.equal(await first,false);
+  assert.equal(run('state.backlog[0].id'),2);
+  const old = run('loadAll()');
+  const next = run('state.month = 2; loadCurrentMonth()');
+  waiting[3](4); await next;
+  waiting[2](3); assert.equal(await old,false);
+  assert.equal(run('state.sprintLinks.month'),2);
+  const previous = run('loadAll()');
+  run('resetContext()');
+  waiting[4](5); assert.equal(await previous,false);
+  assert.deepEqual(published,[2,4]);
+  assert.equal(run('state.backlog.length'),0);
+});

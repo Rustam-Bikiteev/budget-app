@@ -203,11 +203,14 @@ function cloudRenderMandatory() {
 
 async function writeEntryPatch(eid, patch) {
   const monthId = state.monthId, context = cloudContext;
-  await api.updateEntry(eid, patch);
-  if (context !== cloudContext || state.monthId !== monthId) return false;
+  const current = state.entries.find(row => row.id === eid);
+  if (!current) return false;
+  const saved = await api.updateEntry(eid, patch, current.revision);
+  if (context !== cloudContext || state.monthId !== monthId) return; // confirmed in another period
   const entry = state.entries.find(row => row.id === eid);
   if (!entry) return false;
-  upsert(state.entries, { ...entry, ...patch });
+  if (Number(saved?.revision) < Number(entry.revision)) return false;
+  upsert(state.entries, { ...entry, ...patch, ...saved });
   return true;
 }
 
@@ -218,7 +221,8 @@ async function setPaid(eid, paid) {
   const planned = paymentPlan(cur);
   const actual = paid ? planned : 0;
   const patch = isReserve(cur) ? { planned, actual, is_reserve: false } : { actual };
-  if (!await writeEntryPatch(eid, patch)) return;
+  const applied = await writeEntryPatch(eid, patch);
+  if (!applied) return applied;
   renderSummary();
   renderMandatory();
   flash(paid ? 'Оплачено' : 'Отметка снята');
@@ -344,7 +348,7 @@ async function cloudSaveEntry(eid) {
   const raw = factInp ? factInp.value : '';
   if (factInp) {
     const v = parseSum(raw, cur.actual);
-    if (v === null) { factInp.classList.add('bad'); flash('Не понял сумму: ' + raw, true); return; }
+    if (v === null) { factInp.classList.add('bad'); flash('Не понял сумму: ' + raw, true); return false; }
     factInp.classList.remove('bad');
     patch.actual = v;
   } else if (isReserve(cur)) {
@@ -357,8 +361,9 @@ async function cloudSaveEntry(eid) {
     if (factInp) factInp.value = cur.actual || '';
     return;
   }
-  if (!await writeEntryPatch(eid, patch)) return;
-  if (factInp) {
+  const applied = await writeEntryPatch(eid, patch);
+  if (!applied) return applied;
+  if (factInp && factInp.value === raw) {
     factInp.value = patch.actual || '';
   }
   renderSummary();
@@ -370,7 +375,8 @@ async function cloudSaveEntry(eid) {
 async function cycleEntryCat(eid, category) {
   const e = state.entries.find(x => x.id === eid);
   if (!e) return;
-  if (!await writeEntryPatch(eid, { category })) return;
+  const applied = await writeEntryPatch(eid, { category });
+  if (!applied) return applied;
   if (e.type === 'planned' && state.catFilter !== 'all' && state.catFilter !== category) {
     state.catFilter = 'all';
     renderTabs();
@@ -1044,8 +1050,12 @@ function padDone() {
   closePad();
   if (!row) return;
   row.querySelector(`[data-f=${field}]`).value = v;
+  const monthId = state.monthId, context = cloudContext;
   const write = kind === 'entry' ? saveEntry(id) : saveBacklogEntry(id);
-  return write.then(() => flash(`${money(old)} → ${money(v)}`));
+  return write.then(result => {
+    if (result === false || context !== cloudContext || monthId !== state.monthId) return result;
+    flash(`${money(old)} → ${money(v)}`);
+  });
 }
 
 document.addEventListener('keydown', e => {

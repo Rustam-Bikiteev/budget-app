@@ -134,15 +134,8 @@ function shiftMonth(dir) {
 
 // ── load ─────────────────────────────────────────────────────────────────────
 
-async function loadAll() {
-  const context = contextToken;
-  if (state.catFilter !== 'all' && !catById(state.catFilter)) state.catFilter = 'all';
-  const [months, backlog] = await Promise.all([api.listMonths(), api.listBacklog()]);
-  if (context !== contextToken) return;
-  state.allMonths = months;
-  state.backlog = backlog;
-  renderTabs();
-  await loadCurrentMonth();
+function loadAll(canPublish = () => true) {
+  return loadCurrentMonth(true, canPublish);
 }
 
 let loadToken = 0;
@@ -158,7 +151,7 @@ function resetContext() {
   for (const id of ['planned-body', 'mandatory-body', 'backlog-body']) { const el = $(id); if (el) el.replaceChildren(); }
 }
 
-async function loadCurrentMonth() {
+async function loadCurrentMonth(full = false, canPublish = () => true) {
   const token = ++loadToken;
   const { year, month, half } = state;
   const renderPeriodLabel = () => {
@@ -166,18 +159,27 @@ async function loadCurrentMonth() {
     view.periodChanged?.();
   };
 
-  const found = state.allMonths.find(m => m.year === year && m.month === month && m.half === half);
-  const linksRequest = api.getSprintLinks?.({year,month,half},found?.id);
-  const links = linksRequest?.then(data=>({data}),error=>({error}));
-  const loadLinks = async () => {
-    const result = await links;
-    if(token !== loadToken) return false;
-    state.sprintLinks=result?.data??(result?.error?{unavailable:true}:null);
-    return true;
-  };
-
+  let months = state.allMonths, backlog = state.backlog, snapshot, data;
+  const matches = m => m.year === year && m.month === month && m.half === half;
+  if (api.getSnapshot) {
+    snapshot = await api.getSnapshot({year,month,half});
+    ({months,backlog} = snapshot);
+    data = {month:months.find(matches), entries:snapshot.entries};
+  } else {
+    if (full) [months, backlog] = await Promise.all([api.listMonths(), api.listBacklog()]);
+    if (token !== loadToken) return false;
+    const current = months.find(matches);
+    if (current) data = await api.getMonth(current.id);
+  }
+  if (token !== loadToken || !canPublish()) return false;
+  snapshot?.publish();
+  state.sprintLinks = snapshot?.links ?? null;
+  state.allMonths = months;
+  state.backlog = backlog;
+  if (state.catFilter !== 'all' && !catById(state.catFilter)) state.catFilter = 'all';
+  if (full || snapshot) renderTabs();
+  const found = months.find(matches);
   if (!found) {
-    if(!await loadLinks()) return;
     const prev = findPrev(year, month, half);
     state.prevMonthId = prev ? prev.id : null;
     $('empty-title').textContent = `Бюджет на ${MN[month-1].toLowerCase()} ${year} (${half === 1 ? '1-я пол.' : '2-я пол.'}) не создан`;
@@ -192,9 +194,6 @@ async function loadCurrentMonth() {
     viewHooks.loaded();
     return;
   }
-
-  const data = await api.getMonth(found.id);
-  if (!await loadLinks()) return; // пока читали, пользователь переключил период
 
   $('empty-state').classList.add('hidden');
   $('budget-view').classList.remove('hidden');
@@ -560,7 +559,7 @@ function renderCalendar() {
 function pickPeriod(y, m, h) {
   state.year = y; state.month = m; state.half = h;
   if (calOpen) closeCalendar(true);
-  loadCurrentMonth();
+  loadCurrentMonth().catch(error => flash(error.message, true));
 }
 
 // ── confirm modal ─────────────────────────────────────────────────────────────

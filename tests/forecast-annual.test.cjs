@@ -103,6 +103,8 @@ test('annual migration preserves six-period data, guards truncation, and publish
  await db.exec('RESET ROLE');
  await db.exec(read('api/forecast/member-read.sql'));
  await db.exec(read('api/forecast/member-sprint-links.sql'));
+ await db.exec(read('supabase/migrations/004_member_snapshot.sql'));
+ await db.exec("INSERT INTO public.entries(household_id,month_id,type,category,actual) SELECT household_id,id,'planned','general',42 FROM public.months WHERE year=2027");
  const beforeRead=(await db.query('SELECT revision,active,draft FROM budget_forecast_private.plans WHERE household_id=$1',[a])).rows[0];
  await db.exec('SET ROLE authenticated');
  await db.query("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:'00000000-0000-0000-0000-000000000001',role:'authenticated'})]);
@@ -125,6 +127,12 @@ test('annual migration preserves six-period data, guards truncation, and publish
  assert.equal(rpcCalls,1);
 
  const month=(await db.query("SELECT id FROM public.months WHERE household_id=$1 AND year=2027",[a])).rows[0].id;
+ const readSnapshot=async id=>(await db.query('SELECT public.budget_member_snapshot($1,2027,1,1) v',[id])).rows[0].v;
+ const screen=await readSnapshot(a);
+ assert.deepEqual(screen.months.map(m=>m.income),[165000,10000]);
+ assert.deepEqual(screen.entries.map(e=>[e.household_id,e.month_id,e.actual]),[[a,month,42]]);
+ assert.deepEqual(screen.links,(await db.query("SELECT public.budget_member_sprint_links($1,'2027-01-10',$2) v",[a,month])).rows[0].v);
+ await assert.rejects(readSnapshot(b),/not_member/);
  const sprint=(await db.query("SELECT public.budget_member_sprint_links($1,$2,$3) v",[a,annual[0].start,month])).rows[0].v;
  const oldLinks=(await db.query("SELECT jsonb_build_object('projection',public.budget_forecast_sprint($1,$2),'funding',public.budget_pots_funding_summary($1,$3),'contributions',public.budget_pots_contribution_summary($1,$3),'reserve',public.budget_pots_legacy_reserve($1,$3)) v",[a,annual[0].start,month])).rows[0].v;
  assert.deepEqual(sprint,oldLinks);
@@ -133,8 +141,11 @@ test('annual migration preserves six-period data, guards truncation, and publish
  await assert.rejects(db.query("SELECT public.budget_member_sprint_links($1,$2,NULL)",[b,annual[0].start]),/not_member/);
  await assert.rejects(db.query('SELECT public.budget_member_forecast_read($1)',[b]),/not_member/);
  await db.query("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:'00000000-0000-0000-0000-000000000002',role:'authenticated'})]);
+ await assert.rejects(readSnapshot(a),/not_member/);
+ assert.deepEqual((await readSnapshot(b)).months.map(m=>m.income),[999999]);
  await assert.rejects(db.query('SELECT public.budget_member_forecast_read($1)',[a]),/not_member/);
  await db.exec('RESET ROLE; SET ROLE anon');
+ await assert.rejects(readSnapshot(a),/permission denied/);
  await assert.rejects(db.query('SELECT public.budget_member_forecast_read($1)',[a]),/permission denied/);
  await assert.rejects(db.query('SELECT public.budget_member_sprint_links($1,$2,NULL)',[a,annual[0].start]),/permission denied/);
  await db.exec('RESET ROLE');

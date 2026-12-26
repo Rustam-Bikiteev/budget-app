@@ -214,3 +214,119 @@ test('sprint links use one guarded read with fallback only for missing RPC',asyn
   mode='missing';assert.deepEqual(await get(),{...data,unavailable:false});assert.equal(calls.length,7);
   assert.deepEqual(await get(),{...data,unavailable:false});assert.equal(calls.length,11);
 });
+
+test('late list responses cannot roll back the revision sent by the next write', async () => {
+  const calls = [], pending = [];
+  const client = {
+    from() {
+      const q = { select: () => q, eq: () => q, order: () => q,
+        then(resolve) { pending.push(revision => resolve({data:[{id:1,revision}]})); } };
+      return q;
+    },
+    rpc(name,args) { calls.push(args.payload); return { data: {} }; },
+  };
+  const api = createSupabaseAdapter({client, householdId:'a'});
+  const first = api.listMonths(), second = api.listMonths();
+  await Promise.resolve();
+  pending[1](2); await second;
+  pending[0](1); await first;
+  await api.updateMonth(1,{income:42});
+  assert.equal(calls[0].expected_revision,2);
+});
+
+test('snapshot stages revisions until accepted and fails closed on ACL errors', async () => {
+  const calls = [];
+  let denied = false;
+  const api = createSupabaseAdapter({householdId:'a',client:{rpc(name,args) {
+    calls.push({name,args});
+    if (name==='budget_mutate') return {data:{}};
+    if (denied) return {error:{code:'42501',message:'not_member'}};
+    return {data:{months:[{id:1,revision:4}],entries:[],backlog:[],links:{projection:{income:1}}}};
+  }}});
+  const period = {year:2027,month:1,half:2};
+  api.observe('months',{id:1,revision:2});
+  const snapshot = await api.getSnapshot(period);
+  assert.deepEqual(calls,[{name:'budget_member_snapshot',args:{p_house:'a',p_year:2027,p_month:1,p_half:2}}]);
+  assert.equal(snapshot.links.projection.income,1);
+  await api.updateMonth(1,{income:1});
+  assert.equal(calls.at(-1).args.payload.expected_revision,2);
+  snapshot.publish();
+  await api.updateMonth(1,{income:2});
+  assert.equal(calls.at(-1).args.payload.expected_revision,4);
+  denied = true;
+  await assert.rejects(api.getSnapshot(period),/Нет доступа/);
+  api.setContext({householdId:'b'});
+  assert.throws(snapshot.publish,/Контекст/);
+});
+
+test('older mutation receipt cannot confirm an obsolete fact after a concurrent update', async () => {
+  let finish;
+  const api = createSupabaseAdapter({householdId:'a',client:{rpc:()=>new Promise(resolve=>{finish=resolve;})}});
+  api.observe('entries',{id:2,revision:1,actual:10});
+  const write = api.updateEntry(2,{actual:20});
+  api.observe('entries',{id:2,revision:3,actual:30});
+  finish({data:{row:{id:2,revision:2,actual:20}}});
+  await assert.rejects(write,/Данные изменились/);
+});
+
+test('late read and staged screen cannot resurrect a deleted month or its entries', async () => {
+  const fixture = postgrestFixture();
+  const month = {id:1,revision:1,year:2027,month:1,half:1,household_id:'a'};
+  const entry = {id:2,month_id:1,revision:1,household_id:'a'};
+  const api = createSupabaseAdapter({client:fixture.client,householdId:'a'});
+  fixture.tables.months.push(month);
+  fixture.client.rpc = name => ({data:name==='budget_member_snapshot'
+    ? {months:[month],entries:[entry],backlog:[],links:{}} : {row:month}});
+  const screen = await api.getSnapshot(month);
+  screen.publish();
+  const delayed = await api.getSnapshot(month);
+  let release;
+  const from = fixture.client.from;
+  fixture.client.from = table => {
+    const q = from(table);
+    q.then = resolve => { release = () => resolve({data:[month]}); };
+    return q;
+  };
+  const old = api.listMonths();
+  await api.deleteMonth(1);
+  release();
+  assert.deepEqual(await old,[]);
+  assert.throws(delayed.publish,/Данные изменились/);
+  assert.throws(()=>api.updateMonth(1,{income:1}),/Перечитайте/);
+  assert.throws(()=>api.updateEntry(2,{actual:1}),/Перечитайте/);
+});
+
+test('missing snapshot RPC is retried in the same session after deployment', async t => {
+  t.mock.timers.enable({apis:['Date'],now:1000});
+  const fixture = postgrestFixture();
+  let snapshots = 0;
+  fixture.client.rpc = name => {
+    if (name!=='budget_member_snapshot') return {data:{}};
+    if (++snapshots===1) return {error:{code:'PGRST202'}};
+    return {data:{months:[],entries:[],backlog:[],links:{projection:{income:999}}}};
+  };
+  const api = createSupabaseAdapter({client:fixture.client,householdId:'a'});
+  const period = {year:2027,month:1,half:1};
+  await api.getSnapshot(period);
+  await api.getSnapshot(period);
+  assert.equal(snapshots,1);
+  t.mock.timers.tick(60_001);
+  assert.equal((await api.getSnapshot(period)).links.projection.income,999);
+  assert.equal(snapshots,2);
+});
+
+test('late entry update cannot return a deleted row to the caller', async () => {
+  let finish;
+  const entry = {id:2,month_id:1,revision:1,actual:10};
+  const api = createSupabaseAdapter({householdId:'a',client:{rpc(name,args) {
+    if (args.operation==='delete_entry') return {data:{row:entry}};
+    return new Promise(resolve=>{finish=resolve;});
+  }}});
+  api.observe('entries',entry);
+  const write = api.updateEntry(2,{actual:20});
+  api.observe('entries',{...entry,revision:2,actual:20});
+  await api.deleteEntry(2);
+  finish({data:{row:{...entry,revision:2,actual:20}}});
+  await assert.rejects(write,/Данные изменились/);
+  assert.throws(()=>api.updateEntry(2,{actual:30}),/Перечитайте/);
+});
