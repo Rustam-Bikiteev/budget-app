@@ -244,6 +244,7 @@ npm run package:pages
 1. Для нового изолированного проекта используйте полный упорядоченный список
    [миграций](supabase/migration-order.json). В рабочей базе применяются только
    отсутствующие согласованные миграции; весь список повторно не запускается.
+   Для перехода с версии перед 004 следуйте [порядку релиза](docs/RELEASE_REVIEW.md#релиз-004006). Генератор объединяет три шага в одну транзакцию.
    Для согласованного чтения спринта применяйте `004_member_snapshot.sql`
    после `api/forecast/member-sprint-links.sql`. До обновления базы доступны прежние запросы.
    После неё примените `005_household_history.sql`, чтобы годовой отчёт каждой семьи
@@ -259,8 +260,8 @@ npm run package:pages
    в ранее не перенесённой семье нужна явная [процедура перехода](docs/pots-production-cutover.md).
    SQL и Edge Functions выпускаются отдельно от Pages, совместимо со старым клиентом.
 3. Pages Source — GitHub Actions. Workflow публикует только `master` после
-   `checks → package → deploy`. PR и push в `codex/budget-release` или
-   `codex/budget-savings-forecast` запускают проверки без публикации.
+   `checks → package → deploy`. PR и push в `codex/budget-release`,
+   `codex/budget-savings-forecast` или `codex/budget-architecture-20261226` запускают проверки без публикации.
    Артефакт `_site/` создаёт `npm run package:pages` по allowlist.
 4. После выпуска сверить реальные файлы Pages и read-only снимок/прогноз
    через разрешённый API; демо не является проверкой production.

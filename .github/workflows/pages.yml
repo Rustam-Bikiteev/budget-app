@@ -3,7 +3,7 @@ name: Verify and publish Pages
 on:
   pull_request:
   push:
-    branches: [master, codex/budget-release, codex/budget-savings-forecast]
+    branches: [master, codex/budget-release, codex/budget-savings-forecast, codex/budget-architecture-20261226]
   workflow_dispatch:
 
 permissions:
@@ -22,6 +22,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
         timeout-minutes: 8
+      - name: Verify upgrade and concurrent reads and writes
+        run: PATH="$(pg_config --bindir):$PATH" bash tests/postgres.sh
       - run: npm run check
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()

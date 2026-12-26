@@ -66,7 +66,7 @@
 | HTML-отчёт прогноза накоплений | `ui/forecast-report.mjs`, `ui/forecast-view.mjs` | `forecastReportModel`, `forecastReportHtml`, `openForecastReport`; `forecast-report.test.cjs`, `e2e/forecast-demo.spec.cjs` |
 | Шаблоны и годовой прогноз | `api/forecast/templates.sql`, `api/forecast/http.mjs`, `shared/forecast.mjs`, `ui/forecast-view.mjs` | `rollingForecast`, `normalizeSprintTemplate`, `editTemplate`; `forecast-rolling.test.cjs`, `forecast-annual.test.cjs`, `api/forecast/annual.sql`, `supabase/migrations/005_household_history.sql`, `supabase/migrations/006_forecast_scale.sql`, `forecast`, `calendarYears`, `budget_pots_private.history_facts`, `annual_history`, `annualHorizon`, `annualRows`, `e2e/forecast-demo.spec.cjs` |
 | Резервный экспорт и восстановление | `scripts/family-backup.cjs`, `supabase/migration-order.json` | `query`, `seal`, `verify`; `family-backup.test.cjs` |
-| Проверки, CI, выпуск Pages | `package.json`, `package-lock.json`, `playwright.config.cjs`, `.github/workflows/pages.yml`, `tests/package-pages.cjs`, `supabase/migration-order.json` | `check`, `checks`, `package`, `deploy`; artifact `_site/` |
+| Проверки, CI, выпуск Pages | `scripts/release-sql.cjs`, `docs/RELEASE_REVIEW.md`, `package.json`, `package-lock.json`, `playwright.config.cjs`, `.github/workflows/pages.yml`, `tests/package-pages.cjs`, `supabase/migration-order.json` | `check`, `checks`, `package`, `deploy`; artifact `_site/` |
 | Локальный запуск без Supabase | `tests/e2e/server.cjs`, `design/preview.html`, `design/demo.js` | loopback `127.0.0.1:8138`; preview в памяти |
 
 Широкая компоновка основной версии: `ui/desktop.css` (media query, только CSS, тот же DOM и обработчики). Проверки: `tests/e2e/desktop-layout.spec.cjs`.
@@ -93,6 +93,7 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 | SQL cutover кубышек | `api/pots/install.sql`, `tests/budget-pots-cutover.test.cjs` | `budget_pots_init`, `budget_pots_list` |
 | Суммы, перенос и списания кубышек, условия релиза | `savings-release-gate.test.cjs`, [условия выпуска](savings-release-gate.md) | `design/pots-model.mjs`, `shared/domain.mjs` |
 | Резервная копия, шифрование, восстановление | `family-backup.test.cjs` | `scripts/family-backup.cjs`, `supabase/migration-order.json` |
+| Обновление, drift, старый ключ, MVCC, повтор записи и 1006 строк | `postgres.sh` | `scripts/release-sql.cjs`, PostgreSQL 17, `fixtures/budget-auth.sql` |
 | Единый порядок миграций и версия пакета Pages | `migration-order.test.cjs`, `pages-package.test.cjs` | `supabase/migration-order.json`, `tests/package-pages.cjs` |
 | Чистый domain / периоды / резерв / категории | `domain.test.cjs` | `shared/domain.mjs` |
 | Снимок, лимит PostgREST, ACL, поздние ответы, отложенные обновления | `forecast-annual.test.cjs`, `migration-order.test.cjs`, `storage.test.cjs`, `save-status.test.cjs`, `e2e/cloud-bootstrap.spec.cjs` | PGlite, смена периода и семьи, Realtime |

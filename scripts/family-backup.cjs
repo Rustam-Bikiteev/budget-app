@@ -2,7 +2,7 @@
 // Usage: node scripts/family-backup.cjs seal <snapshot.json> <key-file> <archive>
 //        node scripts/family-backup.cjs verify <archive> <key-file>
 const fs=require('node:fs/promises');
-const {randomBytes,createCipheriv,createDecipheriv}=require('node:crypto');
+const {randomUUID,randomBytes,createCipheriv,createDecipheriv}=require('node:crypto');
 const {gzipSync,gunzipSync}=require('node:zlib');
 const assert=require('node:assert/strict');
 const path=require('node:path');
@@ -17,9 +17,16 @@ const tables=['public.households','public.household_members','public.months','pu
   'budget_pots_private.sprint_plans','budget_pots_private.funding_requests','budget_pots_private.contribution_requests',
   'budget_pots_private.goal_requests','budget_forecast_private.plans','budget_forecast_private.sprints','budget_forecast_private.receipts'];
 const query=()=>`WITH family AS (SELECT household_id FROM budget_dot_read.binding)
-SELECT jsonb_build_object('format',1,'created_at',statement_timestamp(),'tables',jsonb_build_object(${tables.map(table=>`'${table}',(SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) FROM ${table} t WHERE t.${table==='public.households'?'id':'household_id'}=(SELECT household_id FROM family))`).join(',')})) AS backup;`;
+SELECT jsonb_build_object('format',1,'created_at',statement_timestamp(),'tables',jsonb_build_object(${tables.map(table=>`'${table}',(SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) FROM ${table} t WHERE t.${table==='public.households'?'id':'household_id'}=(SELECT household_id FROM family)${table==='budget_private.requests'?" AND t.operation <> 'invite'":''})`).join(',')})) AS backup;`;
 const magic=Buffer.from('BUDGET1');
+// Older format-1 archives may contain a plaintext invite in a retry result.
+function withoutInvites(snapshot){
+  const requests=snapshot.tables['budget_private.requests'];
+  return {...snapshot,tables:{...snapshot.tables,
+    'budget_private.requests':requests.filter(row=>row.operation!=='invite')}};
+}
 function seal(snapshot,key){
+  snapshot=withoutInvites(snapshot);
   const nonce=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,nonce);
   cipher.setAAD(magic);
   const bytes=Buffer.concat([cipher.update(gzipSync(Buffer.from(JSON.stringify(snapshot)))),cipher.final()]);
@@ -32,8 +39,9 @@ function unseal(bytes,key){
   decipher.setAAD(magic);decipher.setAuthTag(tag);
   return JSON.parse(gunzipSync(Buffer.concat([decipher.update(bytes.subarray(35)),decipher.final()])));
 }
-async function verify(snapshot){
+async function verify(snapshot, inspect){
   assert.equal(snapshot.format,1);
+  snapshot=withoutInvites(snapshot);
   assert.deepEqual(Object.keys(snapshot.tables).sort(),[...tables].sort());
   assert.equal(snapshot.tables['public.households'].length,1);
   const family=snapshot.tables['public.households'][0].id;
@@ -44,16 +52,46 @@ async function verify(snapshot){
     await db.exec(await fs.readFile(path.join(root,'tests/fixtures/budget-auth.sql'),'utf8'));
     await db.exec('CREATE ROLE service_role NOLOGIN');
     for(const f of migrations)await db.exec(await fs.readFile(path.join(root,f),'utf8'));
-    for(const id of new Set([...snapshot.tables['public.household_members'],...snapshot.tables['budget_private.requests']].map(r=>r.user_id)))
-      await db.query('INSERT INTO auth.users(id) VALUES($1) ON CONFLICT DO NOTHING',[id]);
+    // Map both membership and historical request owners, including former members.
+    const identities=new Map();
     for(const table of tables){
-      const rows=snapshot.tables[table];
+      const rows=structuredClone(snapshot.tables[table]);
+      if(table==='public.household_members'||table==='budget_private.requests'){
+        for(const row of rows){
+          if(!identities.has(row.user_id)){
+            const id=randomUUID();
+            await db.query('INSERT INTO auth.users(id) VALUES($1)',[id]);
+            identities.set(row.user_id,id);
+          }
+          row.user_id=identities.get(row.user_id);
+        }
+      }
       if(rows.length)await db.query(`INSERT INTO ${table} SELECT * FROM jsonb_populate_recordset(NULL::${table},$1::jsonb)`,[JSON.stringify(rows)]);
       const check=(await db.query(`SELECT count(*)::int n FROM ${table}`)).rows[0].n;
       assert.equal(check,rows.length,table);
       const equal=(await db.query(`SELECT NOT EXISTS ((SELECT to_jsonb(t) FROM ${table} t EXCEPT ALL SELECT value FROM jsonb_array_elements($1::jsonb)) UNION ALL (SELECT value FROM jsonb_array_elements($1::jsonb) EXCEPT ALL SELECT to_jsonb(t) FROM ${table} t)) AS same`,[JSON.stringify(rows)])).rows[0].same;
       assert.equal(equal,true,table);
     }
+    for(const table of ['months','entries','backlog']){
+      await db.exec(`SELECT setval(pg_get_serial_sequence('public.${table}','id'),
+        coalesce(max(id),1),max(id) IS NOT NULL) FROM public.${table}`);
+    }
+    await db.query('INSERT INTO budget_dot_read.binding(household_id) VALUES($1)',[family]);
+    const member=identities.get(snapshot.tables['public.household_members'][0]?.user_id);
+    assert.ok(member,'No member to test recovery');
+    if(inspect)await inspect(db,member);
+
+    // Probe a free period in this disposable database only.
+    const {rows:[period]}=await db.query(`SELECT y AS year,1 AS month,1 AS half
+      FROM generate_series(1900,9999) y
+      WHERE NOT EXISTS (SELECT FROM months WHERE year=y AND month=1 AND half=1) LIMIT 1`);
+    await db.exec('SET ROLE authenticated');
+    await db.query("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:member})]);
+    const args=[family,randomUUID(),JSON.stringify(period)];
+    const write=()=>db.query("SELECT public.budget_mutate($1,$2,'create_month',$3) AS result",args);
+    const first=await write();
+    assert.equal(first.rows[0].result.row.year,period.year);
+    assert.deepEqual((await write()).rows,first.rows);
     return Object.fromEntries(tables.map(t=>[t,snapshot.tables[t].length]));
   }finally{await db.close();}
 }
@@ -70,5 +108,5 @@ async function main(){
     console.log(JSON.stringify({verified:true,counts,bytes:bytes.length}));
   }else console.log(JSON.stringify({verified:true,counts:await verify(unseal(await fs.readFile(input),key))}));
 }
-if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
+if(require.main===module)main().catch(()=>{console.error('Backup operation failed');process.exitCode=1;});
 module.exports={tables,query,seal,unseal,verify};
