@@ -179,3 +179,86 @@ test('annual fill is explicit, preserves paid/edited rows and does not import hi
  assert.equal(annualEmptyRows(filled,2028).length,0);
  assert.throws(()=>fillAnnualPlan(snap.active,2028,{1:{...pattern,mandatory:-1},2:null},goals));
 });
+
+test('annual member and server reports follow each household independently of the personal binding',async t=>{
+ const db=new PGlite(); t.after(()=>db.close());
+ await db.exec(read('tests/fixtures/budget-auth.sql'));
+ await db.exec('CREATE ROLE service_role NOLOGIN');
+ const migrations=require('../supabase/migration-order.json');
+ const upgrade=migrations.indexOf('supabase/migrations/005_household_history.sql');
+ assert.ok(upgrade>0);
+ for(const name of migrations.slice(0,upgrade))await db.exec(read(name));
+ // Freeze only the forecast clock in this disposable database, including on pre-2027 CI.
+ await db.exec(`DO $$ BEGIN EXECUTE replace(pg_get_functiondef('budget_forecast_private.inputs(uuid)'::regprocedure),
+   'statement_timestamp()', 'timestamptz ''2027-02-01 12:00Z'''); END $$;`);
+ const {createSupabaseAdapter}=await import('../storage/supabase.mjs');
+ const {forecastReportModel}=await import('../ui/forecast-report.mjs');
+ const houses=[randomUUID(),randomUUID()];
+ const query=async(sql,...args)=>(await db.query(sql,args)).rows[0]?.v;
+ const personal=()=>query("SELECT public.budget_dot_snapshot(repeat('a',64),2027,1,1) v");
+ const server=id=>query('SELECT public.budget_forecast_inputs($1) v',id);
+ const member=id=>query('SELECT public.budget_member_forecast_read($1) v',id);
+ await db.exec("INSERT INTO budget_dot_read.keys(digest,expires_at) VALUES(repeat('a',64),statement_timestamp()+interval '2 minutes')");
+ for(const [i,id] of houses.entries()){
+   const user='00000000-0000-0000-0000-00000000000'+(i+1);
+   await db.query("INSERT INTO public.households(id,name) VALUES($1,'Fixture')",[id]);
+   await db.query("INSERT INTO public.household_members VALUES($1,$2,'owner')",[id,user]);
+   if(!i)await db.query('INSERT INTO budget_dot_read.binding(household_id) VALUES($1)',[id]);
+   const month=await query('INSERT INTO public.months(household_id,year,month,half,income,saved) VALUES($1,2027,1,1,$2,$3) RETURNING id v',id,1000+i,100+i);
+   const entry=await query("INSERT INTO public.entries(household_id,month_id,type,category,actual) VALUES($1,$2,'planned','general',$3) RETURNING id v",id,month,60+i);
+   await query("SELECT public.budget_pots_init($1,'2020-01-10') v",id);
+   const pot=await query('SELECT min(id) v FROM budget_pots_private.goals WHERE household_id=$1',id);
+   await db.query('INSERT INTO budget_pots_private.contribution_totals VALUES($1,$2,0,$3)',[id,month,100+i]);
+   await db.query('INSERT INTO budget_pots_private.contributions VALUES($1,$2,$3,$4,$5)',[id,randomUUID(),month,pot,100+i]);
+   await db.query('INSERT INTO budget_pots_private.fundings VALUES($1,$2,$3,$4,$5,$6)',[id,randomUUID(),month,entry,pot,30+i]);
+   await db.query('INSERT INTO budget_forecast_private.plans(household_id) VALUES($1)',[id]);
+   await db.query(`INSERT INTO budget_forecast_private.sprints VALUES($1,'2027-01-10','2027-01-24',1,$2,10,20,'[]',NULL)`,[id,900+i]);
+ }
+ await db.exec('SET ROLE service_role');
+ const prior=await server(houses[0]);
+ assert.equal((await server(houses[1])).history[0].incomeActual,undefined);
+ await db.exec('RESET ROLE');
+ for(const name of migrations.slice(upgrade))await db.exec(read(name));
+ for(const [i,id] of houses.entries()){
+   await db.exec('SET ROLE service_role');
+   if(!i)assert.deepEqual(await server(id),prior);
+   assert.equal((await personal()).period.income,1000);
+   const {history}=await server(id);
+   assert.equal(history.length,1);
+   const [row]=history;
+   assert.deepEqual([row.incomeActual,row.incomePlan,row.livingActual,row.contributionActual,row.paymentActual,
+     row.contributions?.map(c=>c.amount),row.payments?.map(p=>p.amount)],[1000+i,900+i,60+i,100+i,30+i,[100+i],[30+i]]);
+   await db.exec('RESET ROLE; SET ROLE authenticated');
+   await db.query("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:'00000000-0000-0000-0000-00000000000'+(i+1),role:'authenticated'})]);
+   await assert.rejects(member(houses[1-i]),/not_member/);
+   await assert.rejects(server(id),{code:'42501'});
+   await assert.rejects(personal(),{code:'42501'});
+   const browser=createSupabaseAdapter({householdId:id,client:{rpc:async(name,args)=>{
+     assert.equal(name,'budget_member_forecast_read');
+     return {data:await member(args.p_house)};
+   }}});
+   const response=await browser.forecastRequest(new Request('https://fixture.invalid/v1/forecast'));
+   assert.equal(response.status,200);
+   const snapshot=await response.json();
+   assert.deepEqual(snapshot.calendar.history,history);
+   const report=forecastReportModel(snapshot,2027);
+   assert.deepEqual([report.actualContributed,report.actualPaid],[100+i,30+i]);
+   await db.exec('RESET ROLE');
+ }
+ await db.exec('DELETE FROM budget_dot_read.binding; SET ROLE service_role');
+ assert.equal(await personal(),null);
+ for(const [i,id] of houses.entries())assert.equal((await server(id)).history[0].incomeActual,1000+i);
+ await db.exec('RESET ROLE');
+ // Restore access to the second book for a different account, without a personal binding.
+ await db.query("UPDATE public.household_members SET user_id='00000000-0000-0000-0000-000000000003' WHERE household_id=$1",[houses[1]]);
+ await db.exec('SET ROLE authenticated');
+ await assert.rejects(member(houses[1]),/not_member/);
+ await db.exec(`SET request.jwt.claims='{"sub":"00000000-0000-0000-0000-000000000003","role":"authenticated"}'`);
+ assert.equal((await member(houses[1])).inputs.history[0].incomeActual,1001);
+ assert.deepEqual((await db.query('SELECT income FROM public.months')).rows,[{income:'1001'}]);
+ assert.deepEqual((await db.query('SELECT actual FROM public.entries')).rows,[{actual:'61'}]);
+ await db.exec('RESET ROLE; SET ROLE anon');
+ await assert.rejects(server(houses[0]),{code:'42501'});
+ await assert.rejects(member(houses[1]),{code:'42501'});
+ await assert.rejects(personal(),{code:'42501'});
+});

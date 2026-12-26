@@ -26,5 +26,6 @@
   "api/forecast/annual.sql",
   "api/forecast/member-read.sql",
   "api/forecast/member-sprint-links.sql",
-  "supabase/migrations/004_member_snapshot.sql"
+  "supabase/migrations/004_member_snapshot.sql",
+  "supabase/migrations/005_household_history.sql"
 ]
