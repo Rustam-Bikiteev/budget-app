@@ -1,11 +1,10 @@
-import { cloudSummary, businessDate, initialPeriod, isReserve, periodRange, plannedTotalsFor, reserveLeft } from '../../shared/domain.mjs';
+import { budgetSummary, businessDate, initialPeriod, periodRange } from '../../shared/domain.mjs';
 
 const origin = new URL(Deno.env.get('SUPABASE_URL') ?? 'https://invalid.invalid').origin;
 if (!['https://szegeqfiitlonzlpeohx.supabase.co','https://sadnicgqirsyinzaaoea.supabase.co'].includes(origin))
   throw new Error('Budget project required');
 const upstream = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 if (!upstream) throw new Error('missing server configuration');
-const money = x => Math.round(x*100)/100;
 const date = d => [d.getFullYear(), d.getMonth()+1, d.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
 const respond = (body,status=200) => Response.json(body,{status,headers:{'Cache-Control':'no-store',
   'X-Content-Type-Options':'nosniff'}});
@@ -42,16 +41,12 @@ Deno.serve(async request=>{
     if (data===null) return error(401,'unauthenticated');
     if (!data.period) return error(404,'period_not_found');
     const {entries,period,categories,savingsDetail} = data;
-    const totals = cloudSummary({...period,entries,savingsDetail});
+    const { totals, unpaid, categories: groups } = budgetSummary(period, entries, savingsDetail);
     const range = periodRange(year,month,half);
-    const categoryTotals = [...new Set(entries.filter(row=>row.type==='planned').map(row=>row.category))].map(id=>{
-      const {totPlan,totActual,totRem} = plannedTotalsFor(entries,id);
-      return {id,name:categories.find(category=>category.id===id)?.name??id,
-        planned:money(totPlan),actual:money(totActual),remaining:money(totRem)};
-    });
-    return respond({period:{...period,start:date(range.start),end:date(range.end)},
-      totals:Object.fromEntries(Object.entries(totals).map(([k,v])=>[k,money(v)])),
-      unpaid:money(entries.filter(row=>row.type==='mandatory'&&!isReserve(row)).reduce((a,r)=>a+reserveLeft(r),0)),
+    const categoryTotals = groups.map(({category: id, ...amounts}) => ({
+      id, name: categories.find(category => category.id === id)?.name ?? id, ...amounts,
+    }));
+    return respond({period:{...period,start:date(range.start),end:date(range.end)}, totals, unpaid,
       categories:categoryTotals,...(details==='1'?{entries}:{})});
   } catch {
     return error(502,'upstream_failure');

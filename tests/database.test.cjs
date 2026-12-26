@@ -45,7 +45,8 @@ test('PostgreSQL: savings correction persists separately from sprint savings', a
   await db.exec(savingsMigration);
   assert.equal((await month(db,user,created.id)).savings_opening_balance,null);
   const request=randomUUID();
-  const patch={month_id:initial.id,expected_revision:initial.revision,savings_opening_balance:-75.25};
+  const { savingsCorrection, savingsThroughPeriod } = await import('../shared/domain.mjs');
+  const patch={month_id:initial.id,expected_revision:initial.revision,savings_opening_balance:savingsCorrection(initial, 24.75)};
   const corrected=await mutate(db,user,family.id,'update_month',patch,request);
   assert.equal(corrected.row.saved,100);
   assert.equal(corrected.row.savings_opening_balance,-75.25);
@@ -55,6 +56,9 @@ test('PostgreSQL: savings correction persists separately from sprint savings', a
   const persisted=await month(db,user,initial.id);
   assert.equal(Number(persisted.saved),110);
   assert.equal(Number(persisted.savings_opening_balance),-75.25);
+  const current = { ...persisted, saved: Number(persisted.saved), savings_opening_balance: Number(persisted.savings_opening_balance) };
+  const earlier = { year: 2026, month: 10, half: 2, saved: 500 };
+  assert.equal(savingsThroughPeriod([current, earlier], current), 34.75);
 });
 
 test('PostgreSQL: independent families, restricted RLS/privileges, sharing and invites', async t => {

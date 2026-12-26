@@ -1,3 +1,4 @@
+import { state, contextToken, resetPeriodState, beginPeriodLoad, findPrev, applyPeriodData } from './period-state.mjs';
 import * as finance from './domain.mjs';
 
 // Shared controller and local view. Dependencies are configured by the entry point.
@@ -5,19 +6,6 @@ const MN = ['Январь','Февраль','Март','Апрель','Май','
             'Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 
 const coreConfig = { copyPrevByDefault: false };
-
-const initial = finance.initialPeriod(new Date());
-const state = {
-  ...initial,
-  monthId: null,
-  income: 0,
-  saved: 0,
-  entries: [],
-  allMonths: [],
-  catFilter: 'all',
-  prevMonthId: null,
-  backlog: [],
-};
 
 let cats = [];
 let api = globalThis.api;
@@ -89,7 +77,6 @@ function flash(text, isErr) {
 let savePending = 0;
 let saveFailed = false;
 let saveCompleted = false;
-let contextToken = 0;
 function renderSaveStatus() {
   const el = $('save-status');
   if (!el) return;
@@ -138,12 +125,8 @@ function loadAll(canPublish = () => true) {
   return loadCurrentMonth(true, canPublish);
 }
 
-let loadToken = 0;
 function resetContext() {
-  contextToken++;
-  loadToken++;
-  Object.assign(state, { monthId: null, income: 0, saved: 0, entries: [], allMonths: [], backlog: [], catFilter: 'all', prevMonthId: null });
-  delete state.savingsDetail; delete state.sprintLinks;
+  resetPeriodState();
   savePending = 0; saveFailed = false; saveCompleted = false; renderSaveStatus();
   clearTimeout(syncTimer);
   $('sync-dot')?.classList.remove('show', 'err');
@@ -152,7 +135,7 @@ function resetContext() {
 }
 
 async function loadCurrentMonth(full = false, canPublish = () => true) {
-  const token = ++loadToken;
+  const isCurrent = beginPeriodLoad();
   const { year, month, half } = state;
   const renderPeriodLabel = () => {
     $('month-label-text').textContent = `${MN[month-1]} ${year} · ${half === 1 ? '1-я пол.' : '2-я пол.'}`;
@@ -167,11 +150,11 @@ async function loadCurrentMonth(full = false, canPublish = () => true) {
     data = {month:months.find(matches), entries:snapshot.entries};
   } else {
     if (full) [months, backlog] = await Promise.all([api.listMonths(), api.listBacklog()]);
-    if (token !== loadToken) return false;
+    if (!isCurrent()) return false;
     const current = months.find(matches);
     if (current) data = await api.getMonth(current.id);
   }
-  if (token !== loadToken || !canPublish()) return false;
+  if (!isCurrent() || !canPublish()) return false;
   snapshot?.publish();
   state.sprintLinks = snapshot?.links ?? null;
   state.allMonths = months;
@@ -200,18 +183,7 @@ async function loadCurrentMonth(full = false, canPublish = () => true) {
 
   state.monthId = found.id;
   renderPeriodLabel();
-  state.income  = data.month.income;
-  state.saved   = data.month.saved;
-  if (data.savingsDetail) state.savingsDetail = data.savingsDetail;
-  else if(state.sprintLinks?.funding?.pots?.length) state.savingsDetail={
-    funding:state.sprintLinks.funding.funding,
-    toSetAside:state.sprintLinks.contributions?.plan || state.sprintLinks.projection
-      ? finance.remainingPotTargets(state.sprintLinks.contributions?.plan ?? state.sprintLinks.projection.potTargets,
-        state.sprintLinks.contributions?.contributions)
-      : Math.max(0,Number(state.sprintLinks.reserve?.amount??0)-Number(state.sprintLinks.contributions?.actual??0)),
-  };
-  else delete state.savingsDetail;
-  state.entries = data.entries;
+  applyPeriodData(data);
   upsert(state.allMonths, { ...found, ...data.month });
 
   $('income-inp').value = state.income || '';
@@ -220,11 +192,6 @@ async function loadCurrentMonth(full = false, canPublish = () => true) {
   renderAll();
   renderBacklog();
   viewHooks.loaded();
-}
-
-function findPrev(year, month, half) {
-  const prev = finance.shiftPeriod({ year, month, half }, -1);
-  return state.allMonths.find(row => row.year === prev.year && row.month === prev.month && row.half === prev.half) || null;
 }
 
 // ── create month ─────────────────────────────────────────────────────────────

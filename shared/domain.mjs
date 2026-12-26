@@ -1,5 +1,5 @@
 // Pure calculations. Storage and UI pass values explicitly.
-const roundedMoney = value => Math.round(value * 100) / 100;
+export const roundedMoney = value => Math.round(value * 100) / 100;
 export const sumBy = (rows, fn) => rows.reduce((sum, row) => sum + Math.round(fn(row) * 100), 0) / 100;
 export const used = row => Math.max(row.planned, row.actual);
 export const reserveLeft = row => Math.max(0, roundedMoney(row.planned - row.actual));
@@ -68,9 +68,20 @@ export function remainingPotTargets(targets=[],contributions=[]) {
   return targets.reduce((sum,row)=>sum+Math.max(0,Math.round(Number(row.amount)*100)-(actual.get(String(row.id))??0)),0)/100;
 }
 
+export function sprintSavings(links) {
+  if (!links?.funding?.pots?.length) return;
+  const { funding, contributions, projection, reserve } = links;
+  const toSetAside = contributions?.plan || projection
+    ? remainingPotTargets(contributions?.plan ?? projection.potTargets, contributions?.contributions)
+    : Math.max(0, Number(reserve?.amount ?? 0) - Number(contributions?.actual ?? 0));
+  return { funding: funding.funding, toSetAside };
+}
+
+export const paymentPlan = row => isReserve(row) ? reserveLeft(row) : row.planned;
+
 export function cloudSummary({ income, saved, entries, savingsDetail }) {
   const mandatory = entries.filter(row => row.type === 'mandatory'), planned = entries.filter(row => row.type === 'planned');
-  const mand = sumBy(mandatory, row => isReserve(row) ? reserveLeft(row) : row.planned);
+  const mand = sumBy(mandatory, paymentPlan);
   const mandPaid = sumBy(mandatory.filter(isPaid), row => row.planned);
   const mandActual = sumBy(mandatory.filter(row => !isReserve(row)), row => row.actual);
   const available = income + (savingsDetail?.funding ?? 0);
@@ -83,10 +94,26 @@ export function cloudSummary({ income, saved, entries, savingsDetail }) {
     remaining: roundedMoney(available - saved - mandActual - spent) };
 }
 
+// A correction replaces the opening balance, preserving this sprint's contribution.
+export function savingsCorrection(period, target) {
+  return roundedMoney(target - period.saved);
+}
+
 export function savingsThroughPeriod(months, period) {
   const periodKey = ({ year, month, half }) => (year * 12 + month) * 2 + half;
   const end = periodKey(period);
   return months.filter(row => periodKey(row) <= end)
     .sort((a, b) => periodKey(a) - periodKey(b))
     .reduce((total, row) => (row.savings_opening_balance ?? total) + row.saved, 0);
+}
+
+export function budgetSummary(period, entries, savingsDetail = period.savingsDetail) {
+  const totals = cloudSummary({ ...period, entries, savingsDetail });
+  const ids = new Set(entries.filter(row => row.type === 'planned').map(row => row.category));
+  const categories = [...ids].map(category => {
+    const { totPlan, totActual, totRem } = plannedTotalsFor(entries, category);
+    return { category, planned: roundedMoney(totPlan), actual: roundedMoney(totActual), remaining: roundedMoney(totRem) };
+  });
+  const unpaid = sumBy(entries.filter(row => row.type === 'mandatory' && !isReserve(row)), reserveLeft);
+  return { totals: Object.fromEntries(Object.entries(totals).map(([k,v]) => [k, roundedMoney(v)])), categories, unpaid };
 }

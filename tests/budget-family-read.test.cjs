@@ -38,11 +38,12 @@ test('family read SQL gates one household without granting execution to app user
 
 test('read-only HTTP slice uses budget math, filters detail and denies mutations before DB', async t=>{
   const original=global.fetch;
-  let serve,calls=[], overrun=false;
+  let serve,calls=[], overrun=false, fundedSnapshot;
   global.Deno={env:{get:n=>n==='SUPABASE_URL'?'https://sadnicgqirsyinzaaoea.supabase.co':'fake-server-key'},
     serve:fn=>{serve=fn;}};
   global.fetch=async (url,req)=>{
     calls.push({url,body:JSON.parse(req.body)});
+    if (fundedSnapshot) return Response.json(fundedSnapshot);
     return Response.json({period:{year:2026,month:12,half:2,income:2500,saved:0,transferred:null},
       categories:[{id:'gifts',name:'Подарки'}],entries:[
         {id:1,type:'planned',category:'gifts',name:'Цветы',planned:1700,actual:1500,is_reserve:false}, ...(overrun ? [{id:2,type:'mandatory',category:'general',name:'Платёж',planned:100,actual:130,is_reserve:false}] : [])]});
@@ -68,4 +69,35 @@ test('read-only HTTP slice uses budget math, filters detail and denies mutations
   assert.equal(corrected.totals.mand,100);
   assert.equal(corrected.totals.remaining,870);
   assert.equal(corrected.totals.free,670);
+
+  // The UI receives raw sprint links, the HTTP adapter receives the SQL summary.
+  const { state, applyPeriodData } = await import('../shared/period-state.mjs');
+  const { cloudSummary } = await import('../shared/domain.mjs');
+  state.sprintLinks = {
+    funding: { pots: [{id:1},{id:2}], funding: 50 },
+    contributions: {
+      plan: [{id:1,amount:50},{id:2,amount:60}],
+      contributions: [{pot_id:1,amount:80},{pot_id:2,amount:20}],
+    },
+  };
+  const period = { year:2026, month:12, half:2, income:1000, saved:100 };
+  const entries = [
+    { type:'mandatory', planned:100, actual:130 },
+    { type:'mandatory', planned:70, actual:20 },
+    { type:'mandatory', planned:50, actual:30, is_reserve:true },
+    { type:'planned', category:'gifts', planned:200, actual:250 },
+  ];
+  fundedSnapshot = { period, entries, categories:[], savingsDetail:{funding:50,toSetAside:40} };
+  for (const [actual, allocated, free, remaining] of [[250,250,440,550],[150,200,490,650]]) {
+    entries[3].actual = actual;
+    applyPeriodData({month:period, entries});
+    const snapshot = await (await serve(new Request(url,{headers}))).json();
+    assert.deepEqual(snapshot.totals, {
+      mand:190, mandPaid:100, mandActual:150, available:1050, mandatoryUsed:220,
+      reserved:140, life:690, allocated, spent:actual, free, remaining,
+    });
+    assert.deepEqual(cloudSummary(state), snapshot.totals);
+    assert.equal(snapshot.unpaid, 50);
+    assert.equal(snapshot.categories[0].remaining, 200 - actual);
+  }
 });

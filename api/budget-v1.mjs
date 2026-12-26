@@ -1,4 +1,4 @@
-import { cloudSummary, businessDate, initialPeriod, periodRange, plannedTotalsFor, savingsThroughPeriod, isReserve, reserveLeft } from '../shared/domain.mjs';
+import { roundedMoney as rounded, budgetSummary, businessDate, initialPeriod, periodRange, savingsThroughPeriod, isReserve, reserveLeft } from '../shared/domain.mjs';
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const MAX_AMOUNT = 1e12;
@@ -15,7 +15,6 @@ function amount(value, min = 0, max = MAX_AMOUNT) {
     /^-?\d+(?:\.\d{1,2})?$/.test(String(value)), 'invalid_amount');
   return value;
 }
-const rounded = value => Math.round(value * 100) / 100;
 function text(value, max, empty = false) {
   assertion(typeof value === 'string' && (empty || value.trim()) && value.length <= max);
   return value;
@@ -85,17 +84,6 @@ async function periodSnapshot(db, house, key, timeZone, now) {
   const current = one(await db.read('months', { household_id:house, id:period.id }));
   if (Number(current.revision) !== period.revision) fail(409, 'revision_conflict');
   return { period, entries };
-}
-function categories(entries) {
-  return [...new Set(entries.filter(row => row.type === 'planned').map(row => row.category))].map(category => {
-    const { totPlan, totActual, totRem } = plannedTotalsFor(entries, category);
-    return { category, planned:rounded(totPlan), actual:rounded(totActual), remaining:rounded(totRem) };
-  });
-}
-function summary(period, entries) {
-  return { period, totals:Object.fromEntries(Object.entries(cloudSummary({ ...period, entries })).map(([k,v]) => [k,rounded(v)])),
-    categories:categories(entries),
-    unpaid:rounded(entries.filter(row => row.type === 'mandatory' && !isReserve(row)).reduce((acc,row) => acc + reserveLeft(row),0)) };
 }
 
 // Authentication is intentionally injected by the deployment boundary. The caller
@@ -172,7 +160,7 @@ export function createBudgetApi({ authenticate, timeZone, now = () => new Date()
           const filter = url.searchParams.get('category');
           return json(filter === null ? entries : entries.filter(e => e.category === filter));
         }
-        const data = summary(period,entries);
+        const data = { period, ...budgetSummary(period, entries) };
         if (action === 'summary') return json(data);
         if (action === 'funding-sources') {
           const reserve = entries.find(isReserve);

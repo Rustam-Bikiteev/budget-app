@@ -8,6 +8,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = (
+    "shared/period-state.mjs", "ui/entry-writes.mjs", "ui/amount-pad.mjs",
     "app.js", "design/demo.js", "design/pots-model.mjs", "design/pots-view.mjs",
     "ui/amount-fields.mjs", "design/forecast-model.mjs", "ui/forecast-view.mjs", "ui/forecast-report.mjs",
     "shared/core.js", "shared/domain.mjs", "shared/forecast.mjs", "shared/inline-bridge.mjs", "ui/lilac.js",

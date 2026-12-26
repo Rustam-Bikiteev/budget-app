@@ -1,6 +1,5 @@
-import { periodRange, shiftPeriod } from './domain.mjs';
+import { roundedMoney as money, periodRange, shiftPeriod } from './domain.mjs';
 
-const money = value => Math.round(value * 100) / 100;
 const total = rows => money(rows.reduce((sum,row) => sum + row.amount,0));
 const iso = date => [date.getFullYear(),date.getMonth()+1,date.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
 const problem = (message,status=400) => Object.assign(new Error(message),{status});

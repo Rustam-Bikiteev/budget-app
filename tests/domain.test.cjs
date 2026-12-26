@@ -65,6 +65,15 @@ test('mandatory overruns reduce free money without rewriting the payment plan', 
   assert.equal(domain.cloudSummary({ income: 1000, saved: 0, entries: [entries[0]] }).free, 870);
 });
 
+test('sprint savings use projected targets, legacy reserve or no pots without carrying over funding', () => {
+  const funding = { pots:[{id:1}], funding:12.34 };
+  assert.deepEqual(domain.sprintSavings({ funding, projection:{potTargets:[{id:1, amount:100}]},
+    contributions:{contributions:[{pot_id:1, amount:35.21}]} }), {funding:12.34, toSetAside:64.79});
+  assert.deepEqual(domain.sprintSavings({ funding, reserve:{amount:50}, contributions:{actual:75} }),
+    {funding:12.34, toSetAside:0});
+  assert.equal(domain.sprintSavings({ funding:{pots:[], funding:12.34} }), undefined);
+});
+
 test('cloud calendar uses Kaliningrad even when the device is elsewhere',()=>{
   const current=stamp=>domain.initialPeriod(domain.businessDate(new Date(stamp)),'cloud');
   assert.deepEqual(current('2027-01-09T21:59:59Z'),{year:2026,month:12,half:2});

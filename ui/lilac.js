@@ -1,6 +1,7 @@
 import { showBacklog, state, configureViewHooks, $, esc, flash, saveMonthAmounts, activeModal, closeConfirm } from '../shared/core.js';
-import { money, calc, initPullToRefresh, bindAmountPad, installAmountPads, onEscape } from '../app.js?v=23';
-import { plannedTotalsFor, savingsThroughPeriod, periodRange } from '../shared/domain.mjs';
+import { money, bindAmountPad } from './amount-pad.mjs';
+import { calc, initPullToRefresh, installAmountPads, onEscape } from '../app.js?v=23';
+import { savingsCorrection, plannedTotalsFor, savingsThroughPeriod, periodRange } from '../shared/domain.mjs';
 
 function installAppearance(account, persistPalette){
   const root=document.documentElement;
@@ -151,7 +152,7 @@ function savingsPeriods() {
 async function saveTotalSavings(target) {
   const [period] = savingsPeriods();
   if (!period) return;
-  const openingBalance = Math.round((target - period.saved) * 100) / 100;
+  const openingBalance = savingsCorrection(period, target);
   if (!Number.isFinite(openingBalance) || Math.abs(openingBalance) > 1e15) {
     flash('Введите допустимую сумму накоплений', true);
     return false;

@@ -1,5 +1,8 @@
+import { contextToken } from './shared/period-state.mjs';
+import { writeEntryPatch, createBlankEntry } from './ui/entry-writes.mjs';
+import { money, parseSum, padAttrs, bindAmountPad, openPad, closePad, padChip, padKey, padDone, resetPad } from './ui/amount-pad.mjs';
 import * as finance from './shared/domain.mjs';
-import { showBacklog, refreshData, doLogout, state, cats, api, $, fmtAbs, esc, num, upsert, idArg, isEditing, flash, catById, catColor, defaultCat, renderAll, activeModal, openModal, closeModal, openConfirm, renderBacklogTotal, setView, renderSummary, renderMandatoryTotal, renderMandatory, renderTabs, plannedTotals, remInfo, renderPlannedTotals, renderPlanned, patchPlannedRow, saveEntry, renderBacklog, saveBacklogEntry, localEntryToBacklog, saveMonthAmounts } from './shared/core.js';
+import { showBacklog, refreshData, doLogout, state, cats, api, $, fmtAbs, esc, num, upsert, idArg, isEditing, flash, catById, catColor, defaultCat, renderAll, activeModal, openModal, closeModal, openConfirm, renderBacklogTotal, setView, renderSummary, renderMandatoryTotal, renderMandatory, renderTabs, plannedTotals, remInfo, renderPlannedTotals, renderPlanned, patchPlannedRow, renderBacklog, localEntryToBacklog, saveMonthAmounts } from './shared/core.js';
 
 // Cloud view: explicit implementation of the shared controller view port.
 const MON_GEN = ['января','февраля','марта','апреля','мая','июня',
@@ -32,21 +35,9 @@ function setPeriodLabel() {
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
-const { sumBy, used, isReserve, reserveLeft, isPaid, periodRange } = finance;
-const money = n => (n < 0 ? '−' : '') + fmtAbs(Math.round(n));
-
+const { sumBy, used, isReserve, paymentPlan, isPaid, periodRange } = finance;
 function catSort(list) {
   return finance.sortCategories(list, cats);
-}
-
-// «1200+800» — новая сумма; «+500» и «-300» в начале — к текущему значению. null — не разобрали.
-function parseSum(str, cur) {
-  const s = String(str).replace(/\s/g, '').replace(/,/g, '.').replace(/−/g, '-');
-  if (s === '') return 0;
-  if (!/^[+\-]?\d+(\.\d+)?([+\-]\d+(\.\d+)?)*$/.test(s)) return null;
-  const total = s.match(/[+\-]?\d+(\.\d+)?/g).map(Number).reduce((a, b) => a + b, 0);
-  const v = /^[+\-]/.test(s) ? cur + total : total;
-  return Math.round(v * 100) / 100;
 }
 
 function catDot(cat, handler, name) {
@@ -179,8 +170,6 @@ function cloudRenderMandatoryTotal() {
   return rows;
 }
 
-function paymentPlan(entry) { return isReserve(entry) ? reserveLeft(entry) : entry.planned; }
-
 function cloudRenderMandatory() {
   const rows = catSort(renderMandatoryTotal());
   $('mandatory-body').innerHTML = rows.map(e => {
@@ -199,19 +188,6 @@ function cloudRenderMandatory() {
       </div>
     </div>`;
   }).join('');
-}
-
-async function writeEntryPatch(eid, patch) {
-  const monthId = state.monthId, context = cloudContext;
-  const current = state.entries.find(row => row.id === eid);
-  if (!current) return false;
-  const saved = await api.updateEntry(eid, patch, current.revision);
-  if (context !== cloudContext || state.monthId !== monthId) return; // confirmed in another period
-  const entry = state.entries.find(row => row.id === eid);
-  if (!entry) return false;
-  if (Number(saved?.revision) < Number(entry.revision)) return false;
-  upsert(state.entries, { ...entry, ...patch, ...saved });
-  return true;
 }
 
 async function setPaid(eid, paid) {
@@ -389,12 +365,8 @@ async function cycleEntryCat(eid, category) {
 async function cloudAddEntry(type) {
   if (!state.monthId) return;
   const cat = (state.catFilter !== 'all' && type === 'planned') ? state.catFilter : defaultCat();
-  const monthId = state.monthId, context = cloudContext;
-  const entry = await api.createEntry({
-    month_id: monthId, type, category: cat, name: '', planned: 0, actual: 0,
-  });
-  if (context !== cloudContext || state.monthId !== monthId) return;
-  upsert(state.entries, entry);
+  const entry = await createBlankEntry(type, cat);
+  if (!entry) return;
   if (type === 'mandatory') renderMandatory(); else renderPlanned();
   const input = document.querySelector(`.row[data-eid="${entry.id}"] [data-f=name]`);
   if (input) input.focus();
@@ -432,7 +404,7 @@ function openCover(eid) {
     const button=$('linked-pot-funding')?.querySelector('button');
     if(!button||button.parentElement.hidden){flash('Нет доступного покрытия из кубышек.',true);return;}
     button.dataset.entry=e.id;
-    button.dataset.amount=Math.round((e.actual-e.planned)*100)/100;
+    button.dataset.amount=finance.roundedMoney(e.actual - e.planned);
     button.click();
     return;
   }
@@ -464,10 +436,10 @@ async function coverFrom(src) {
   if (src !== 'saved') return;
   const e = state.entries.find(x => x.id === coverId);
   if (!e) return;
-  const monthId = state.monthId, context = cloudContext;
+  const monthId = state.monthId, context = contextToken;
   if (api.coverOverrun) {
     await api.coverOverrun({ month_id: monthId, id: e.id, source: src });
-    if (context !== cloudContext) return;
+    if (context !== contextToken) return;
     if (coverId === e.id) closeCover();
     try { await refreshData(); } catch { flash('Записано. Не удалось перечитать данные. Обновите вручную.', true); }
     return;
@@ -481,7 +453,7 @@ async function coverFrom(src) {
   const saved = state.saved - amt;
   await api.updateEntry(e.id, { planned });
   await api.updateMonth(monthId, { saved });
-  if (context !== cloudContext) return;
+  if (context !== contextToken) return;
   const row = state.allMonths.find(m => m.id === monthId);
   if (row) upsert(state.allMonths, { ...row, saved });
   if (state.monthId !== monthId) return;
@@ -501,10 +473,9 @@ let purchaseAttempt = null;
 let quickMonthId = null;
 let quickSaving = false;
 let quickBlocked = false;
-let cloudContext = 0;
 function resetCloudContext() {
-  cloudContext++;
-  quickCat = quickMonthId = coverId = pad = purchaseAttempt = null;
+  resetPad();
+  quickCat = quickMonthId = coverId = purchaseAttempt = null;
   quickPurchase = false;
   quickSaving = quickBlocked = false;
   $('q-error').textContent = '';
@@ -547,7 +518,7 @@ function updateQuickSource() {
   if (quickPurchase) {
     const entry = purchaseEntry();
     const amount = parseSum($('q-purchase-sum').value, 0);
-    const left = entry ? Math.round((entry.planned - entry.actual - (amount || 0)) * 100) / 100 : 0;
+    const left = entry ? finance.roundedMoney(entry.planned - entry.actual - (amount || 0)) : 0;
     const label = left < 0 ? 'перерасход' : amount > 0 ? 'останется' : 'осталось';
     $('q-purchase-preview').textContent = purchaseAttempt ? 'Повтор подтвердит ту же покупку, не запишет её дважды.'
       : entry ? `${entry.name || 'Без названия'}${amount > 0 ? ' → +' + fmtAbs(amount) : ''} → ${label} ${fmtAbs(Math.abs(left))}` : '';
@@ -684,7 +655,7 @@ function clearQuickError() {
 }
 
 async function savePurchase() {
-  const context = cloudContext, monthId = quickMonthId;
+  const context = contextToken, monthId = quickMonthId;
   const entry = purchaseEntry();
   const amount = parseSum($('q-purchase-sum').value, 0);
   const selectedPot = $('q-purchase-pot')?.value;
@@ -692,7 +663,7 @@ async function savePurchase() {
   if (!purchaseAttempt && (!entry || !(amount > 0) || (pot && amount > pot.balance))) return false;
   const attempt = purchaseAttempt ||= {
     id: entry.id, monthId, amount, revision: entry.revision,
-    actual: Math.round((entry.actual + amount) * 100) / 100,
+    actual: finance.roundedMoney(entry.actual + amount),
   };
   quickSaving = true;
   clearQuickError();
@@ -701,13 +672,13 @@ async function savePurchase() {
   try {
     if (selectedPot && api.payFromPot) await api.payFromPot(attempt.id, Number(selectedPot), attempt.amount);
     else await api.updateEntry(attempt.id, { actual: attempt.actual }, attempt.revision);
-    if (context !== cloudContext) return false;
+    if (context !== contextToken) return false;
     purchaseAttempt = null;
     quickSaving = false;
     closeQuick();
     try { await refreshData(); } catch { flash('Покупка записана. Обновите данные вручную.', true); }
   } catch (error) {
-    if (context !== cloudContext) return false;
+    if (context !== contextToken) return false;
     // Keep the exact absolute amount and revision for an idempotent retry
     // when the response was lost. Never rebase an uncertain purchase.
     if (error.code && !String(error.code).startsWith('PGRST')) {
@@ -715,7 +686,7 @@ async function savePurchase() {
       if (['40001', 'PT409'].includes(error.code)) {
         try {
           await refreshData();
-          if (context !== cloudContext) return false;
+          if (context !== contextToken) return false;
           $('q-error').textContent = 'Трата изменилась. Проверьте новый остаток и подтвердите покупку ещё раз.';
         } catch { $('q-error').textContent = error.message; }
       } else $('q-error').textContent = error.message;
@@ -724,7 +695,7 @@ async function savePurchase() {
     }
     return false;
   } finally {
-    if (context === cloudContext) {
+    if (context === contextToken) {
       quickSaving = false;
       updateQuickSource();
       if (!$('sheet-overlay').classList.contains('hidden') && !$('q-save').disabled) $('q-save').focus();
@@ -754,18 +725,18 @@ async function saveQuick(ev) {
   const category = quickCat;
   const patch = outsidePlan ? { planned: (ex ? used(ex) : 0) + v, actual: (ex ? ex.actual : 0) + v } : { planned: v, actual };
   if (api.quickExpense) {
-    const context = cloudContext;
+    const context = contextToken;
     quickSaving = true; updateQuickSource();
     try {
       if (outsidePlan) await api.quickExpense({ month_id: monthId, source: source.id, amount: v, ...(ex ? { id: ex.id } : { category, name }) });
       else await api.createEntry({ month_id: monthId, type: 'planned', category, name, planned: v, actual, is_reserve: false });
-      if (context !== cloudContext) return false;
+      if (context !== contextToken) return false;
       quickSaving = false; closeQuick();
       try { await refreshData(); } catch { flash('Записано. Не удалось перечитать данные. Обновите вручную.', true); }
       return;
-    } catch (error) { if (context === cloudContext) $('q-error').textContent = error.message || 'Не удалось записать расход. Повторите попытку.'; return false; }
+    } catch (error) { if (context === contextToken) $('q-error').textContent = error.message || 'Не удалось записать расход. Повторите попытку.'; return false; }
     finally {
-      if (context === cloudContext) {
+      if (context === contextToken) {
         quickSaving = false; updateQuickSource();
         if (!$('sheet-overlay').classList.contains('hidden') && !$('q-save').disabled) $('q-save').focus();
       }
@@ -889,25 +860,6 @@ function confirmLogout() {
   openConfirm('Выйти из аккаунта?', 'Чтобы зайти снова, понадобятся почта и пароль.', 'Выйти', doLogout);
 }
 
-// ── калькулятор для сумм ───────────────────────────────────────────────────
-
-function padAttrs() {
-  return 'readonly inputmode="none" aria-haspopup="dialog" onclick="openPad(this, null, event)" onkeydown="if(event.key === &quot;Enter&quot; || event.key === &quot; &quot;) { event.preventDefault(); openPad(this, null, event); }"';
-}
-
-let pad = null;
-
-function bindAmountPad(input, title, getLabel, commit) {
-  const open = event => openPad(input, { title, label: getLabel(), commit }, event);
-  input.addEventListener('click', open);
-  if (input.tagName === 'BUTTON') return;
-  input.addEventListener('keydown', event => {
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    event.preventDefault();
-    open(event);
-  });
-}
-
 function installAmountPads() {
   for (const [key, title] of [['income', 'Доход'], ['saved', 'Отложено']]) {
     const input = $(key + '-inp');
@@ -924,149 +876,6 @@ function installAmountPads() {
     });
   }
 }
-
-const padItem = () => pad.kind === 'entry'
-  ? state.entries.find(e => e.id === pad.id)
-  : state.backlog.find(b => b.id === pad.id);
-function padOld() {
-  if (pad.editor) return pad.old;
-  const item = padItem();
-  if (item?.type === 'mandatory') return paymentPlan(item);
-  return item?.[pad.field] ?? 0;
-}
-
-// A read-only native text field is only a trigger, not a keyboard editor.
-document.addEventListener('pointerdown', event => {
-  if (event.pointerType === 'touch' && event.target.matches('input[readonly][aria-haspopup="dialog"]')) {
-    event.preventDefault();
-  }
-});
-// Safari may ignore the viewport's scale limit; suppress its in-app gesture.
-document.addEventListener('gesturestart', event => {
-  if (matchMedia('(pointer: coarse)').matches) event.preventDefault();
-}, { passive: false });
-
-function openPad(inp, editor, event) {
-  if (inp.disabled) return;
-  const touch = event?.pointerType === 'touch' ||
-    (event?.type === 'click' && event.detail > 0 && matchMedia('(pointer: coarse)').matches);
-  // Don't restore a touch-tapped text field when the calculator closes.
-  // Keyboard activation still restores focus for navigation.
-  if (touch) document.activeElement?.blur();
-  else inp.focus({ preventScroll: true });
-  if (editor) {
-    pad = { editor, old: parseSum(inp.value, 0) ?? 0, expr: '' };
-    renderPad();
-    openModal($('pad-overlay'));
-    return;
-  }
-  const row = inp.closest('.row');
-  if (!row) return;
-  const kind = row.dataset.eid ? 'entry' : 'backlog';
-  const raw = row.dataset.eid || row.dataset.bid;
-  const id = /^\d+$/.test(raw) ? Number(raw) : raw;
-  pad = { kind, id, field: inp.dataset.f, expr: '' };
-  renderPad();
-  openModal($('pad-overlay'));
-}
-
-function closePad() { closeModal($('pad-overlay')); pad = null; }
-
-// четверть суммы, округлённая до круглого: до 1000 — до сотен, до 10К — до 500, дальше — до тысяч
-function roundNice(x) {
-  const step = x < 1000 ? 100 : x < 10000 ? 500 : 1000;
-  return Math.round(x / step) * step;
-}
-function quarterSteps(total) {
-  if (!(total > 0)) return [];
-  return [...new Set([1, 2, 3].map(k => roundNice(total * k / 4)))].filter(v => v > 0 && v < total);
-}
-
-function padChips() {
-  if (pad.kind !== 'entry') return [];
-  const it = padItem();
-  if (!it) return [];
-  const chips = [];
-  if (pad.field === 'actual') {
-    if (it.planned > it.actual) chips.push({ label: `Закрыть всё · ${money(it.planned)}`, expr: String(it.planned) });
-    quarterSteps(it.planned).filter(v => v < it.planned - it.actual)
-      .forEach(v => chips.push({ label: '+' + money(v), expr: '+' + v }));
-  } else if (it.type === 'planned') {
-    if (it.actual > 0 && it.actual !== it.planned) chips.push({ label: `= факт · ${money(it.actual)}`, expr: String(it.actual) });
-    quarterSteps(it.planned).forEach(v => chips.push({ label: '+' + money(v), expr: '+' + v }));
-  }
-  return chips;
-}
-
-function renderPad() {
-  const it = pad.editor ? null : padItem();
-  if (!pad.editor && !it) { closePad(); return; }
-  const old = padOld();
-  const isPlan = pad.kind === 'entry' && it.type === 'planned';
-  $('pad-title').textContent = pad.editor?.title || it?.name || 'Без названия';
-  const fieldLabel = pad.editor?.label ?? (isPlan ? (pad.field === 'planned' ? 'План' : 'Факт')
-    : pad.kind === 'backlog' ? 'Сумма' : 'Сумма платежа');
-  $('pad-tabs').innerHTML = `<span class="pad-tab active">${esc(fieldLabel)}</span>`;
-  const v = pad.expr === '' ? null : parseSum(pad.expr, old);
-  $('pad-display').innerHTML = pad.expr === ''
-    ? `<span class="pad-ph">${old ? fmtAbs(old) : '0 ₽'}</span>`
-    : esc(pad.expr.replace(/([+\-])/g, ' $1 ').trim());
-  $('pad-preview').textContent = pad.expr === '' || v === null ? ''
-    : v < 0 ? ''
-    : `было ${fmtAbs(old)} → станет ${fmtAbs(v)}`;
-  const error = v < 0 ? 'Сумма не может быть меньше нуля.' : '';
-  if ($('pad-error').textContent !== error) $('pad-error').textContent = error;
-  $('pad-chips').innerHTML = padChips().map(c =>
-    `<button type="button" class="pad-chip" onclick="padChip('${c.expr}')">${c.label}</button>`).join('');
-  $('pad-ok').disabled = pad.expr !== '' && (v === null || v < 0);
-}
-
-function padChip(expr) { pad.expr = expr; renderPad(); }
-
-function padKey(k) {
-  if (!pad) return;
-  if (navigator.vibrate) navigator.vibrate(5);
-  let s = pad.expr;
-  if (k === 'back') s = s.slice(0, -1);
-  else if (k === 'clear') s = '';
-  else if (k === '+' || k === '-') s = /[+\-]$/.test(s) ? s.slice(0, -1) + k : s + k;
-  else if (s.length < 24) s += k;
-  pad.expr = s;
-  renderPad();
-}
-
-function padDone() {
-  if (!pad) return;
-  if (pad.expr === '') { closePad(); return; }
-  const old = padOld();
-  const v = parseSum(pad.expr, old);
-  if (v === null || v < 0) return;
-  const { kind, id, field, editor } = pad;
-  if (editor) {
-    closePad();
-    return editor.commit(v);
-  }
-  const row = document.querySelector(`.row[data-${kind === 'entry' ? 'eid' : 'bid'}="${id}"]`);
-  closePad();
-  if (!row) return;
-  row.querySelector(`[data-f=${field}]`).value = v;
-  const monthId = state.monthId, context = cloudContext;
-  const write = kind === 'entry' ? saveEntry(id) : saveBacklogEntry(id);
-  return write.then(result => {
-    if (result === false || context !== cloudContext || monthId !== state.monthId) return result;
-    flash(`${money(old)} → ${money(v)}`);
-  });
-}
-
-document.addEventListener('keydown', e => {
-  if (!pad || e.defaultPrevented || activeModal() !== $('pad-overlay')) return;
-  if (/^[0-9+.,-]$/.test(e.key) || e.key === 'Backspace') {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    e.preventDefault();
-    padKey(e.key === 'Backspace' ? 'back' : e.key);
-  }
-  else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); runSaveAction(() => padDone()); }
-});
 
 function installCloudView() { setView({ renderSummary: cloudRenderSummary, renderMandatoryTotal: cloudRenderMandatoryTotal, renderMandatory: cloudRenderMandatory, renderTabs: cloudRenderTabs, plannedTotals: cloudPlannedTotals, remInfo: cloudRemInfo, renderPlannedTotals: cloudRenderPlannedTotals, renderPlanned: cloudRenderPlanned, patchPlannedRow: cloudPatchPlannedRow, saveEntry: cloudSaveEntry, addEntry: cloudAddEntry, renderBacklog: cloudRenderBacklog, saveBacklogEntry: cloudSaveBacklogEntry, addBacklogEntry: cloudAddBacklogEntry, entryToBacklog: cloudEntryToBacklog, periodChanged: setPeriodLabel, contextChanged: resetCloudContext }); }
 const cloudInlineHandlers = { setPaid, cycleEntryCat, cycleBacklogCat, openCover, closeCover, coverFrom, openQuick, closeQuick, setQuickMode, updateQuickSource, saveQuick, confirmLogout, openPad, closePad, padKey, padDone, padChip, pickQuickCategory };

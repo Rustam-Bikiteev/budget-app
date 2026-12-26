@@ -1,5 +1,5 @@
 import {sumBy,cloudSummary,businessDate,periodRange} from '../shared/domain.mjs';
-import {openPad} from '../app.js?v=23';
+import {openPad} from './amount-pad.mjs';
 import { amountField as amount, prepareAmounts } from './amount-fields.mjs?v=4';
 import { forecast,paymentsFor,calendarYears,annualRows,firstAnnualYear,annualEmptyRows,fillAnnualPlan } from '../shared/forecast.mjs?v=4';
 import {openForecastReport} from './forecast-report.mjs?v=4';

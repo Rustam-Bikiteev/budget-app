@@ -26,14 +26,14 @@
 
 | Задача / keywords | Файлы | Символы |
 |---|---|---|
-| Период, спринт, календарь, копия плана | `shared/domain.mjs`, `shared/core.js`, `app.js`; storage adapter | `initialPeriod`, `shiftPeriod`, `periodDaysLeft`, `shiftMonth`, `loadCurrentMonth`, `createCurrentMonth`, `findPrev`, `pickPeriod`, `renderCalendar`, `periodRange` |
-| Доход, накопления, баланс, формулы | `shared/domain.mjs`, `shared/core.js`, `app.js`, `ui/lilac.js` | `localSummary`, `cloudSummary`, `savingsThroughPeriod`, `plannedTotalsFor`, `saveMonthFields`, `saveMonthAmounts`, `saveTotalSavings`, `lilacRenderSavings`, `renderSummary`, `calc`, `lilacRender` |
+| Период, спринт, календарь, копия плана | `shared/domain.mjs`, `shared/period-state.mjs`, `shared/core.js`, `app.js`; storage adapter | `beginPeriodLoad`, `resetPeriodState`, `applyPeriodData`, `initialPeriod`, `shiftPeriod`, `periodDaysLeft`, `shiftMonth`, `loadCurrentMonth`, `createCurrentMonth`, `findPrev`, `pickPeriod`, `renderCalendar`, `periodRange` |
+| Доход, накопления, баланс, формулы | `shared/domain.mjs`, `shared/core.js`, `app.js`, `ui/lilac.js` | `localSummary`, `cloudSummary`, `budgetSummary`, `sprintSavings`, `savingsCorrection`, `savingsThroughPeriod`, `plannedTotalsFor`, `saveMonthFields`, `saveMonthAmounts`, `saveTotalSavings`, `lilacRenderSavings`, `renderSummary`, `calc`, `lilacRender` |
 | Статус записи, ошибки, конкурентные операции | `shared/core.js`; HTML handlers обоих режимов, `app.js` | `runSaveAction`, `renderSaveStatus`, `execConfirm`, `saveQuick`; `#save-status` |
 | Главная, графики, проценты | `app.js`, `ui/lilac.js` | `budgetBreakdown`, `renderBudgetChart`, `chartShare`, `cloudRenderSpendingSummary`, `lilacRenderPlan` |
-| Траты, план/факт, CRUD, порядок строк и ширина сумм | `shared/core.js`, `app.js`, `ui/lilac.css` | `renderPlanned`, `sortClosedLast`, `saveEntry`, `writeEntryPatch`, `addEntry`, `deleteEntry`, `patchPlannedRow`, `expenseCategoryIcon`; `.r-plan` |
+| Траты, план/факт, CRUD, порядок строк и ширина сумм | `shared/core.js`, `app.js`, `ui/entry-writes.mjs`, `ui/lilac.css` | `createBlankEntry`, `renderPlanned`, `sortClosedLast`, `saveEntry`, `writeEntryPatch`, `addEntry`, `deleteEntry`, `patchPlannedRow`, `expenseCategoryIcon`; `.r-plan` |
 | Платежи, оплачено, резерв | `shared/domain.mjs`, `app.js`, `shared/core.js`; `storage/` | `normalizeEntry`, `isReserve`, `isPaid`, `paymentPlan`, `setPaid` |
 | Расход вне плана, источники, перерасход | `app.js`, `index.html` | `openQuick`, `saveQuick`, `savePurchase`, `quickSources`, `openCover`, `coverFrom` |
-| Суммы, клавиатура, калькулятор | `app.js`, `ui/base.css`, `ui/lilac.js`, `index.html` | `parseSum`, `installAmountPads`, `bindAmountPad`, `openPad`, `renderPad`, `padKey`, `padDone`; touch/фокус: `tests/e2e/budget.spec.cjs` |
+| Суммы, клавиатура, калькулятор | `ui/amount-pad.mjs`, `app.js`, `ui/base.css`, `ui/lilac.js`, `index.html` | `parseSum`, `installAmountPads`, `bindAmountPad`, `openPad`, `renderPad`, `padKey`, `padDone`; touch/фокус: `tests/e2e/budget.spec.cjs` |
 | Бэклог, перенос | `shared/core.js`, `app.js`; `api` режима | `entryToBacklog`, `moveBacklogEntry`, `renderBacklog`, `saveBacklogEntry`, `backlogToEntry` (API) |
 | HTTP API v1, `/purchases`, `/amounts`, сводка, скоупы | `api/budget-v1.mjs`, `api/postgrest.mjs`, `api/assistant-access.mjs`, `docs/budget-api-v1.openapi.json` | `createBudgetApi`, `createPostgrestStore`, `createAssistantAccess` (временные ключи) |
 | Пробное облачное развёртывание API | `api/staging/index.mjs`, `api/staging/setup.mjs`, `api/staging/grants.sql` | Edge Function только для отдельного тестового Supabase, не входит в Pages |
@@ -48,7 +48,7 @@
 | Supabase CRUD/revisions/retry | `storage/supabase.mjs` | `createSupabaseAdapter`, `atomic`, `setContext`, `revision`, `read`, `cloudErrorMessage` |
 | Auth, семьи, onboarding, приглашения, настройки, Realtime | `ui/family.mjs`; `index.html` inline module | `installFamily`, `showSession`, `login`, `logout`, `list`, `select`, `openChooser`, `renderAccount`, `captureDraft`, `restoreDraft`; `doLogin`, `doSignup`, `doLogout` |
 | Загрузка экрана входа, Supabase SDK | `index.html`, `vendor/supabase-js/2.58.0/supabase.js`, `tests/package-pages.cjs` | `window.supabase.createClient`, `family.start()` |
-| Смена семьи/аккаунта, поздние ответы, сброс UI | `ui/family.mjs`, `storage/supabase.mjs`, `shared/core.js`, `app.js` | `clear`, `setContext`, `check`, `resetContext`, `contextToken`, `resetCloudContext` |
+| Смена семьи/аккаунта, поздние ответы, сброс UI | `ui/family.mjs`, `storage/supabase.mjs`, `shared/period-state.mjs`, `shared/core.js`, `app.js` | `clear`, `setContext`, `check`, `resetContext`, `contextToken`, `resetCloudContext` |
 | Обновление, pull refresh | `index.html`, `app.js` | `refreshData`, `initPullToRefresh` |
 | Прежняя IndexedDB, контракт | `storage/indexeddb.mjs` | `createIndexedDBAdapter`, `DB_VERSION`, `snapshot`, `restore` |
 | Категории и настройки семьи | `ui/family.mjs`, `supabase/migrations/002_category_removal.sql` | `renderAccount`, `editCategories`, `move_removed_categories` |
@@ -87,7 +87,7 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 |---|---|---|
 | HTTP API v1, контракт, RLS/retry, отзыв ключей, правка плана и факта | `budget-api.test.cjs` | `api/budget-v1.mjs`, `api/postgrest.mjs`, `api/assistant-access.mjs`, OpenAPI и изолированные SQL-миграции |
 | Изоляция облачного шлюза Budget, отказ setup и просроченного ключа | `budget-stage-edge.test.cjs` | `api/staging/index.mjs` и форма запроса к PostgREST |
-| Изоляция семейного API, снимок и сверка формул | `budget-family-read.test.cjs` | `api/family-read/`, тестовые семьи и ACL в PGlite |
+| Изоляция семейного API, снимок и сверка формул | `budget-family-read.test.cjs` | `api/family-read/`, `shared/period-state.mjs`, `shared/domain.mjs` (взносы, покрытие из кубышки, правка факта), тестовые семьи и ACL в PGlite |
 | Изоляция семейной записи, повторы, ревизии и защитные ответы | `budget-family-write.test.cjs` | `api/family-write/`, тестовые семьи и ACL в PGlite |
 | Частые операции API: область доступа, отмена, атомарность, квитанции | `budget-family-actions.test.cjs` | `api/family-actions/`, синтетические записи и роли в PGlite |
 | SQL cutover кубышек | `api/pots/install.sql`, `tests/budget-pots-cutover.test.cjs` | `budget_pots_init`, `budget_pots_list` |
@@ -97,7 +97,7 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 | Чистый domain / периоды / резерв / категории | `domain.test.cjs` | `shared/domain.mjs` |
 | Снимок, ACL, поздние ответы, отложенные обновления | `forecast-annual.test.cjs`, `migration-order.test.cjs`, `storage.test.cjs`, `save-status.test.cjs`, `e2e/cloud-bootstrap.spec.cjs` | PGlite, смена периода и семьи, Realtime |
 | Storage contract через PostgreSQL RPC, filters/revisions/retry/context, atomic quick/cover, безопасные ошибки | `storage.test.cjs` | `storage/supabase.mjs`, `storage-contract.mjs`, `supabase-fixture.cjs`, PGlite и auth/SQL fixtures |
-| PostgreSQL fresh/legacy, RLS семей, RPC, invite, revision/idempotency/rollback, quick matching/delete_month, перенос удалённых категорий, сохранение чужих sequence ACL | `database.test.cjs`, `fixtures/budget-auth.sql`, `fixtures/budget-legacy.sql` | `supabase/migrations/001_households.sql`, `supabase/migrations/002_category_removal.sql`, `supabase/legacy/prepare.sql`, `supabase/legacy/import.sql`; настоящий SET ROLE, JWT claims fixture |
+| PostgreSQL fresh/legacy, корректировка базы накоплений и конфликт ревизии, RLS семей, RPC, invite, revision/idempotency/rollback, quick matching/delete_month, перенос удалённых категорий, сохранение чужих sequence ACL | `database.test.cjs`, `fixtures/budget-auth.sql`, `fixtures/budget-legacy.sql` | `supabase/migrations/001_households.sql`, `supabase/migrations/002_category_removal.sql`, `supabase/legacy/prepare.sql`, `supabase/legacy/import.sql`; настоящий SET ROLE, JWT claims fixture |
 | Доход / накопления | `save-month-fields.test.cjs` | `shared/core.js` |
 | Статус записи / параллельные отказы / смена контекста | `save-status.test.cjs` | `shared/core.js`: `runSaveAction`, `renderSaveStatus`, `resetContext` |
 | Навигация во время CRUD | `entry-navigation.test.cjs` | `shared/core.js` только |
@@ -107,7 +107,7 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 
 Браузерные тесты: `npm run test:e2e` → `tests/e2e/budget.spec.cjs`:
 - Cloud preview: создание периода, расход/правка суммы, покрытие, бэклог туда/обратно;
-  `shared/core.js` + `app.js` + `ui/lilac.js`, `design/demo.js` в памяти.
+  `shared/core.js` + `shared/period-state.mjs` + `ui/amount-pad.mjs` + `ui/entry-writes.mjs` + `app.js` + `ui/lilac.js`, `design/demo.js` в памяти.
 - UX: demo-план/выделено/остатки, порядок закрытых трат и категорий, калькулятор по всем экранам, история и правка общего итога накоплений,
   подписи навигации, три состояния свободного остатка в обеих темах, pending/reject/retry, скриншоты, фильтр с главной и возврат браузером;
   сводка по фильтру и переход к конкретной трате; desktop и mobile (320/390 px) в `test-results/`. Общие компоненты: фокус,
