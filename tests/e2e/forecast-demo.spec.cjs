@@ -458,3 +458,34 @@ test('a rejected draft reloads the fresh revision and permits a deliberate retry
   await expect(amount).toBeFocused();
   expect(await page.evaluate(()=>forecastCalls)).toEqual(['GET','PUT',1,'GET','PUT',2]);
 });
+
+test('member forecast loads old facts on year selection and returns to the current plan',async({page})=>{
+  await page.goto('/design/preview.html?pots=1&theme=ember');
+  await page.locator('#pots-home').click();
+  await expect(page.locator('.forecast-periods')).toBeVisible();
+  await page.evaluate(async()=>{
+    const {installForecastView}=await import('/ui/forecast-view.mjs');
+    const {createSupabaseAdapter}=await import('/storage/supabase.mjs');
+    const panel=document.createElement('section');
+    document.querySelector('#linked-forecast').replaceWith(panel);
+    window.yearReads=[];
+    const api=createSupabaseAdapter({householdId:'fixture',client:{rpc:()=>({
+      setHeader(name,value){
+        if(name!=='X-Budget-Year')throw Error(name);
+        yearReads.push(value);
+        const historyYear=value==='current'?2028:Number(value);
+        return {data:{inputs:{after:{year:2028,month:1,half:1},horizonCount:23,goals:[],
+          historyYear,historyYears:[2027,2028],history:[{start:historyYear+'-01-10',incomeActual:historyYear===2027?777:888}]},
+          record:{revision:1,active:null,draft:null}}};
+      }
+    })}});
+    await installForecastView({panel,request:api.forecastRequest,flash:console.error}).open();
+  });
+  const ledger=page.locator('.forecast-historical .forecast-ledger').first();
+  await expect(ledger).toContainText('888');
+  await page.locator('[data-forecast=year][data-year="2027"]').click();
+  await expect(ledger).toContainText('777');
+  await page.locator('[data-forecast=year][data-year="2028"]').click();
+  await expect(ledger).toContainText('888');
+  expect(await page.evaluate(()=>yearReads)).toEqual(['current','2027','2028']);
+});

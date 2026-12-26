@@ -257,8 +257,62 @@ test('annual member and server reports follow each household independently of th
  assert.equal((await member(houses[1])).inputs.history[0].incomeActual,1001);
  assert.deepEqual((await db.query('SELECT income FROM public.months')).rows,[{income:'1001'}]);
  assert.deepEqual((await db.query('SELECT actual FROM public.entries')).rows,[{actual:'61'}]);
+ await db.exec('RESET ROLE');
+ await db.exec(`DO $$ BEGIN EXECUTE replace(pg_get_functiondef('budget_forecast_private.inputs(uuid)'::regprocedure),
+   '2027-02-01 12:00Z','2028-01-10 12:00Z'); END $$;`);
+ await db.query("INSERT INTO public.months(household_id,year,month,half,income,saved) VALUES($1,2028,1,1,123,0)",[houses[1]]);
+ await db.exec(`SET ROLE authenticated; SET request.headers='{"x-budget-year":"current"}'`);
+ const current=(await member(houses[1])).inputs;
+ assert.deepEqual(current.historyYears,[2027,2028]);
+ assert.equal(current.historyYear,2028);
+ assert.deepEqual(current.history.map(r=>r.incomeActual),[123]);
+ await db.exec(`SET request.headers='{"x-budget-year":"2027"}'`);
+ await assert.rejects(member(houses[0]),/not_member/);
+ const old=(await member(houses[1])).inputs;
+ assert.deepEqual(old.history.map(r=>[r.incomeActual,r.incomePlan]),[[1001,901]]);
+ assert.deepEqual(old.after,current.after);
+ await db.exec('RESET ROLE; RESET request.headers');
+ const {emptyForecast}=await import('../shared/forecast.mjs');
+ const plan=emptyForecast(current.after,current.goals,[],current.horizonCount);
+ const request={operation:'draft',body:{revision:0,plan}},key=randomUUID();
+ const store=(action,body=request,uuid=key)=>query(
+   "SELECT budget_forecast_private.budget_forecast_store($1,$2,$3,$4,0,$5,$6,'fixture') v",
+   houses[1],action,uuid,JSON.stringify(body),JSON.stringify(plan),plan[0].start);
+ const saved=await store('draft');
+ assert.deepEqual(saved.draft,plan);
+ assert.deepEqual(await query('SELECT result v FROM budget_forecast_private.receipts WHERE key=$1',key),
+   {revision:1,active:null,draftRef:'request-v1'});
+ assert.deepEqual(await store('receipt'),{record:saved});
+ assert.deepEqual(await store('draft'),{replay:saved});
+ assert.deepEqual(await store('receipt',{...request,extra:true}),{error:'request_mismatch'});
+ assert.deepEqual(await store('draft',request,randomUUID()),{error:'revision_conflict'});
+ const legacy=randomUUID();
+ await db.query('INSERT INTO budget_forecast_private.receipts VALUES($1,$2,$3,$4)',
+   [houses[1],legacy,JSON.stringify(request),JSON.stringify(saved)]);
+ assert.deepEqual(await store('receipt',request,legacy),{record:saved});
  await db.exec('RESET ROLE; SET ROLE anon');
  await assert.rejects(server(houses[0]),{code:'42501'});
  await assert.rejects(member(houses[1]),{code:'42501'});
  await assert.rejects(personal(),{code:'42501'});
+});
+
+// SHA-256 of all 200 JSON results from b9e0988, including row balances and warnings.
+test('seeded forecast agrees with the full timeline reference',async()=>{
+ const {forecast,emptyForecast}=await import('../shared/forecast.mjs');
+ const {createHash}=require('node:crypto');
+ let seed=123456;
+ const rnd=n=>(seed=(1664525*seed+1013904223)>>>0)%n;
+ const hash=createHash('sha256');
+ for(let i=0;i<200;i++){
+   const goals=Array.from({length:8},(_,id)=>({id:id+1,balance:rnd(200)/10,target:rnd(200)/10,due:['','2026-12-15','2027-01-15','2027-03-10','2028-01-10'][rnd(5)]}));
+   const plan=emptyForecast({year:2026,month:12,half:2},goals);
+   for(const s of plan){
+     s.income[0].amount=rnd(900)/10;
+     s.mandatory.amount=rnd(300)/10;
+     for(const c of s.contributions)c.amount=rnd(180)/10;
+     s.payments=Array.from({length:4},()=>({id:rnd(8)+1,date:rnd(2)?s.start:s.end,amount:rnd(250)/10}));
+   }
+   hash.update(JSON.stringify(forecast(plan,goals)));
+ }
+ assert.equal(hash.digest('hex'),'69a66bad9326dbf4a042235a419be26dd0e979b58862daf1377d320cfbde60fd');
 });

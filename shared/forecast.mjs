@@ -45,7 +45,7 @@ export function forecastSnapshot(inputs,rawRecord) {
   const view=rollingForecast(skeleton,record,goals,legacyPlans,{annual:!!horizonCount}),last=record.draft??record.active;
   return {revision:record.revision,...view,goals,rolling:record.rolling??null,
     result:forecast(view.draft??view.active,goals),
-    ...(horizonCount?{calendar:{after,history},annualSources:annualSources(skeleton,record,goals)}:{}),
+    ...(horizonCount?{calendar:{after,history,...(inputs.historyYear && {historyYear:inputs.historyYear,years:inputs.historyYears})},annualSources:annualSources(skeleton,record,goals)}:{}),
     windowChanged:!!(last&&last[0]?.start!==skeleton[0].start)};
 }
 
@@ -68,7 +68,18 @@ export const paymentsFor=s=>Array.isArray(s.payments)?s.payments:(s.payment?[s.p
 // and envelope payments on the same day. Do not silently fund a missed transfer.
 export function forecast(plan, pots) {
   const values = new Map(pots.map(p=>[p.id,p.balance]));
-  const timeline = [];
+  const start = plan[0]?.start, end = plan.at(-1)?.end;
+  const deadlines = new Map(pots.filter(p=>p.due).map(p=>[p.id,{
+    due:p.due>=start && p.due<=end ? p.due : null,
+    target:p.target, balance:p.balance, targetBy:null
+  }]));
+  function observe(id,date) {
+    const goal=deadlines.get(id);
+    if(!goal || (goal.due && date>goal.due))return;
+    goal.balance=values.get(id);
+    if(goal.targetBy===null && goal.target>0 && goal.balance>=goal.target)goal.targetBy=date;
+  }
+  let first=true;
   let cash=0;
   const rows = plan.map(s => {
     const events=[
@@ -101,18 +112,19 @@ export function forecast(plan, pots) {
         paymentResults.push({id:e.id,date:e.date,amount:e.amount,paid:covered?e.amount:0});
       }
       minCash = Math.min(minCash,cash);
-      timeline.push({date:e.date, balances:Object.fromEntries(values)});
+      // Even an unrelated first event observes already-funded goals, after that event.
+      if(first){
+        for(const id of deadlines.keys())observe(id,e.date);
+        first=false;
+      }else if(e.kind==='payment'||e.kind==='contribution')observe(e.id,e.date);
     }
     return {start:s.start,end:s.end,opening,closing:cash,minCash,balances:Object.fromEntries(values),
       income:total(s.income),expenses:total([s.mandatory,s.living]),planned:total(s.contributions),contributed,paid,paymentResults,warnings};
   });
-  const start = plan[0]?.start, end = plan.at(-1)?.end;
   return {start,end,rows,goals:pots.map(p=>{
-    const inHorizon=!!(p.due && p.due>=start && p.due<=end);
-    const atDeadline=inHorizon?timeline.filter(point=>point.date<=p.due).at(-1)?.balances[p.id]??p.balance:null;
-    return {...p,endBalance:values.get(p.id),atDeadline,
-      targetBy:p.due?timeline.find(point=>p.target>0&&(!inHorizon||point.date<=p.due)&&point.balances[p.id]>=p.target)?.date??null:null,
-    };
+    const goal=deadlines.get(p.id);
+    return {...p,endBalance:values.get(p.id),atDeadline:goal?.due?goal.balance:null,
+      targetBy:goal?.targetBy??null};
   })};
 }
 
@@ -245,6 +257,7 @@ export const firstAnnualYear=2027;
 export function calendarYears(snapshot){
   const plan=snapshot.draft??snapshot.active;
   const years=new Set([...plan,...(snapshot.calendar?.history??[])].map(r=>Number(r.start.slice(0,4))).filter(y=>y>=firstAnnualYear));
+  for(const year of snapshot.calendar?.years??[])years.add(year);
   years.add(Math.max(firstAnnualYear,snapshot.calendar?.after.year??firstAnnualYear));
   return [...years].sort((a,b)=>a-b);
 }

@@ -1,7 +1,7 @@
 import {sumBy,cloudSummary,businessDate,periodRange} from '../shared/domain.mjs';
 import {openPad} from './amount-pad.mjs';
 import { amountField as amount, prepareAmounts } from './amount-fields.mjs?v=4';
-import { forecast,paymentsFor,calendarYears,annualRows,firstAnnualYear,annualEmptyRows,fillAnnualPlan } from '../shared/forecast.mjs?v=4';
+import { forecast,paymentsFor,calendarYears,annualRows,firstAnnualYear,annualEmptyRows,fillAnnualPlan } from '../shared/forecast.mjs?v=5';
 import {openForecastReport} from './forecast-report.mjs?v=4';
 const fmt = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const days = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
@@ -45,9 +45,11 @@ export function installForecastView({panel,request,afterApply,flash}) {
   dialog.setAttribute('aria-labelledby','forecast-dialog-title');
   document.body.append(dialog);
 
-  async function call(path='/v1/forecast', method='GET', body) {
+  const currentSelection=()=>visible && snapshot?.calendar?.historyYear ? selectedYear : null;
+  async function call(path='/v1/forecast', method='GET', body, year=currentSelection()) {
     // A caller provides either the offline demo or a family-scoped transport.
     const response=await request(new Request('https://budget-demo.invalid'+path,{ method,
+      ...(method==='GET' && {headers:{'X-Budget-Year':String(year??'current')}}),
       ...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}));
     const data=await response.json();
     if(!response.ok) throw new Error(data.error);
@@ -316,7 +318,13 @@ export function installForecastView({panel,request,afterApply,flash}) {
 
     switch(button.dataset.forecast) {
       case 'open': await open();break;
-      case 'year': selectedYear=Number(button.dataset.year);render();break;
+      case 'year': {
+        const year=Number(button.dataset.year);
+        if(snapshot.calendar.historyYear && year!==snapshot.calendar.historyYear && year<=snapshot.calendar.after.year){
+          await open(year);
+        }else if(!loading){selectedYear=year;render();}
+        break;
+      }
       case 'income': if(incomeOpen.has(i))incomeOpen.delete(i);else incomeOpen.add(i);render();break;
       case 'dates': if(datesOpen.has(i))datesOpen.delete(i);else datesOpen.add(i);render();break;
       case 'pots': if(allPots.has(i))allPots.delete(i);else allPots.add(i);render();break;
@@ -363,14 +371,20 @@ export function installForecastView({panel,request,afterApply,flash}) {
       }
     }
   });
-  function open(){
+  function open(year=currentSelection()){
     if(loading||saving)return loading;
     if(!visible)panel.innerHTML='<p class="forecast-meta" role="status">Загрузка плана…</p>';
     const previous=snapshot;
     const pending=(async()=>{
       try{
-        const data=await call();
-        if(loading===pending&&snapshot===previous&&!saving){snapshot=data;visible=true;render();}
+        const data=await call('/v1/forecast','GET',undefined,year);
+        if(loading===pending&&snapshot===previous&&!saving){
+          snapshot=data;
+          visible=true;
+          if(year)selectedYear=year;
+          else if(data.calendar?.historyYear)selectedYear=data.calendar.historyYear;
+          render();
+        }
       }catch(e){
         if(loading!==pending)return;
         if(visible)flash(e.message,true);

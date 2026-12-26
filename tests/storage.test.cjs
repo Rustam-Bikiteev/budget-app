@@ -284,7 +284,7 @@ test('late read and staged screen cannot resurrect a deleted month or its entrie
   const from = fixture.client.from;
   fixture.client.from = table => {
     const q = from(table);
-    q.then = resolve => { release = () => resolve({data:[month]}); };
+    q.then = resolve => { release = () => resolve({data:[month],count:1}); };
     return q;
   };
   const old = api.listMonths();
@@ -329,4 +329,42 @@ test('late entry update cannot return a deleted row to the caller', async () => 
   finish({data:{row:{...entry,revision:2,actual:20}}});
   await assert.rejects(write,/Данные изменились/);
   assert.throws(()=>api.updateEntry(2,{actual:30}),/Перечитайте/);
+});
+
+test('fallback reads an old sprint, savings and backlog beyond a PostgREST cap',async()=>{
+  for(const cap of [1000,137]){
+    const {client,tables}=postgrestFixture(cap);
+    client.rpc=async name=>name==='budget_member_snapshot'?{error:{code:'PGRST202'}}:{data:{}};
+    for(const household_id of ['b','a']){
+      for(let i=0;i<1005;i++){
+        const row={household_id,id:i+1,revision:1};
+        tables.months.push({...row,year:2068-Math.floor(i/24),month:12-Math.floor(i%24/2),half:2-i%2,saved:1});
+        tables.entries.push({...row,month_id:1005,actual:household_id==='a'?1:10});
+        tables.backlog.push({...row,planned:1});
+      }
+    }
+    const api=createSupabaseAdapter({client,householdId:'a'});
+    const snapshot=await api.getSnapshot(tables.months.at(-1));
+    snapshot.publish();
+    assert.equal(snapshot.months.reduce((sum,m)=>sum+m.saved,0),1005);
+    const {savingsThroughPeriod}=await import("../shared/domain.mjs");
+    snapshot.months.at(-2).savings_opening_balance=42;
+    assert.equal(savingsThroughPeriod(snapshot.months,snapshot.months[0]),1046);
+    assert.equal(snapshot.backlog.length,1005);
+    assert.equal(snapshot.entries.reduce((sum,e)=>sum+e.actual,0),1005);
+    assert.equal((await api.getMonth(1005)).entries.length,1005);
+  }
+});
+
+test('fallback refuses duplicate pages and changing counts',async()=>{
+  for(const count of [2,3]){
+    let offset;
+    const client={from(){
+      return {select(){return this;},eq(){return this;},order(){return this;},
+        range(start){offset=start;return {data:[{id:1}],count:start?count:2};}};
+    }};
+    const api=createSupabaseAdapter({client,householdId:'a'});
+    await assert.rejects(api.listMonths(),/Данные изменились/);
+    assert.equal(offset,1);
+  }
 });

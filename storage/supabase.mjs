@@ -1,5 +1,5 @@
 // Household-scoped PostgREST reads; all writes use the transactional SQL API.
-import {forecastSnapshot} from "../shared/forecast.mjs?v=4";
+import {forecastSnapshot} from "../shared/forecast.mjs?v=5";
 export function cloudErrorMessage(error) {
   const raw = String(error?.message || ''), code = String(error?.code || '');
   if (error?.userMessage === true) return raw;
@@ -71,7 +71,25 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
   async function read(table, configure = query => query, publish = true) {
     const epoch = ensure();
     try {
-      const result = unwrap(await configure(sb.from(table).select('*').eq('household_id', context)));
+      const query = () => configure(sb.from(table).select('*',{count:'exact'}).eq('household_id', context));
+      const first=query();
+      const paged=typeof first.range==='function' && typeof first.order==='function';
+      const response=await (paged ? first.order('id').range(0,999) : first);
+      const result=unwrap(response);
+      check(epoch);
+      if(paged && Array.isArray(result)){
+        const total=response.count;
+        if(!Number.isSafeInteger(total))throw new Error('incomplete_read');
+        while(result.length<total){
+          const page=await query().order('id').range(result.length,result.length+999);
+          const rows=unwrap(page);
+          check(epoch);
+          if(page.count!==total || !rows.length)throw new Error('revision_conflict');
+          result.push(...rows);
+        }
+        if(new Set(result.map(row=>row.id)).size!==total || result.length!==total)
+          throw new Error('revision_conflict');
+      }
       check(epoch);
       if (!publish) return result;
       if (Array.isArray(result)) return remember(table, result.filter(row => !deleted(table,row)));
@@ -225,9 +243,15 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       (family,request,original)=>sb.rpc('budget_pots_contribution_batch',{...original,p_house:family,p_request:request}));
   }
   // One membership-guarded RPC; calculate the same forecast model locally.
-  async function readForecast(epoch,family) {
+  async function readForecast(epoch,family,year) {
     if(!missingLinks.has('budget_member_forecast_read')){
-      const response=await sb.rpc('budget_member_forecast_read',{p_house:family});
+      const query=sb.rpc('budget_member_forecast_read',{p_house:family});
+      let response=await (year && query.setHeader ? query.setHeader('X-Budget-Year',year) : query);
+      check(epoch);
+      // A proxy can reject a custom header at CORS preflight. Retry only
+      // transport failure, never an authorization or SQL rejection.
+      if(response.status===0 && year && query.setHeader)
+        response=await sb.rpc('budget_member_forecast_read',{p_house:family});
       check(epoch);
       if(['PGRST202','42883'].includes(response.error?.code))missingLinks.add('budget_member_forecast_read');
       else{
@@ -244,9 +268,9 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
   }
   // If a mutation or a Realtime event arrived during the read, do not render
   // its outdated snapshot. Retry once, preserving the household generation.
-  async function openForecastRead(epoch,family){
+  async function openForecastRead(epoch,family,year){
     for(let attempt=0;attempt<2;attempt++){
-      const version=forecastVersion, data=await readForecast(epoch,family);
+      const version=forecastVersion, data=await readForecast(epoch,family,year);
       check(epoch);
       if(version===forecastVersion)return data;
     }
@@ -267,7 +291,8 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
         headers:{'X-Budget-Household':family,...(requestId?{'Idempotency-Key':requestId}:{})},
         ...(method==='GET'?{}:{body})});
       if(method==='GET'){
-        const data=await openForecastRead(epoch,family);check(epoch);
+        const year=request.headers.get('X-Budget-Year');
+        const data=await openForecastRead(epoch,family,year);check(epoch);
         return Response.json(data);
       }
       const result=await atomic('member_forecast_'+method+'_'+route,payload,
