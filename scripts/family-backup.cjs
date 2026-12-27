@@ -56,6 +56,9 @@ async function verify(snapshot, inspect){
     const identities=new Map();
     for(const table of tables){
       const rows=structuredClone(snapshot.tables[table]);
+      // Pre-closure archives predate these four nullable columns.
+      if(table==='public.months')for(const row of rows)for(const key of ['carry_in','carry_out','closed_at','closed_revision'])
+        if(!Object.hasOwn(row,key))row[key]=null;
       if(table==='public.household_members'||table==='budget_private.requests'){
         for(const row of rows){
           if(!identities.has(row.user_id)){

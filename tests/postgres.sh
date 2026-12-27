@@ -118,3 +118,51 @@ sql -c "INSERT INTO entries(household_id,month_id,type,category,actual)
 test "$(sql -c "SET ROLE authenticated; SET request.jwt.claims='{\"sub\":\"00000000-0000-0000-0000-000000000001\"}';
   SELECT jsonb_array_length(budget_member_snapshot('00000000-0000-0000-0000-000000000010',2027,1,1)->'entries')")" = 1006
 echo 'Upgrade, MVCC, concurrent replay, revision conflict and 1006 entries passed'
+
+# A fresh family, two concurrent distinct close requests against the same revisions.
+# The transfer and receipt commit exactly once; the losing requester must reread.
+node scripts/release-closure.cjs > "$work/closure-upgrade"
+sql -f "$work/closure-upgrade"
+sql <<'SQL'
+INSERT INTO households(id,name) VALUES ('00000000-0000-0000-0000-000000000030','Closure');
+INSERT INTO household_members VALUES ('00000000-0000-0000-0000-000000000030','00000000-0000-0000-0000-000000000002','owner');
+WITH d AS (SELECT (statement_timestamp() AT TIME ZONE 'Europe/Kaliningrad')::date t),
+c AS (SELECT CASE WHEN extract(day FROM t)<10 THEN (date_trunc('month',t)-interval '1 month')::date+24
+    WHEN extract(day FROM t)<25 THEN date_trunc('month',t)::date+9 ELSE date_trunc('month',t)::date+24 END s FROM d),
+p AS (SELECT s,CASE WHEN extract(day FROM s)=10 THEN (date_trunc('month',s)-interval '1 month')::date+24 ELSE date_trunc('month',s)::date+9 END prior FROM c)
+INSERT INTO months(household_id,year,month,half,income)
+SELECT '00000000-0000-0000-0000-000000000030',extract(year FROM v),extract(month FROM v),CASE extract(day FROM v) WHEN 10 THEN 1 ELSE 2 END,
+  CASE WHEN v=prior THEN 100 ELSE 500 END
+FROM p CROSS JOIN LATERAL (VALUES(prior),(s)) d(v);
+SQL
+closure_payload=$(sql -c "WITH m AS (SELECT id, row_number() OVER(ORDER BY year,month,half) n FROM months WHERE household_id='00000000-0000-0000-0000-000000000030') SELECT jsonb_build_object('previous_id',max(id) FILTER(WHERE n=1),'next_id',max(id) FILTER(WHERE n=2),'previous_revision',1,'next_revision',1,'remaining',100,'category','general','destination','next','confirmed_transfer',false,'payments','{}'::jsonb,'pots','{}'::jsonb) FROM m")
+close_sprint() {
+  sql <<SQL
+SET ROLE authenticated;
+SET request.jwt.claims='{"sub":"00000000-0000-0000-0000-000000000002"}';
+SELECT budget_close_sprint('00000000-0000-0000-0000-000000000030','00000000-0000-0000-0000-00000000001$1','$closure_payload')#>>'{carried}';
+SQL
+}
+sql <<'SQL' &
+BEGIN;
+SELECT 1 FROM households WHERE id='00000000-0000-0000-0000-000000000030' FOR UPDATE;
+DO $$ BEGIN
+ WHILE (SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE 'SELECT budget_close_sprint%')<2 LOOP
+  PERFORM pg_sleep(.02);
+  PERFORM pg_stat_clear_snapshot();
+ END LOOP;
+END $$;
+COMMIT;
+SQL
+closure_locker=$!
+until [ "$(sql -c "SELECT count(*) FROM pg_locks WHERE relation='households'::regclass AND mode='RowShareLock' AND granted")" = 1 ]; do kill -0 "$closure_locker"; sleep .05; done
+(close_sprint 1 > "$work/closure-a" 2>"$work/closure-a-error" || true) &
+first_close=$!
+(close_sprint 2 > "$work/closure-b" 2>"$work/closure-b-error" || true)
+wait "$first_close"
+wait "$closure_locker"
+test "$(cat "$work/closure-a" "$work/closure-b")" = 100
+grep -q revision_conflict "$work/closure-a-error" "$work/closure-b-error"
+test "$(sql -c "SELECT sum(carry_in)||'|'||sum(carry_out)||'|'||count(closed_at) FROM months WHERE household_id='00000000-0000-0000-0000-000000000030'")" = '100|100|1'
+test "$(sql -c "SELECT count(*) FROM budget_private.requests WHERE operation='close_sprint'")" = 1
+echo 'Concurrent sprint closure: transfer committed exactly once'

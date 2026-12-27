@@ -56,6 +56,7 @@
 .login-err { color: var(--red); font-size: 13px; text-align: center; min-height: 18px; }
 </style>
 <link rel="stylesheet" href="ui/base.css?v=3">
+<link rel="stylesheet" href="ui/close-sprint.css">
 <link rel="stylesheet" href="ui/lilac.css?v=41">
 <link rel="stylesheet" href="ui/ember.css?v=3">
 <link rel="stylesheet" href="ui/pots.css?v=14">
@@ -329,6 +330,7 @@ import * as cloudView from './app.js?v=23';
 import { installLilacView } from './ui/lilac.js?v=32';
 import { createSupabaseAdapter } from './storage/supabase.mjs?v=8';
 import { installSprintLinks } from './ui/sprint-links.mjs?v=22';
+import { installCloseSprint } from './ui/close-sprint.mjs';
 import { installFamily } from './ui/family.mjs?v=p4';
 const sb = window.supabase.createClient('https://szegeqfiitlonzlpeohx.supabase.co', 'sb_publishable_DW_bjZP12NIX2HJA8IVy2w__lffl5yi', {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -348,7 +350,9 @@ const doLogout = () => family.logout();
 core.configureCore({ storage, categories: [], reload: core.loadAll, escape: cloudView.onEscape, refresh: refreshData, logout: doLogout, mode: 'cloud' });
 cloudView.installCloudView();
 const sprintLinks = installSprintLinks({state:core.state,storage,refresh:core.loadAll,flash:core.flash});
-const lilacHandlers = installLilacView({ persistPalette: true,onSummary:sprintLinks.render,renderSavingsIfLinked:sprintLinks.renderSavings });
+let closeSprint;
+const lilacHandlers = installLilacView({ persistPalette: true,onSummary:()=>{sprintLinks.render();closeSprint?.render();},renderSavingsIfLinked:sprintLinks.renderSavings });
+closeSprint=installCloseSprint({storage,refresh:core.loadAll});
 family = installFamily({ client: sb, storage });
 registerInlineHandlers({ ...core.inlineHandlers, ...cloudView.cloudInlineHandlers, ...lilacHandlers, state: core.state, api: core.api, doLogin, doSignup, doLogout, refreshData });
 family.start();

@@ -51,7 +51,9 @@ test('private backup round-trips an isolated family and rejects tampering',async
   const tampered=Buffer.from(bytes);tampered[tampered.length-1]^=1;
   assert.throws(()=>unseal(tampered,key));
   assert.ok(!JSON.stringify(snapshot).includes(oldDigest));
-  const counts=await verify(unseal(bytes,key),async (restored,member)=>{
+  const beforeClosure=unseal(bytes,key);
+  for(const row of beforeClosure.tables['public.months'])for(const field of ['carry_in','carry_out','closed_at','closed_revision'])delete row[field];
+  const counts=await verify(beforeClosure,async (restored,member)=>{
     assert.notEqual(member,user);
     const value=async(sql,...args)=>(await restored.query(sql,args)).rows[0].v;
     assert.equal(await value('SELECT household_id v FROM budget_dot_read.binding'),family);

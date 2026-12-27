@@ -503,3 +503,95 @@ test('root uses one snapshot and discards a delayed read when editing starts', a
   expect(calls.filter(c=>c.table)).toEqual([]);
   expect(calls.filter(c=>c.rpc===rpc)).toHaveLength(3);
 });
+
+test('closing a sprint updates current balances without changing salary or replaying the transfer',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-27T12:00:00Z'));
+  const family=household(), current={id:1,household_id:A,revision:1,year:2026,month:12,half:2,income:165000,saved:0,carry_in:null,carry_out:null,closed_revision:null};
+  const previous={...current,id:2,half:1,income:2300};
+  const entry={id:10,household_id:A,month_id:2,revision:1,type:'mandatory',category:'general',name:'Коммунальные',planned:800,actual:0,is_reserve:false};
+  const snapshot={months:[current,previous],entries:[],backlog:[],links:{}},prior={...snapshot,entries:[entry]};
+  const next={...current,revision:2,carry_in:1000},closed={...previous,revision:2,closed_revision:2,closed_at:'2026-12-27T12:00:00Z',carry_out:1000};
+  const moved={...entry,id:11,month_id:1,name:'Перенос · Коммунальные'};
+  const result={month:next,previous:closed,missing:1300,carried:1000};
+  const rpc='budget_member_snapshot';
+  await openCloud(page,{session:{user},households:[family],details:{[A]:family},
+    replies:[{name:rpc,data:snapshot},{name:rpc,data:prior},{name:'budget_close_sprint',data:result},{name:rpc,data:{...snapshot,months:[next,closed],entries:[moved]}}]});
+  await expect(page.locator('#app')).toBeVisible();
+  const panel=page.locator('.close-sprint-preview');
+  await expect(panel).toBeVisible();
+  await panel.locator('summary').click();
+  await panel.locator('#close-actual').click();
+  await page.keyboard.type('1000');await page.locator('#pad-ok').click();
+  await panel.locator('[data-payment="10"]').selectOption('move');
+  await expect(panel.locator('[data-gap]')).toHaveText(/1\s300 ₽/);
+  await panel.getByRole('button',{name:'Закрыть спринт'}).click();
+  await expect(panel).toBeHidden();
+  await expect(page.locator('#income-inp')).toHaveValue('165000');
+  await expect(page.locator('.sprint-carry-label')).toContainText(/1\s000 ₽/);
+  await expect(page.locator('#lilac-total-remaining')).toHaveText(/166\s000 ₽/);
+  await expect(page.locator('#lilac-analytics-free')).toHaveText(/165\s200 ₽/);
+  const calls=await page.evaluate(()=>cloudTest.fixture.calls);
+  expect(calls.filter(c=>c.rpc==='budget_close_sprint')).toHaveLength(1);
+  expect(calls.find(c=>c.rpc==='budget_close_sprint').args.p_data).toMatchObject({
+    previous_id:2,previous_revision:1,next_id:1,next_revision:1,remaining:1000,destination:'next',
+    payments:{10:{action:'move',amount:800}},pots:{}
+  });
+  expect(calls.filter(c=>c.table)).toEqual([]);
+});
+
+test('January closeout reconciles December early salary separately from January income',async({page})=>{
+  const december={year:2026,month:12,half:2}, january={year:2027,month:1,half:1};
+  for(const time of ['2026-12-30T12:00:00Z','2026-12-31T22:00:00Z','2027-01-09T21:59:59Z'])
+    expect(initialPeriod(businessDate(new Date(time)),'cloud')).toEqual(december);
+  const rollover='2027-01-09T22:00:00Z';
+  expect(initialPeriod(businessDate(new Date(rollover)),'cloud')).toEqual(january);
+  await page.clock.setFixedTime(new Date(rollover));
+  const family=household(), current={id:1,household_id:A,revision:1,...january,income:94000,saved:0,carry_in:null,carry_out:null,closed_revision:null};
+  const previous={...current,id:2,...december,income:165000};
+  const expense={id:10,household_id:A,month_id:2,revision:1,type:'planned',category:'general',name:'Декабрьские расходы',planned:162700,actual:162700};
+  const snapshot={months:[current,previous],entries:[],backlog:[],links:{}},prior={...snapshot,entries:[expense]};
+  const next={...current,revision:2,carry_in:1000},closed={...previous,revision:2,closed_revision:2,closed_at:rollover,carry_out:1000};
+  const rpc='budget_member_snapshot', result={month:next,previous:closed,missing:1300,carried:1000};
+  await openCloud(page,{session:{user},households:[family],details:{[A]:family},
+    replies:[{name:rpc,data:snapshot},{name:rpc,data:prior},{name:'budget_close_sprint',data:result},{name:rpc,data:{...snapshot,months:[next,closed]}}]});
+  await expect(page.locator('#app')).toBeVisible();
+  const panel=page.locator('.close-sprint-preview');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('summary')).toContainText(/2\s300 ₽/);
+  await panel.locator('summary').click();
+  await panel.locator('#close-actual').click();
+  await page.keyboard.type('1000');await page.locator('#pad-ok').click();
+  await expect(panel.locator('[data-gap]')).toHaveText(/1\s300 ₽/);
+  await panel.getByRole('button',{name:'Закрыть спринт'}).click();
+  await expect(panel).toBeHidden();
+  await expect(page.locator('#income-inp')).toHaveValue('94000');
+  await expect(page.locator('.sprint-carry-label')).toContainText(/1\s000 ₽/);
+  await expect(page.locator('#lilac-total-remaining')).toHaveText(/95\s000 ₽/);
+  await expect(page.locator('#lilac-analytics-free')).toHaveText(/95\s000 ₽/);
+  const calls=await page.evaluate(()=>cloudTest.fixture.calls);
+  expect(calls.filter(c=>c.rpc===rpc).map(c=>c.args)).toEqual([
+    expect.objectContaining({p_year:2027,p_month:1,p_half:1}),
+    expect.objectContaining({p_year:2026,p_month:12,p_half:2}),
+    expect.objectContaining({p_year:2027,p_month:1,p_half:1})
+  ]);
+  expect(calls.filter(c=>c.rpc==='budget_close_sprint')).toHaveLength(1);
+  expect(calls.find(c=>c.rpc==='budget_close_sprint').args.p_data).toMatchObject({
+    previous_id:2,next_id:1,remaining:1000,destination:'next',payments:{},pots:{}
+  });
+  expect(calls.filter(c=>c.table||c.rpc?.includes('forecast')&&c.args?.p_operation)).toEqual([]);
+});
+
+test('late closure review never opens for a logged out family',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-27T12:00:00Z'));
+  const family=household(), current={id:1,household_id:A,revision:1,year:2026,month:12,half:2,income:165000,saved:0,carry_in:null,carry_out:null,closed_revision:null};
+  const previous={...current,id:2,half:1,income:2300},snapshot={months:[current,previous],entries:[],backlog:[],links:{}},rpc='budget_member_snapshot';
+  await openCloud(page,{session:{user},households:[family],details:{[A]:family},replies:[{name:rpc,data:snapshot},{name:rpc,data:snapshot,defer:true}]});
+  await expect(page.locator('#app')).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>!!cloudTest.release)).toBe(true);
+  await page.evaluate(()=>cloudTest.setSession(null));
+  await expect(page.locator('#login-overlay')).toBeVisible();
+  await page.evaluate(()=>cloudTest.release());
+  await expect(page.locator('.close-sprint-preview')).toBeHidden();
+  await expect(page.locator('.close-sprint-preview')).toBeEmpty();
+  expect(await page.evaluate(()=>cloudTest.fixture.calls.filter(c=>c.rpc==='budget_close_sprint'))).toEqual([]);
+});

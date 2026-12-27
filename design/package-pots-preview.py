@@ -9,7 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = (
     "shared/period-state.mjs", "ui/entry-writes.mjs", "ui/amount-pad.mjs",
-    "app.js", "design/demo.js", "design/pots-model.mjs", "design/pots-view.mjs",
+    "app.js", "design/demo.js", "design/close-sprint-preview.mjs", "ui/close-sprint.mjs", "shared/close-sprint.mjs", "design/pots-model.mjs", "design/pots-view.mjs",
     "ui/amount-fields.mjs", "design/forecast-model.mjs", "ui/forecast-view.mjs", "ui/forecast-report.mjs",
     "shared/core.js", "shared/domain.mjs", "shared/forecast.mjs", "shared/inline-bridge.mjs", "ui/lilac.js",
 )
@@ -35,7 +35,7 @@ def js_module(path):
         code = code.replace(anchor, f"new URL(({json.dumps(assets)})[expenseCategoryImages[key]])")
     return data_url("text/javascript", code.encode("utf-8"))
 
-def build():
+def build(close_sprint=False):
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     html = re.sub(r"<script\b[^>]*>.*?</script\s*>", "", html, flags=re.S | re.I)
     html = re.sub(r'<link[^>]+rel="(?:manifest|apple-touch-icon|icon)"[^>]*>', "", html, flags=re.I)
@@ -44,7 +44,9 @@ def build():
         return "<style>\n" + (ROOT / path).read_text(encoding="utf-8") + "\n</style>"
     html = re.sub(r'<link rel="stylesheet" href="([^"]+)">', inline_style, html)
     html = html.replace('data-theme="lilac"', 'data-theme="lilac" data-palette="ember" data-portable-pots', 1)
-    html = html.replace('<title>Бюджет</title>', '<title>Бюджет · План накоплений · Демо</title>')
+    if close_sprint:
+        html = html.replace('data-portable-pots', 'data-portable-pots data-portable-close-sprint', 1)
+    html = html.replace('<title>Бюджет</title>', '<title>Бюджет · Демо закрытия спринта</title>' if close_sprint else '<title>Бюджет · План накоплений · Демо</title>')
     html = html.replace('</head>', '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' data:; style-src \'unsafe-inline\'; img-src data:;">\n'
                         + '</head>')
     mapping = json.dumps({"imports": {f"demo/{path}": js_module(path) for path in MODULES}}, separators=(",",":"))
@@ -53,4 +55,4 @@ def build():
     return html
 
 if __name__ == "__main__":
-    Path(sys.argv[1]).write_text(build(), encoding="utf-8")
+    Path(sys.argv[1]).write_text(build("--close-sprint" in sys.argv[2:]), encoding="utf-8")

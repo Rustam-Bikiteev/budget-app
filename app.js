@@ -98,7 +98,7 @@ function cloudRenderSummary() {
   const { remaining } = k;
 
   const funding = state.savingsDetail?.funding ?? 0;
-  $('h-income').textContent = money(state.income + funding) + (funding ? ` (${money(funding)} из накоплений)` : '');
+  $('h-income').textContent = money(k.available) + (funding ? ` (${money(funding)} из накоплений)` : '') + (state.carry_in ? ` · перенос +${money(state.carry_in)}` : '') + (state.carry_out ? ` · перенос −${money(state.carry_out)}` : '');
   $('h-free').textContent = money(remaining);
   $('h-free').classList.toggle('neg', remaining < 0);
   $('h-free-label').textContent = remaining < 0 ? 'Дефицит' : 'Остаток по факту';
@@ -136,7 +136,7 @@ function renderBudgetChart(ringId, legendId, parts, label) {
   parts = chartPalette(ringId, parts);
   const total = sumBy(parts, p => Math.max(0, p.value));
   const showShares = ringId === 'h-ring';
-  const chartIncome = state.income + (state.savingsDetail?.funding ?? 0);
+  const chartIncome = calc().available;
   let angle = 0;
   const ringShares = [];
   const visible = parts.filter(p => p.value > 0);

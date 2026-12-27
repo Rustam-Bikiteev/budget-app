@@ -79,6 +79,8 @@ const lilacAnalytics=document.createElement('section');lilacAnalytics.className=
 lilacAnalytics.innerHTML=`<div class="lilac-available" aria-live="polite" aria-atomic="true"><span id="lilac-available-label">Свободно до выплаты</span><b id="lilac-analytics-free"></b><small id="lilac-available-note"></small></div><div class="lilac-money-grid lilac-stat-pills" id="lilac-stat-pills"><div><span>Остаток по факту</span><b id="lilac-total-remaining"></b></div></div><div class="lilac-plan-tiles" id="lilac-plan-tiles"></div>`;
 lilacMain.append(lilacAnalytics);
 const lilacBudgetStats=$('lilac-stat-pills');
+const carryLabel=document.createElement('small');carryLabel.className='sprint-carry-label';carryLabel.hidden=true;
+$('income-inp').after(carryLabel);
 const lilacAccount=document.createElement('section');lilacAccount.className='lilac-only lilac-account';
 lilacAccount.innerHTML='<div class="lilac-account-action" data-account-action="refresh"><span>Обновить данные</span></div><div class="lilac-account-action" data-account-action="logout"><span>Выйти из аккаунта</span></div>';
 installAppearance(lilacAccount,persistPalette);
@@ -191,6 +193,8 @@ function lilacRender(){
   $('lilac-available-label').parentElement.dataset.balance = balance;
   set('lilac-available-label', k.free < 0 ? 'Не хватает до выплаты' : k.free > 0 ? 'Свободно до выплаты' : 'Всё распределено');
   set('lilac-analytics-free', (k.free < 0 ? '−' : k.free > 0 ? '+' : '') + savingsAmount.format(Math.abs(k.free)) + ' ₽');
+  carryLabel.hidden=!(state.carry_in||state.carry_out);
+  carryLabel.textContent=[state.carry_in?'Перенос +'+money(state.carry_in):'',state.carry_out?'Перенесено −'+money(state.carry_out):''].filter(Boolean).join(' · ');
   set('lilac-available-note', k.free < 0 ? 'Платежи, траты и взносы не покрыты полностью.' : k.free > 0 ? 'Можно потратить сверх текущего плана.' : 'На новые траты денег не осталось.');
   if (lilacPage === 'savings') lilacRenderSavings();
   set('lilac-total-remaining',money(k.remaining));

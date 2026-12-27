@@ -172,6 +172,7 @@ async function loadCurrentMonth(full = false, canPublish = () => true) {
     $('budget-view').classList.add('hidden');
     state.monthId = null; state.entries = [];
     delete state.savingsDetail;
+    for (const key of ['carry_in','carry_out','closed_at','closed_revision','revision']) delete state[key];
     renderPeriodLabel();
     renderBacklog();
     viewHooks.loaded();

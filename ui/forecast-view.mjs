@@ -24,7 +24,7 @@ export function sprintOverview(state, planned, projection) {
   if(started){
     const summary=cloudSummary(state);
     return {started,income:summary.available,mandatory:summary.mandatoryUsed,living:summary.allocated,
-      planned:summary.reserved,incomeLabel:state.savingsDetail?.funding?'Поступления':'Доход спринта'};
+      planned:summary.reserved,incomeLabel:state.savingsDetail?.funding||state.carry_in||state.carry_out?'Поступления':'Доход спринта'};
   }
   return {started,income:projection?.plannedIncome??(state.monthId!=null?state.income:0),
     incomeLabel:projection?.plannedIncome==null?'Доход спринта':'Плановый доход',

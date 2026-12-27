@@ -21,6 +21,7 @@ export function resetPeriodState() {
   loadToken++;
   Object.assign(state, { monthId: null, income: 0, saved: 0, entries: [], allMonths: [], backlog: [], catFilter: 'all', prevMonthId: null });
   delete state.savingsDetail; delete state.sprintLinks;
+  for (const key of ['carry_in','carry_out','closed_at','closed_revision','revision']) delete state[key];
 }
 
 export function beginPeriodLoad() {
@@ -34,6 +35,7 @@ export function findPrev(year, month, half) {
 }
 
 export function applyPeriodData(data) {
+  for (const key of ['carry_in','carry_out','closed_at','closed_revision','revision']) state[key]=data.month[key];
   state.income = data.month.income;
   state.saved = data.month.saved;
   state.entries = data.entries;

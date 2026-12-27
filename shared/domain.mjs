@@ -79,12 +79,12 @@ export function sprintSavings(links) {
 
 export const paymentPlan = row => isReserve(row) ? reserveLeft(row) : row.planned;
 
-export function cloudSummary({ income, saved, entries, savingsDetail }) {
+export function cloudSummary({ income, saved, entries, savingsDetail, carry_in, carry_out }) {
   const mandatory = entries.filter(row => row.type === 'mandatory'), planned = entries.filter(row => row.type === 'planned');
   const mand = sumBy(mandatory, paymentPlan);
   const mandPaid = sumBy(mandatory.filter(isPaid), row => row.planned);
   const mandActual = sumBy(mandatory.filter(row => !isReserve(row)), row => row.actual);
-  const available = income + (savingsDetail?.funding ?? 0);
+  const available = income + (savingsDetail?.funding ?? 0) + Number(carry_in ?? 0) - Number(carry_out ?? 0);
   // Keep the original payment plan visible, but reserve the full cost of overruns.
   const mandatoryUsed = sumBy(mandatory, row => isReserve(row) ? reserveLeft(row) : used(row));
   const reserved = roundedMoney(saved + (savingsDetail?.toSetAside ?? 0));

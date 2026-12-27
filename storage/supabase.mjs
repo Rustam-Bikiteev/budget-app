@@ -11,6 +11,10 @@ export function cloudErrorMessage(error) {
     ['insufficient_pot_balance', 'В кубышке недостаточно денег.'],
     ['before_pots_cutover', 'Этот спринт закрыт до переноса кубышек.'],
     ['pots_legacy_savings_locked', 'Вносите накопления через кубышки.'],
+    ['month_has_closure_history', 'В спринте есть история закрытия или переноса средств. Удалять его нельзя.'],
+    ['sprint_already_closed', 'Спринт уже закрыт на другом устройстве. Обновите данные.'],
+    ['invalid_cash_reconciliation', 'Остаток не сходится. Проверьте деньги и уже записанные операции прошлого спринта.'],
+    ['invalid_sprint_closure', 'Закрыть можно только предыдущий спринт.'],
     ['month_has_savings_history', 'В этом спринте есть история накоплений. Его нельзя удалить.'],
     ['future_sprint', 'Фактический взнос можно внести после начала спринта.'],
     ['not_member', 'Нет доступа к семейному бюджету. Войдите заново.'],
@@ -320,7 +324,9 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
       for (const table of Object.values(cache)) table.clear(); pending.clear();invalidateForecast();
     },
     observe(table, value) { remember(table, value); invalidateForecast(); },
-    atomic, getSnapshot, getSprintLinks, writePotFunding, writePotContribution, writePotGoal, writePotBatch, forecastRequest,
+    atomic, getSnapshot, getSprintLinks,
+    closeSprint: data => atomic('close_sprint',{...data,next_revision:revision('months',data.next_id)},(family,request,original)=>sb.rpc('budget_close_sprint',{p_house:family,p_request:request,p_data:original})),
+    writePotFunding, writePotContribution, writePotGoal, writePotBatch, forecastRequest,
     listMonths: () => read('months', monthsOrder),
     async getMonth(id) {
       const epoch = ensure();

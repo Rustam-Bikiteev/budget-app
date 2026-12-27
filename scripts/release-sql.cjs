@@ -5,7 +5,7 @@ const order = require('../supabase/migration-order.json');
 const assert = require('node:assert/strict');
 const start = order.indexOf('api/forecast/member-sprint-links.sql');
 assert.ok(start >= 0);
-const upgrade = order.slice(start + 1);
+const upgrade = order.slice(start + 1, order.indexOf('supabase/migrations/006_forecast_scale.sql') + 1);
 assert.deepEqual(upgrade.map(file => path.basename(file)), [
   '004_member_snapshot.sql', '005_household_history.sql', '006_forecast_scale.sql'
 ]);

@@ -342,3 +342,6 @@
 .expense-actions-menu{position:absolute;right:0;top:100%;width:174px;z-index:3;display:grid;border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:4px;box-shadow:0 6px 16px #0002}
 [data-theme=lilac] .expense-actions-menu .mini-btn{padding:4px 8px;color:var(--text);font:inherit;text-align:left;min-height:44px}
 [data-theme=lilac] .expense-actions-menu .del{color:var(--red)}
+
+.sprint-carry-label{display:block;color:var(--muted);font-size:12px;line-height:1.3;margin-top:3px}
+.sprint-carry-label[hidden]{display:none}

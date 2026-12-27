@@ -63,6 +63,7 @@ function today(now, timeZone) {
 const scoped = (context, scope) => { if (!context.scopes?.includes(scope)) fail(403, 'scope_denied'); };
 const periodNumbers = row => ({...row, id:Number(row.id), revision:Number(row.revision),
   income:Number(row.income), saved:Number(row.saved),
+  ...(Object.hasOwn(row,'carry_in')&&{carry_in:row.carry_in==null?null:Number(row.carry_in),carry_out:row.carry_out==null?null:Number(row.carry_out)}),
   transferred:row.transferred == null ? null : Number(row.transferred),
   savings_opening_balance:row.savings_opening_balance == null ? null : Number(row.savings_opening_balance)});
 const entryNumbers = row => ({...row, id:Number(row.id), month_id:Number(row.month_id),

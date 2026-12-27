@@ -27,6 +27,7 @@
 | Задача / keywords | Файлы | Символы |
 |---|---|---|
 | Период, спринт, календарь, копия плана | `shared/domain.mjs`, `shared/period-state.mjs`, `shared/core.js`, `app.js`; storage adapter | `beginPeriodLoad`, `resetPeriodState`, `applyPeriodData`, `initialPeriod`, `shiftPeriod`, `periodDaysLeft`, `shiftMonth`, `loadCurrentMonth`, `createCurrentMonth`, `findPrev`, `pickPeriod`, `renderCalendar`, `periodRange` |
+| Закрытие и перенос остатка спринта | `ui/close-sprint.mjs`, `shared/close-sprint.mjs`, `supabase/migrations/007_sprint_closure.sql`, `storage/supabase.mjs` | `installCloseSprint`, `closeReview`, `reconcileClosure`, `budget_close_sprint`; `sprint-closure.test.cjs`, `e2e/cloud-bootstrap.spec.cjs` |
 | Доход, накопления, баланс, формулы | `shared/domain.mjs`, `shared/core.js`, `app.js`, `ui/lilac.js` | `localSummary`, `cloudSummary`, `budgetSummary`, `sprintSavings`, `savingsCorrection`, `savingsThroughPeriod`, `plannedTotalsFor`, `saveMonthFields`, `saveMonthAmounts`, `saveTotalSavings`, `lilacRenderSavings`, `renderSummary`, `calc`, `lilacRender` |
 | Статус записи, ошибки, конкурентные операции | `shared/core.js`; HTML handlers обоих режимов, `app.js` | `runSaveAction`, `renderSaveStatus`, `execConfirm`, `saveQuick`; `#save-status` |
 | Главная, графики, проценты | `app.js`, `ui/lilac.js` | `budgetBreakdown`, `renderBudgetChart`, `chartShare`, `cloudRenderSpendingSummary`, `lilacRenderPlan` |
@@ -61,6 +62,7 @@
 | SQL, семьи, RLS, RPC, приглашения | `supabase/migrations/001_households.sql` | `budget_is_member`, `budget_create_household`, `budget_list_households`, `budget_household_details`, `budget_create_invite`, `budget_join_household`, `budget_mutate`; `households`, `household_members`, `revision` |
 | SQL, правка накоплений | `supabase/migrations/003_savings_adjustment.sql` | `months.savings_opening_balance`, `budget_mutate` → `update_month`; проверка в `database.test.cjs` |
 | SQL legacy migration / backup / rollback | `supabase/legacy/prepare.sql`, `supabase/legacy/import.sql`; `docs/ARCHITECTURE.md` | `import_legacy`, `budget_legacy`, preflight, `legacy_unsupported_real_amount`; `supabase_setup.sql` отключён; `supabase_add_transferred.sql` только историческая одиночная колонка |
+| Превью закрытия спринта | `design/close-sprint-preview.mjs`, `design/demo.js` | `?close=1`; `e2e/close-sprint-preview.spec.cjs`; только тестовое состояние |
 | Демо, темы, референс | `design/preview.js`, `design/demo.js`, `design/themes.css`, `ui/ember.css` (`?theme=ember` или выбор оформления), `design/reference.html` | [design/README.md](../design/README.md) |
 | Кубышки: эксперимент в демо | `design/demo.js`, `design/pots-model.mjs`, `design/pots-view.mjs`, `ui/amount-fields.mjs`, `ui/pots.css`, `design/package-pots-preview.py` | `?pots=1`; `pots-demo.test.cjs`, `e2e/pots-demo.spec.cjs` |
 | Годовой прогноз кубышек и демо | `design/forecast-model.mjs`, `ui/forecast-view.mjs`, `design/demo.js` | `seedForecast`, `forecast`, `createForecastApi`; `forecast-demo.test.cjs`, `e2e/forecast-demo.spec.cjs` (единый экран, ленивое раскрытие, восстановление после конфликта, сводка спринта) |
@@ -96,6 +98,7 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 | Резервная копия, шифрование, восстановление | `family-backup.test.cjs` | `scripts/family-backup.cjs`, `supabase/migration-order.json` |
 | Обновление, drift, старый ключ, MVCC, повтор записи и 1006 строк | `postgres.sh` | `scripts/release-sql.cjs`, PostgreSQL 17, `fixtures/budget-auth.sql` |
 | Единый порядок миграций и версия пакета Pages | `migration-order.test.cjs`, `pages-package.test.cjs` | `supabase/migration-order.json`, `tests/package-pages.cjs` |
+| Закрытие, перевод остатка, проверки семьи и повторов | `sprint-closure.test.cjs`, `e2e/close-sprint-preview.spec.cjs`, `e2e/cloud-bootstrap.spec.cjs`, `postgres.sh` | `budget_close_sprint`, `closeReview`, `reconcileClosure`, фактический остаток, конкурентная запись |
 | Безопасное предложение при нехватке | `insights.test.cjs`, `e2e/insights.spec.cjs` | `paymentProposal`, проверка без записи |
 | Чистый domain / периоды / резерв / категории | `domain.test.cjs` | `shared/domain.mjs` |
 | Снимок, лимит PostgREST, ACL, поздние ответы, отложенные обновления | `forecast-annual.test.cjs`, `migration-order.test.cjs`, `storage.test.cjs`, `save-status.test.cjs`, `e2e/cloud-bootstrap.spec.cjs` | PGlite, смена периода и семьи, Realtime |

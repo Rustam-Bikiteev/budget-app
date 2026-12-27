@@ -9,6 +9,7 @@ import { createPots } from './pots-model.mjs';
 import { installPotsView } from './pots-view.mjs?v=12';
 import { createForecastApi, seedForecast } from './forecast-model.mjs';
 import { annualHorizon } from '../shared/forecast.mjs?v=4';
+import { installCloseSprintPreview } from './close-sprint-preview.mjs';
 /* In-memory implementation of the existing storage contract. No production API. */
 const initialCategories = [
   {id:'me',name:'Рустам',color:'#95b3cb'},
@@ -243,10 +244,12 @@ window.addEventListener('message',event=>{
 });
 configureCore({ storage: api, categories: initialCategories, reload: init, escape: cloudView.onEscape, refresh: refreshData, logout: doLogout, mode: 'cloud' });
 cloudView.installCloudView();
-let potsView;
+let potsView, refreshCloseSprint;
+const closeSprintEnabled=new URLSearchParams(location.search).get('close')==='1'||document.documentElement.hasAttribute('data-portable-close-sprint');
 const lilacHandlers = installLilacView(demoPots ? {
-  renderSavings: () => potsView?.render(), onSummary: () => potsView?.summary(),
-} : undefined);
+  renderSavings: () => potsView?.render(), onSummary: () => { potsView?.summary(); refreshCloseSprint?.(); },
+} : {onSummary:()=>refreshCloseSprint?.()});
+if(closeSprintEnabled)refreshCloseSprint=installCloseSprintPreview(initialCategories);
 potsView = demoPots ? installPotsView({ model:demoPots, forecastRequest, state, loadCurrentMonth, loadAll, route:lilacHandlers.lilacRoute, flash }) : null;
 registerInlineHandlers({ ...core.inlineHandlers, ...cloudView.cloudInlineHandlers, ...lilacHandlers, state: core.state, api, refreshData, doLogout, doLogin });
 $('app').classList.remove('hidden');
