@@ -17,13 +17,16 @@
 
 | Действие | `p_data` | Результат |
 | --- | --- | --- |
-| `create` | `{title,target?,due?,opening_balance?}` | `{goal:{id,title,balance,target,due}}`, новое со стартовой суммой (по умолчанию ноль) |
-| `edit` | `{id,title?,target?,due?}` с хотя бы одним изменением | `{goal:{id,title,balance,target,due}}`; отсутствующие поля не меняются |
+| `create` | `{title,target?,due?,opening_balance?,goal_mode?}` | `{goal:{id,title,balance,target,due}}`, новое со стартовой суммой (по умолчанию ноль) |
+| `edit` | `{id,title?,target?,due?,goal_mode?}` с хотя бы одним изменением | `{goal:{id,title,balance,target,due}}`; отсутствующие поля не меняются |
 | `reset_opening` | `{id,expected_opening_balance,opening_balance:0}` | Обнуляет старт без вычитания из остатка; прежний факт и история сохранены. |
 | `set_opening` | `{id,expected_opening_balance,opening_balance}` | `{goal,previous_opening_balance,previous_balance}`; к остатку добавляется разница стартовых сумм. |
 | `adjust_balance` | `{id,expected_balance,balance}` | `{goal,previous_balance}`; корректировка текущего остатка без взноса или расхода. |
 | `transfer` | `{from,to,amount}` | `{transfer_id,from,to,amount,from_balance,to_balance}` |
 
+Режим `goal_mode`: `balance` (по умолчанию, отсутствует в ответе) либо `payments`
+(оценка каждой внесённой оплаты, цель и срок справочные). Изменение режима лишь
+метаданные, не изменяет остатки, историю и план. Требуется миграция `008_pot_goal_mode.sql`.
 Цель и срок необязательны. Для очистки укажите `target:null` или
 `due:null`; ответ без срока возвращает `due:""`. Дата: `YYYY-MM-DD`.
 Кубышка `1` («Без цели») предназначена для перенесённого начального

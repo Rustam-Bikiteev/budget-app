@@ -42,3 +42,9 @@ budget_member_sprint_links(p_house,p_start,p_month) из api/forecast/member-spr
 
 Тесты tests/budget-forecast-member.test.cjs, tests/budget-forecast-http.test.cjs, tests/budget-forecast-live-contract.test.cjs, tests/budget-forecast-sprints.test.cjs и tests/storage.test.cjs проверяют контракт HTTP/RPC, ревизии и изоляцию SQL на PGlite. Браузерные tests/e2e/sprint-links.spec.cjs и tests/e2e/forecast-demo.spec.cjs проверяют редакторы и отчёт с изолированными fixtures. Проверять fallback, чужую семью, смену контекста, обе темы, узкий экран, сохранение черновика и повтор UUID. Тестовые движения не выполнять в реальной семье.
 Актуальный релиз и границы проверок: [RELEASE_REVIEW.md](RELEASE_REVIEW.md).
+
+При редактировании цели кубышки режим `goal_mode` сохраняется через существующий
+`budget_pots_goal_write`. Существующие цели по умолчанию проверяют остаток. В
+массовом перепланировании «Накопить и потратить» показывает обеспеченность графика
+и первый дефицит даже при позднем пополнении; при отсутствующем графике не ставит
+галочку. Раскрытие графика сохраняется при изменении параметров предпросмотра.

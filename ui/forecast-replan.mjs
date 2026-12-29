@@ -4,6 +4,7 @@ import {amountField,prepareAmounts,goalCaption} from './amount-fields.mjs?v=4';
 
 const fmt=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const rub=n=>fmt.format(n)+' ₽';
+const beforeAfter=(g,label='')=>`<div class="replan-line replan-goal-amounts"><span>${label}${rub(g.before)} →</span><b>${rub(g.after)}</b></div>`;
 const signed=n=>n>0?'+'+rub(n):n<0?'−'+rub(-n):rub(0);
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const date=v=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'}).format(new Date(v+'T12:00:00'));
@@ -42,7 +43,7 @@ export function openReplanDialog(dialog,base,year,commit){
         <div class="replan-distributed forecast-meta"></div></fieldset>
     </section>
     <section class="replan-preview"><div class="replan-summary"></div>
-      <details class="replan-goals" ${matchMedia('(min-width: 760px)').matches?'open':''}><summary>Цели после изменений <small></small></summary><div class="replan-goal-list"></div><p class="forecast-meta replan-goal-note">Взносы после даты цели не учитываются.</p></details>
+      <details class="replan-goals" ${matchMedia('(min-width: 760px)').matches?'open':''}><summary>Цели после изменений <small></small></summary><div class="replan-goal-list"></div><p class="forecast-meta replan-goal-note">Остаток проверяется к сроку цели, оплаты — на каждую дату графика. Только будущие операции из плана.</p></details>
       <details class="replan-breakdown"><summary>Изменения по спринтам <small></small></summary><div></div></details>
       <div class="replan-warnings" hidden></div></section></div>
     <div class="replan-footer"><p class="pots-error" role="alert"></p>
@@ -96,31 +97,40 @@ export function openReplanDialog(dialog,base,year,commit){
     try{
       proposal=replanForecast(plan,goals,{from:fields.from.value,to:fields.to.value,half:Number(fields.half.value),source:source(),
         mode:mode==='delta'?fields.direction.value:mode,value:Number(fields.change.value||0),unit:unit(),destinations:dest,cancelPayments:fields.cancelPayments.checked,year});
-      const p=proposal;
+      const p=proposal, paymentRisk=p.goals.some(g=>g.firstRisk);
       const diffValues=p.changes.map(c=>c.after);
       if(diffValues.length)find('.replan-source-summary').innerHTML=`<span>Взнос: было → станет</span><b>${sample} → ${Math.min(...diffValues)===Math.max(...diffValues)?rub(diffValues[0]):rub(Math.min(...diffValues))+' – '+rub(Math.max(...diffValues))}</b>`;
-      find('.replan-summary').innerHTML=`<div class="replan-summary-card"><small>${p.added&&!p.released?'Дополнительные взносы':'Освободится в выбранном периоде'}</small><strong>${rub(p.released||p.added)}</strong><p class="forecast-meta">Изменится спринтов: ${p.changes.length}</p>
+      find('.replan-summary').innerHTML=`<div class="replan-summary-card"><small>${p.added&&!p.released?'Дополнительные взносы':paymentRisk?'Сократятся взносы в периоде':'Освободится в выбранном периоде'}</small><strong>${rub(p.released||p.added)}</strong><p class="forecast-meta">Изменится спринтов: ${p.changes.length}</p>
         <details class="replan-distribution" ${distributionOpen?'open':''}><summary>Распределение за период <small></small></summary>${p.totals.filter(t=>t.amount).map(t=>soft(choiceName(t.id),signed(t.amount))).join('')}
-        ${p.unallocated?soft('Свободный остаток',signed(p.unallocated)):''}
+        ${p.unallocated?soft(paymentRisk?'Не распределено':'Свободный остаток',signed(p.unallocated)):''}
         ${p.added&&p.released?soft('Дополнительные взносы',rub(p.added)):''}
         ${p.cancelledPayments.length?soft('Отменённые будущие оплаты',String(p.cancelledPayments.length)):''}</details></div>`;
       const distributed=unit()==='percent'?fmt.format(p.released?items.reduce((a,d)=>a+d.percent,0):0)+'%':rub(p.allocated);
-      find('.replan-distributed').innerHTML=`<div class="replan-line"><span>Распределено ${esc(distributed)}</span><b>${rub(p.unallocated)} свободно</b></div>`;
+      find('.replan-distributed').innerHTML=`<div class="replan-line"><span>Распределено ${esc(distributed)}</span><b>${rub(p.unallocated)} ${paymentRisk?'не распределено':'свободно'}</b></div>`;
       find('.replan-destinations').querySelectorAll('[data-share-example]').forEach((el,i)=>{
         const vals=p.changes.filter(c=>c.released>0).map(c=>c.parts[i]??0);
         el.textContent=!vals.length?'':Math.min(...vals)===Math.max(...vals)?signed(vals[0]) : signed(Math.min(...vals))+' – '+signed(Math.max(...vals));
       });
-      const confirmed=p.goals.filter(g=>!g.past&&!g.partial&&g.reached).length;
-      const assessed=p.goals.filter(g=>!g.past&&!g.partial).length;
-      find('.replan-goals summary small').textContent=assessed?`${confirmed} из ${assessed} по плану`:'';
+      const expanded=new Set([...find('.replan-goal-list').querySelectorAll('details[open]')].map(el=>el.dataset.goalPayments));
+      const assessed=p.goals.filter(g=>g.firstRisk||!g.past&&!g.partial);
+      const confirmed=assessed.filter(g=>g.reached).length;
+      find('.replan-goals > summary small').textContent=p.goals.length?`${confirmed} из ${p.goals.length} по плану`:'';
       find('.replan-goal-list').innerHTML=p.goals.length?p.goals.map(g=>{
-        const progress=Math.min(100,g.after/g.target*100);
-        const status=g.past?'Срок до прогноза':g.partial?'До конца горизонта':g.reached?'✓ Успеваем':g.targetBy?'Цель достигалась ранее':'Не хватает '+rub(g.shortfall);
-        return `<div class="replan-goal"><div class="replan-line"><b>${esc(g.title)}</b><small class="${g.past||g.partial?'':g.reached?'replan-ok':'replan-warn'}">${esc(status)}</small></div>
-          <small>${rub(g.target)} · ${g.past?'текущий остаток · срок '+date(g.due):g.due&&!g.partial?'до '+date(g.due):'прогноз на '+date(g.cutoff)}${g.partial&&g.due?' · срок '+date(g.due):''}</small>
-          <div class="replan-line replan-goal-amounts"><span>${rub(g.before)} →</span><b>${rub(g.after)}</b></div>
-          <progress class="${g.reached?'':'replan-progress-partial'}" value="${progress}" max="100" aria-label="План достижения: ${esc(g.title)}"></progress></div>`;
-      }).join(''):'<p class="forecast-meta">У кубышек нет заданных целевых сумм.</p>';
+        const risk=g.firstRisk,byPayments=g.mode==='payments';
+        const status=risk?'Риск оплаты':g.noSchedule?(g.previousPayments?'График оплат отменён':'Нет запланированных оплат'):byPayments?(g.payments.length===1?'✓ Оплата обеспечена':`✓ ${g.payments.length} из ${g.payments.length} оплат обеспечены`):
+          g.past?'Срок до прогноза':g.partial?'До конца горизонта':g.reached?'✓ Успеваем':g.targetBy?'Цель достигалась ранее':'Не хватает '+rub(g.shortfall);
+        const color=risk?'replan-warn':g.past||g.partial?'':g.reached?'replan-ok':'replan-warn';
+        const progress=g.target?Math.max(0,Math.min(100,g.after/g.target*100)):0;
+        const riskBox=risk?`<div class="replan-payment-risk"><div class="replan-line"><b>${date(risk.date)} · не хватает</b><b class="replan-warn">${rub(risk.deficit)}</b></div>
+          ${soft('Оплата',rub(risk.amount))}${soft('Доступно к оплате',rub(risk.available))}${g.endDeficit?soft('Дефицит к '+date(g.paymentHorizon),rub(g.endDeficit)):''}</div>`:'';
+        const schedule=g.payments.length?`<details class="replan-payment-list" data-goal-payments="${g.id}" ${expanded.has(String(g.id))?'open':''}><summary>График оплат · ${rub(g.paymentTotal)}</summary>
+          ${g.payments.map(p=>`<div class="replan-payment-entry"><div class="replan-line"><span>${date(p.date)}</span><b>${rub(p.amount)}</b></div><small class="${p.deficit?'replan-warn':'replan-ok'}">${p.deficit?'Дефицит на дату: '+rub(p.deficit):'✓ Обеспечена по плану'}</small></div>`).join('')}
+          <p class="forecast-meta">График до ${date(g.paymentHorizon)} ${risk?'Неоплаченные суммы учтены как обязательства. ':''}Учитываются только внесённые оплаты.</p></details>`:'';
+        const balance=byPayments?`<small>Накопить и потратить · по графику</small>${risk?'':beforeAfter(g,'Остаток на '+date(g.cutoff)+': ')}`:
+          `<small>${rub(g.target)} · ${g.past?'текущий остаток · срок '+date(g.due):g.due&&!g.partial?'до '+date(g.due):'прогноз на '+date(g.cutoff)}${g.partial&&g.due?' · срок '+date(g.due):''}</small>
+          ${beforeAfter(g)}<progress class="${g.balanceReached?'':'replan-progress-partial'}" value="${progress}" max="100" aria-label="План достижения: ${esc(g.title)}"></progress>${risk&&!g.past&&!g.partial?`<small class="${g.balanceReached?'replan-ok':'replan-warn'}">${g.balanceReached?'Целевой остаток обеспечен':'До целевого остатка не хватает '+rub(g.shortfall)}</small>`:''}`;
+        return `<div class="replan-goal" data-goal-id="${g.id}"><div class="replan-line"><b>${esc(g.title)}</b><small class="${color}">${esc(status)}</small></div>${balance}${riskBox}${schedule}</div>`;
+      }).join(''):'<p class="forecast-meta">У кубышек нет заданных целей и будущих оплат.</p>';
       find('.replan-breakdown summary small').textContent=String(p.changes.length);
       find('.replan-breakdown>div').innerHTML=p.changes.map(c=>`<div class="replan-breakdown-row"><div class="replan-line"><span>${sprint(c)}</span><b>${rub(c.before)} → ${rub(c.after)}</b></div>${c.parts.map((v,i)=>v?soft(choiceName(items[i].id),signed(v)):'').join('')}${c.unallocated?soft('Свободно',signed(c.unallocated)):''}</div>`).join('')||'<p class="forecast-meta">Нет изменений.</p>';
       const warns=find('.replan-warnings');warns.hidden=!p.warnings.length;
@@ -131,7 +141,7 @@ export function openReplanDialog(dialog,base,year,commit){
     }catch(error){
       err.textContent=error.message;saveButton.disabled=true;
       find('.replan-summary').innerHTML='<p class="forecast-meta">Проверьте параметры распределения.</p>';
-      find('.replan-goal-list').innerHTML='';find('.replan-goals summary small').textContent='';
+      find('.replan-goal-list').innerHTML='';find('.replan-goals > summary small').textContent='';
       find('.replan-breakdown>div').innerHTML='';find('.replan-breakdown summary small').textContent='';
       find('.replan-warnings').hidden=true;find('.replan-risk').hidden=true;find('.replan-distributed').textContent='';
       find('.replan-destinations').querySelectorAll('[data-share-example]').forEach(el=>el.textContent='');

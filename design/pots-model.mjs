@@ -7,7 +7,7 @@ const rubles = cents => cents / 100;
 
 export function createPots(seed) {
   const goals = seed.map((goal, i) => ({ id: i + 1, title: goal.title, target: cents(goal.target ?? 0),
-    due: goal.due ?? '', opening: cents(goal.balance ?? 0), adjustments: [] }));
+    due: goal.due ?? '', goal_mode:goal.goal_mode??'balance', opening: cents(goal.balance ?? 0), adjustments: [] }));
   const periods = new Map(), payments = new Map();
   const lines = id => periods.get(id) ?? new Map();
   const line = (period, id) => lines(period).get(id) ?? { plan: 0, actual: 0 };
@@ -52,19 +52,21 @@ export function createPots(seed) {
     payments.delete(entry);
   }
   return {
-    list: () => goals.map(g => ({ id:g.id, title:g.title, target:rubles(g.target), due:g.due, balance:rubles(balance(g)) })),
+    list: () => goals.map(g => ({ id:g.id, title:g.title, target:rubles(g.target), due:g.due, balance:rubles(balance(g)),...(g.goal_mode==='payments'&&{goal_mode:'payments'}) })),
     saveGoal(id, values) {
       const goal = pot(id), title = values.title.trim().slice(0, 60), due = values.due || '';
       if (!title) throw new Error('Введите название кубышки.');
       if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) throw new Error('Укажите корректный срок.');
       const target = cents(values.target), corrected = cents(values.balance);
       const delta = corrected - balance(goal);
-      Object.assign(goal,{title,target,due});
+      const goal_mode=values.goal_mode??goal.goal_mode;
+      if(!['balance','payments'].includes(goal_mode))throw new Error('Проверьте тип цели.');
+      Object.assign(goal,{title,target,due,goal_mode});
       if (delta) goal.adjustments.push({ amount:delta, period:values.period });
     },
-    addGoal(title) {
+    addGoal(title,values={}) {
       if (!title.trim()) throw new Error('Введите название кубышки.');
-      goals.push({id:goals.length+1,title:title.trim().slice(0,60),target:0,due:'',opening:0,adjustments:[]});
+      goals.push({id:goals.length+1,title:title.trim().slice(0,60),target:cents(values.target??0),due:values.due??'',goal_mode:values.goal_mode??'balance',opening:0,adjustments:[]});
     },
     allocations, setAllocations,
     copyPlan(from,to) {

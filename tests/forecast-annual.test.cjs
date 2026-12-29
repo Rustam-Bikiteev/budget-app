@@ -312,7 +312,12 @@ test('seeded forecast agrees with the full timeline reference',async()=>{
      for(const c of s.contributions)c.amount=rnd(180)/10;
      s.payments=Array.from({length:4},()=>({id:rnd(8)+1,date:rnd(2)?s.start:s.end,amount:rnd(250)/10}));
    }
-   hash.update(JSON.stringify(forecast(plan,goals)));
+   // Coverage metadata is additive. Preserve the reference for ALL existing
+   // values, rather than replacing the golden hash after an unrelated feature.
+   const result=forecast(plan,goals);
+   for(const row of result.rows)for(const payment of row.paymentResults){delete payment.available;delete payment.deficit;}
+   for(const g of result.goals){delete g.committedBalance;delete g.committedAtDeadline;}
+   hash.update(JSON.stringify(result));
  }
  assert.equal(hash.digest('hex'),'69a66bad9326dbf4a042235a419be26dd0e979b58862daf1377d320cfbde60fd');
 });

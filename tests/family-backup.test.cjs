@@ -20,7 +20,7 @@ test('private backup round-trips an isolated family and rejects tampering',async
   await db.query("INSERT INTO public.entries(household_id,month_id,type,category,name,planned,actual) SELECT household_id,id,'planned','general','Test',100,20 FROM public.months");
   await db.query('INSERT INTO budget_dot_read.binding(household_id) VALUES($1)',[family]);
   await db.query("INSERT INTO budget_pots_private.cutovers(household_id,cutoff) VALUES($1,'2026-12-10')",[family]);
-  await db.query("INSERT INTO budget_pots_private.goals(household_id,id,title,balance,target) VALUES($1,1,'Pot',44,200)",[family]);
+  await db.query("INSERT INTO budget_pots_private.goals(household_id,id,title,balance,target,goal_mode) VALUES($1,1,'Pot',44,200,'balance'),($1,2,'Pay',55,200,'payments')",[family]);
   const oldDigest=randomBytes(32).toString('hex');
   const issue=(target,digest,id)=>target.query(`INSERT INTO budget_forecast_private.keys
     (digest,household_id,user_id,expires_at) VALUES($1,$2,$3,now()+interval '10 minutes')`,[digest,family,id]);
@@ -42,6 +42,8 @@ test('private backup round-trips an isolated family and rejects tampering',async
   const snapshot=(await db.query(query())).rows[0].backup;
   assert.equal(snapshot.tables['public.months'].length,1);
   assert.equal(snapshot.tables['budget_pots_private.goals'][0].balance,44);
+  assert.equal(snapshot.tables['budget_pots_private.goals'][0].goal_mode,'balance');
+  assert.equal(snapshot.tables['budget_pots_private.goals'][1].goal_mode,'payments');
   assert.ok(tables.every(t=>!/keys|auth\.|invites/.test(t)));
   assert.ok(invite.token && !JSON.stringify(snapshot).includes(invite.token));
   const old=structuredClone(snapshot);
@@ -53,10 +55,13 @@ test('private backup round-trips an isolated family and rejects tampering',async
   assert.ok(!JSON.stringify(snapshot).includes(oldDigest));
   const beforeClosure=unseal(bytes,key);
   for(const row of beforeClosure.tables['public.months'])for(const field of ['carry_in','carry_out','closed_at','closed_revision'])delete row[field];
+  delete beforeClosure.tables['budget_pots_private.goals'][0].goal_mode;
   const counts=await verify(beforeClosure,async (restored,member)=>{
     assert.notEqual(member,user);
     const value=async(sql,...args)=>(await restored.query(sql,args)).rows[0].v;
     assert.equal(await value('SELECT household_id v FROM budget_dot_read.binding'),family);
+    assert.equal(await value('SELECT goal_mode v FROM budget_pots_private.goals WHERE id=1'),'balance');
+    assert.equal(await value('SELECT goal_mode v FROM budget_pots_private.goals WHERE id=2'),'payments');
     assert.equal(await value("SELECT nextval('entries_id_seq')::int v"),2);
     assert.equal(await value("SELECT nextval('backlog_id_seq')::int v"),2);
     const digest=randomBytes(32).toString('hex');

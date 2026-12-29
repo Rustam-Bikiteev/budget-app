@@ -167,7 +167,7 @@ export function installSprintLinks({state,storage,refresh,flash}) {
         const caption=goalCaption(p);
         return `<div class="linked-pot-row"><button type="button" class="lilac-plan-tile linked-pot" data-pot="${p.id}" aria-label="Открыть кубышку: ${esc(p.title)}">
           <span><strong>${esc(p.title)}</strong><b>${money(p.balance)}</b></span>
-          ${p.target>0?`<progress value="${Math.min(p.target,p.balance)}" max="${p.target}" aria-label="Цель ${esc(p.title)}"></progress>`:''}
+          ${p.target>0&&p.goal_mode!=='payments'?`<progress value="${Math.min(p.target,p.balance)}" max="${p.target}" aria-label="Цель ${esc(p.title)}"></progress>`:''}
           ${p.plan>0||caption?`<small class="forecast-meta linked-pot-meta">
             ${p.plan>0?`<span class="linked-pot-sprint">Спринт: ${completed(p)?money(p.actual)+' <span class="pots-status done" aria-label="План взноса выполнен">✓</span>':`${money(p.actual).replace(/\s*₽$/u,'')} / ${money(p.plan)}`}</span>`:''}
             ${caption?`<span>${esc(caption)}</span>`:''}</small>`:''}
@@ -260,6 +260,7 @@ export function installSprintLinks({state,storage,refresh,flash}) {
       if(submit.disabled||storage.getContext().generation!==epoch||state.monthId!==month)return;
       const data=transfer?{from:Number(form.elements.from.value),to:Number(form.elements.to.value),amount:Number(form.elements.sum.value)}:
         {title:form.elements.title.value.trim(),target:Number(form.elements.target.value)||null,due:form.elements.due.value||null};
+      if(!transfer&&form.elements.goal_mode.value==='payments')data.goal_mode='payments';
       if(!transfer&&Number(form.elements.opening.value))data.opening_balance=Number(form.elements.opening.value);
       if(transfer&&(data.from===data.to||data.amount<=0)){hint.textContent='Выберите разные кубышки и укажите сумму.';return;}
       submit.disabled=true;
@@ -353,6 +354,7 @@ export function installSprintLinks({state,storage,refresh,flash}) {
       const target=readAmount('target');
       if(!valid(target)){hint.textContent='Проверьте целевую сумму.';return;}
       const data={id:pot.id,title:form.elements.title.value.trim(),target:target||null,due:form.elements.due.value||null};
+      if(form.elements.goal_mode.value==='payments'||pot.goal_mode==='payments')data.goal_mode=form.elements.goal_mode.value;
       write(()=>storage.writePotGoal('edit',data),'Цель сохранена');
     };
     const openingPreview=form.querySelector('[data-opening-preview]');

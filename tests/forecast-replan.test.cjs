@@ -74,3 +74,59 @@ test('a reduced existing shortage is not presented as a new warning',async()=>{
   const r=run({from:plan[0].start,to:plan[0].start,mode:'set',value:2000,destinations:[]});
   assert.equal(r.warnings.length,0);
 });
+
+test('payment goals use chronological obligations, not target balance or successful-payment residual',async()=>{
+  const {plan,goals,run,forecast}=await fixture();
+  // Use one funded pot, two payments on different dates, and a later transfer.
+  const g=goals[0];Object.assign(g,{balance:30000,target:285000,goal_mode:'payments'});
+  for(const s of plan){s.income[0].amount=100000;s.mandatory.amount=0;s.living.amount=0;s.contributions=[]}
+  plan[0].contributions=[{id:2,amount:60000}];plan[0].transferDate='2027-01-20';plan[0].payments=[{id:2,amount:50000,date:'2027-01-12'},{id:2,amount:40000,date:'2027-01-22'}];
+  const read=opts=>run({from:plan[0].start,to:plan[0].start,source:2,mode:'set',value:60000,destinations:[],...opts}).goals.find(g=>g.id===2);
+  let result=read();assert.equal(result.mode,'payments');assert.equal(result.reached,false);
+  assert.deepEqual(result.payments.map(p=>[p.available,p.deficit]),[[30000,20000],[40000,0]]);
+  assert.equal(result.firstRisk.date,'2027-01-12');assert.equal(result.after,0);assert.equal(result.endDeficit,0);
+  assert.equal(forecast(plan,goals).goals[0].endBalance,50000); // unpaid item is not free
+  result=read({value:40000});assert.equal(result.endDeficit,20000);
+  assert.deepEqual(result.payments.map(p=>p.deficit),[20000,20000]);
+  const changed=run({from:plan[0].start,to:plan[0].start,source:2,mode:'set',value:40000,destinations:[]});
+  assert.ok(changed.warnings.some(w=>w.date==='2027-01-22'&&w.kind==='payment'&&w.amount===20000));
+  plan[0].transferDate='2027-01-12'; // same-day deposit first, fully funded
+  result=read();assert.equal(result.reached,true);assert.equal(result.after,0);assert.equal(result.firstRisk,null);
+  result=read({cancelPayments:true});assert.equal(result.noSchedule,true);assert.equal(result.reached,false);assert.equal(result.previousPayments,2);
+  // Balance goals may also have planned expenses; reaching the target later
+  // never clears a missed obligation earlier in the year.
+  g.goal_mode='balance';g.target=1000;plan[0].transferDate='2027-01-20';plan[1].contributions=[{id:2,amount:50000}];
+  result=read();assert.equal(result.balanceReached,true);assert.equal(result.reached,false);assert.equal(result.firstRisk.deficit,20000);
+});
+test('same-day payments share funds and do not spend a forecast transfer that failed',async()=>{
+  const {plan,goals,run}=await fixture();const g=goals[0];Object.assign(g,{balance:60000,target:0,goal_mode:'payments'});
+  for(const s of plan)s.contributions=[];
+  plan[0].payments=[{id:2,amount:40000,date:plan[0].start},{id:2,amount:30000,date:plan[0].start}];
+  plan[0].contributions=[{id:2,amount:2500}];plan[0].income[0].date=plan[0].end;
+  const r=run({from:plan[0].start,to:plan[0].start,source:2,mode:'set',value:2500,destinations:[]});
+  const g2=r.goals.find(g=>g.id===2);assert.equal(g2.firstRisk.deficit,10000);assert.equal(g2.firstRisk.available,20000);assert.equal(g2.endDeficit,10000);
+});
+test('payment assessment includes the transition payment after Dec 31, year-end balance remains dated',async()=>{
+  const {plan,goals,run}=await fixture();const g=goals[0];Object.assign(g,{balance:7000,target:0,goal_mode:'payments'});
+  plan.at(-1).payments=[{id:2,amount:100000,date:plan.at(-1).end}];
+  const r=run({destinations:[]});const assessment=r.goals.find(g=>g.id===2);
+  assert.equal(assessment.cutoff,'2027-12-31');assert.equal(assessment.after,7000);
+  assert.equal(assessment.firstRisk.date,'2028-01-09');assert.equal(assessment.endDeficit,93000);assert.equal(assessment.reached,false);
+});
+
+test('five-payment treatment example: successful zero/low balance is not a failed savings target',async()=>{
+  const {plan,goals,run}=await fixture();Object.assign(goals[0],{balance:91600,target:285000,goal_mode:'payments'});
+  const deposits=[29500,25500,53500,49500,53500,49500,5000,0,0];
+  const payments=[0,53100,0,0,52000,150000,0,20000,46000];
+  for(const [i,s] of plan.entries()){
+    s.income[0].amount=100000;s.mandatory.amount=0;s.living.amount=0;
+    s.contributions=deposits[i]?[{id:2,amount:deposits[i]}]:[];s.payment=null;
+    s.payments=payments[i]?[{id:2,amount:payments[i],date:s.end}]:[];
+  }
+  const normal=run({from:plan[2].start,to:plan[4].start,source:2,mode:'decrease',value:0,destinations:[]}).goals.find(g=>g.id===2);
+  assert.equal(normal.paymentTotal,321100);assert.equal(normal.reached,true);assert.equal(normal.after,36500);
+  const change=run({from:plan[2].start,to:plan[4].start,source:2,mode:'decrease',value:35000,destinations:[]});
+  const risk=change.goals.find(g=>g.id===2);
+  assert.equal(change.released,105000);assert.equal(risk.firstRisk.date,'2027-04-09');assert.equal(risk.firstRisk.deficit,7500);
+  assert.equal(risk.firstRisk.available,142500);assert.equal(risk.endDeficit,68500);assert.equal(risk.reached,false);
+});

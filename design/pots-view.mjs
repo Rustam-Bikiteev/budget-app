@@ -29,7 +29,7 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
   const forecast=installForecastView({panel:forecastPanel,request:forecastRequest,afterApply:loadAll,flash});
 
   function card(p) {
-    const progress = p.target ? Math.min(100, 100*p.balance/p.target) : null;
+    const progress = p.target&&p.goal_mode!=='payments' ? Math.min(100, 100*p.balance/p.target) : null;
     const caption=goalCaption(p);
     return `<button class="pots-card" type="button" data-goal="${p.id}" aria-label="Открыть кубышку: ${enc(p.title)}">
       <span class="pots-card-head"><strong>${enc(p.title)}</strong><b>${rup(p.balance)}</b></span>
@@ -128,7 +128,7 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
     const {form,refresh}=sheet(p.title,`
       ${goalFields(p)}
       <label>Остаток${currency('balance',p.balance,'Фактический остаток')}</label>`,
-      f=>model.saveGoal(id,{title:f.get('title'),balance:f.get('balance')??p.balance,target:f.get('target'),due:f.get('due'),period:state.monthId}));
+      f=>model.saveGoal(id,{title:f.get('title'),balance:f.get('balance')??p.balance,target:f.get('target'),due:f.get('due'),goal_mode:f.get('goal_mode'),period:state.monthId}));
     bindGoalClear(form,refresh);
   }
   function editAllocations() {
@@ -157,8 +157,10 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
     if (!button) return;
     if (button.dataset.goal) openGoal(Number(button.dataset.goal));
     if (button.dataset.action==='allocate') editAllocations();
-    if (button.dataset.action==='add')
-      sheet('Новая кубышка','<label>Название <input name="title" maxlength="60" required></label>',f=>model.addGoal(f.get('title')));
+    if (button.dataset.action==='add'){
+      const {form,refresh}=sheet('Новая кубышка',goalFields(),f=>model.addGoal(f.get('title'),{target:f.get('target'),due:f.get('due'),goal_mode:f.get('goal_mode')}));
+      bindGoalClear(form,refresh);
+    }
   });
   return {render,summary};
 }

@@ -23,7 +23,7 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]])test(`bu
   await expect(dialog.locator('.replan-summary-card')).toContainText(/144\s000/);
   await expect(dialog.locator('.replan-summary-card')).toContainText(/96\s000/);
   await expect(dialog.locator('.replan-distributed')).toContainText('100%');
-  if(width<760)await dialog.locator('.replan-goals summary').click();
+  if(width<760)await dialog.locator('.replan-goals > summary').click();
   await expect(dialog.locator('.replan-goal-list')).toContainText('Подушка');
   await expect(dialog.locator('.replan-goal-list')).toContainText('Отпуск');
   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
@@ -106,4 +106,39 @@ for(const failing of ['draft','apply'])test(`bulk conflict at ${failing} reconci
   expect(calls.filter(c=>c[0]!=='GET').map(c=>c[1].split('/').pop())).toEqual(failing==='draft'?['draft']:['draft','apply']);
   expect(calls.at(-1)[0]).toBe('GET');
   expect((await page.evaluate(()=>window.replanFlashes)).at(-1)).toContain('не подтвержден');
+});
+
+for(const [theme,width] of [['ember',390],['lilac',1440]])test(`payment goal type, schedule coverage and first shortfall (${theme})`,async({page})=>{
+  await page.setViewportSize({width,height:844});
+  await page.goto('/design/preview.html?pots=1&annual=1&theme='+theme);
+  await page.locator('#pots-home').click();
+  await page.locator('.forecast-goal-disclosure>summary').click();
+  const card=page.getByRole('button',{name:'Открыть кубышку: Стоматология'});
+  const balance=await page.locator('#pots-total').innerText();
+  await card.click();await page.getByRole('button',{name:'Настройки',exact:true}).click();
+  await expect(page.getByLabel('Тип цели')).toHaveCSS('font-size','16px');
+  await page.getByLabel('Тип цели').selectOption('payments');
+  await expect(page.getByText('Целевая сумма (справочно)',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await expect(card).toContainText('По графику оплат');
+  await expect(card.locator('progress')).toHaveCount(0);
+  await expect(page.locator('#pots-total')).toHaveText(balance);
+  await page.getByRole('button',{name:'Перепланировать'}).click();
+  const dialog=page.getByRole('dialog',{name:'Перепланировать'});
+  if(width<760)await dialog.locator('.replan-goals > summary').click();
+  const dental=dialog.locator('.replan-goal').filter({hasText:'Стоматология'});
+  await expect(dental).toContainText('Накопить и потратить');
+  await expect(dental.locator('progress')).toHaveCount(0);
+  await expect(dental.locator('.replan-payment-list')).toContainText('График оплат');
+  await dental.locator('.replan-payment-list summary').click();
+  await expect(dental.locator('.replan-payment-entry').first()).toBeVisible();
+  await dialog.getByLabel('Кубышка для перепланирования').selectOption({label:'Стоматология'});
+  await expect(dental).toContainText('Риск оплаты');
+  await expect(dental.locator('.replan-payment-risk')).toContainText('не хватает');
+  await expect(dialog.locator('.replan-distributed')).toContainText('не распределено');
+  await expect(dental.locator('.replan-payment-entry').first()).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Применить изменения'})).toBeDisabled();
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await dialog.getByRole('button',{name:'Отмена',exact:true}).click();
+  await expect(page.locator('#pots-total')).toHaveText(balance);
 });

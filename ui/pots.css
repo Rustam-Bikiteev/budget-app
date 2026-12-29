@@ -263,3 +263,20 @@ html[data-lilac-page=savings]:has(.forecast-periods):not(:has(.forecast-goal-dis
   .replan-distribution>summary{font-size:.85rem}
   .replan-actions{position:sticky;bottom:0;background:var(--surface);padding:10px 0 4px;z-index:1;border-top:1px solid var(--border)}
 }
+
+/* Goal payment detail stays collapsed; only the first cash gap is prominent. */
+.replan-payment-risk{border:1px solid var(--border);border-radius:9px;padding:8px;display:grid;gap:4px;font-size:.81rem}
+.replan-payment-risk .replan-line{align-items:baseline}
+.replan-payment-risk .replan-line:first-child b{font-size:.87rem}
+.replan-payment-risk .replan-line span,.replan-payment-entry span{color:var(--muted)}
+.replan-dialog details.replan-payment-list{margin:2px 0 0;padding:2px 0 0;font-size:.81rem;color:var(--muted)}
+.replan-payment-list summary{cursor:pointer;min-height:32px;display:flex;align-items:center;gap:6px;justify-content:space-between}
+.replan-payment-list summary::after{content:"▾";flex-shrink:0}
+.replan-payment-list[open] summary::after{content:"▴"}
+.replan-payment-list .forecast-meta{font-size:.76rem;line-height:1.35}
+.replan-payment-entry{border-top:1px solid var(--border);padding:6px 0;text-align:right}
+.replan-payment-entry b{color:var(--text)}
+.replan-goal-amounts span{min-width:0;overflow-wrap:anywhere}
+.replan-payment-risk .replan-line b:last-child{white-space:nowrap}
+/* Native selects remain legible and avoid the mobile <16px focus zoom. */
+.pots-dialog select[name=goal_mode],#linked-funding-dialog select[name=goal_mode]{width:100%;min-height:44px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:16px}

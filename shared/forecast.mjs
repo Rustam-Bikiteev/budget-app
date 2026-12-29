@@ -25,10 +25,11 @@ export function parseForecastInputs(data,{requireBaseline=false}={}) {
   const clean=goals.map(goal=>{
     if (!forecastObject(goal) || !Number.isSafeInteger(goal.id) || goal.id<1 || seen.has(goal.id) ||
         typeof goal.title!=='string' || !forecastMoney(goal.balance) || !forecastMoney(goal.target) ||
+        !(goal.goal_mode===undefined||['balance','payments'].includes(goal.goal_mode)) ||
         !(goal.due==null || typeof goal.due==='string' && /^(?:\d{4}-\d{2}-\d{2})?$/.test(goal.due)))
       throw forecastUnavailable();
     seen.add(goal.id);
-    return {id:goal.id,title:goal.title,balance:goal.balance,target:goal.target,due:goal.due??''};
+    return {id:goal.id,title:goal.title,balance:goal.balance,target:goal.target,due:goal.due??'',...(goal.goal_mode==='payments'&&{goal_mode:'payments'})};
   });
   return {after:{year:after.year,month:after.month,half:after.half},goals:clean,baseline,legacyPlans,horizonCount,history};
 }
@@ -68,15 +69,19 @@ export const paymentsFor=s=>Array.isArray(s.payments)?s.payments:(s.payment?[s.p
 // and envelope payments on the same day. Do not silently fund a missed transfer.
 export function forecast(plan, pots) {
   const values = new Map(pots.map(p=>[p.id,p.balance]));
+  // A missed payment still reserves money in the assessment. The ordinary
+  // projected ledger keeps its existing successful-payment semantics.
+  const commitments = new Map(values);
   const start = plan[0]?.start, end = plan.at(-1)?.end;
   const deadlines = new Map(pots.filter(p=>p.due).map(p=>[p.id,{
     due:p.due>=start && p.due<=end ? p.due : null,
-    target:p.target, balance:p.balance, targetBy:null
+    target:p.target, balance:p.balance, committed:p.balance, targetBy:null
   }]));
   function observe(id,date) {
     const goal=deadlines.get(id);
     if(!goal || (goal.due && date>goal.due))return;
     goal.balance=values.get(id);
+    goal.committed=commitments.get(id);
     if(goal.targetBy===null && goal.target>0 && goal.balance>=goal.target)goal.targetBy=date;
   }
   let first=true;
@@ -103,13 +108,17 @@ export function forecast(plan, pots) {
         else {
           cash=money(cash-e.amount);contributed=money(contributed+e.amount);
           values.set(e.id,money(values.get(e.id)+e.amount));
+          commitments.set(e.id,money(commitments.get(e.id)+e.amount));
         }
       }
       if(e.kind==='payment') {
         const covered=values.get(e.id)>=e.amount;
         if(!covered)warnings.push({kind:e.kind,date:e.date,amount:money(e.amount-values.get(e.id)),requested:e.amount,id:e.id});
         else {values.set(e.id,money(values.get(e.id)-e.amount));paid=money(paid+e.amount);}
-        paymentResults.push({id:e.id,date:e.date,amount:e.amount,paid:covered?e.amount:0});
+        const available=Math.max(0,commitments.get(e.id));
+        commitments.set(e.id,money(commitments.get(e.id)-e.amount));
+        const deficit=Math.max(0,-commitments.get(e.id));
+        paymentResults.push({id:e.id,date:e.date,amount:e.amount,paid:covered?e.amount:0,available,deficit});
       }
       minCash = Math.min(minCash,cash);
       // Even an unrelated first event observes already-funded goals, after that event.
@@ -124,6 +133,7 @@ export function forecast(plan, pots) {
   return {start,end,rows,goals:pots.map(p=>{
     const goal=deadlines.get(p.id);
     return {...p,endBalance:values.get(p.id),atDeadline:goal?.due?goal.balance:null,
+      committedBalance:commitments.get(p.id),committedAtDeadline:goal?.due?goal.committed:null,
       targetBy:goal?.targetBy??null};
   })};
 }
@@ -219,7 +229,7 @@ export function annualSources(skeleton,record,goals){
       if(!source)continue;
       result[year][half]={start:source.start,income:source.income.map(r=>r.amount),
         mandatory:source.mandatory.amount,living:source.living.amount,
-        contributions:source.contributions.filter(c=>c.amount>0&&goals.some(g=>g.id===c.id&&(!g.target||g.balance<g.target)&&(!g.due||g.due>=year+'-01-01')))};
+        contributions:source.contributions.filter(c=>c.amount>0&&goals.some(g=>g.id===c.id&&(g.goal_mode==='payments'||(!g.target||g.balance<g.target)&&(!g.due||g.due>=year+'-01-01'))))};
     }
   }
   return result;

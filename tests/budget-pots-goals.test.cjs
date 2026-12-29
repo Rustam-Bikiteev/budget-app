@@ -29,7 +29,7 @@ test('goal metadata and exact, idempotent family-scoped pot transfers leave actu
   await sql("INSERT INTO public.entries(household_id,month_id,type,category,name,planned,actual) VALUES($1,$2,'planned','general','Existing expense',500,225.38)",[a,aMonth]);
   for(const id of [a,b]) await asRole('service_role',()=>scalar(
     "SELECT public.budget_pots_init($1,'2020-01-10') AS value",[id]));
-  for(const name of ['api/pots/funding.sql','api/pots/contributions.sql','api/pots/goals.sql','api/pots/goals-allow-opening-edit.sql','api/pots/goal-balance.sql','api/pots/reset-opening.sql'])
+  for(const name of ['api/pots/funding.sql','api/pots/contributions.sql','api/pots/goals.sql','api/pots/goals-allow-opening-edit.sql','api/pots/goal-balance.sql','api/pots/reset-opening.sql','supabase/migrations/008_pot_goal_mode.sql'])
     await db.exec(read(name));
   const history=()=>scalar(`SELECT jsonb_build_object(
     'months',(SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM public.months m),
@@ -127,11 +127,26 @@ test('goal metadata and exact, idempotent family-scoped pot transfers leave actu
   assert.equal((await list(a))[1].balance,500);
   assert.equal((await list(a))[1].opening_balance??0,0);
   assert.deepEqual(await history(),legacy);
+  const originalGoal=(await list(a))[0], modeKey=randomUUID(), modeData={id:1,goal_mode:'payments'};
+  const modeReceipt=await member(a,'edit',modeData,modeKey);
+  assert.deepEqual(modeReceipt,{goal:{...originalGoal,goal_mode:'payments'}});
+  assert.deepEqual(await member(a,'edit',modeData,modeKey),modeReceipt);
+  assert.deepEqual(await member(a,'edit',{...modeData,goal_mode:'balance'},modeKey),{error:'request_mismatch'});
+  assert.deepEqual(await member(a,'edit',{id:1,goal_mode:'other'}),{error:'invalid_payload'});
+  assert.deepEqual(await member(a,'edit',{id:1,goal_mode:null}),{error:'invalid_payload'});
+  assert.equal((await member(a,'edit',{id:1,title:'Новая стоматология'})).goal.goal_mode,'payments');
+  assert.equal((await list(a))[0].goal_mode,'payments');
+  assert.equal((await member(a,'edit',{id:1,goal_mode:'balance'})).goal.goal_mode,undefined);
+  assert.equal((await list(a))[0].balance,originalGoal.balance);
+  assert.deepEqual(await history(),legacy);
   await pickUser(bob);
+  assert.deepEqual(await member(a,'edit',modeData),{error:'not_member'});
   assert.deepEqual(await member(a,'transfer',move,request),{error:'not_member'});
   assert.equal((await list(b))[0].balance,5100);
   assert.equal((await member(b,'create',{title:'Отдельная цель'},createKey)).goal.id,2);
-  const seeded=await member(b,'create',{title:'Уже накоплено',opening_balance:1234.56});
+  const seeded=await member(b,'create',{title:'Уже накоплено',opening_balance:1234.56,goal_mode:'payments'});
+  assert.equal(seeded.goal.goal_mode,'payments');
+  assert.equal((await list(b)).at(-1).goal_mode,'payments');
   assert.equal(seeded.goal.balance,1234.56);
   assert.equal(seeded.goal.opening_balance,1234.56);
   assert.deepEqual(await member(b,'create',{title:'Ошибка',opening_balance:-1}),{error:'invalid_amount'});

@@ -16,7 +16,8 @@ function warningDiff(before,after){
   // (largest first), so an improved shortage never looks like a new one.
   const collect=result=>{
     const groups=new Map();
-    for(const row of result.rows)for(const w of row.warnings){
+    for(const row of result.rows)for(const w of [...row.warnings.filter(w=>w.kind!=='payment'),
+      ...row.paymentResults.filter(p=>p.deficit>0).map(p=>({kind:'payment',id:p.id,date:p.date,amount:p.deficit,requested:p.amount}))]){
       const key=keyOf(w);
       if(!groups.has(key))groups.set(key,[]);
       groups.get(key).push(w);
@@ -44,24 +45,36 @@ function proportional(total,weights){
 function compareGoals(plan,proposed,goals,year){
   const first=plan[0].start,last=plan.at(-1).end,yearEnd=year+'-12-31';
   const limit=yearEnd<last?yearEnd:last;
-  // The shared simulator observes the balance on the actual cutoff date,
-  // even when a period spans New Year or a payment occurs on that day.
-  const rows=goals.filter(g=>g.target>0).map(g=>{
-    const past=!!g.due&&g.due<first, late=!!g.due&&g.due>last;
-    const cutoff=past?first:g.due&&!late?g.due:late?last:limit;
-    return {goal:g,cutoff,past,late,partial:!g.due&&limit<yearEnd};
+  const hasPayments=new Set([...plan,...proposed].flatMap(s=>paymentsFor(s).map(p=>p.id)));
+  const rows=goals.filter(g=>g.target>0||g.goal_mode==='payments'||hasPayments.has(g.id)).map(g=>{
+    const mode=g.goal_mode==='payments'||!g.target?'payments':'balance';
+    const past=mode==='balance'&&!!g.due&&g.due<first, late=mode==='balance'&&!!g.due&&g.due>last;
+    const cutoff=mode==='payments'?limit:past?first:g.due&&!late?g.due:late?last:limit;
+    return {goal:g,mode,cutoff,past,late,partial:mode==='balance'&&!g.due&&limit<yearEnd};
   });
   const cuts=new Map(rows.map(r=>[r.goal.id,r.cutoff]));
   const projected=goals.map(g=>({...g,due:cuts.get(g.id)??g.due}));
   const beforeResult=forecast(plan,projected),afterResult=forecast(proposed,projected);
-  const old=new Map(beforeResult.goals.map(g=>[g.id,g]));
-  const next=new Map(afterResult.goals.map(g=>[g.id,g]));
-  const assessment=rows.map(({goal,cutoff,past,late,partial})=>{
-    const read=g=>past?g.balance:g.atDeadline??g.endBalance;
-    const before=read(old.get(goal.id)),after=read(next.get(goal.id));
-    return {id:goal.id,title:goal.title,target:goal.target,due:goal.due,cutoff,past,partial:late||partial,
-      before,after,shortfall:rub(Math.max(0,cents(goal.target)-cents(after))),reached:after>=goal.target,
-      targetBy:past?null:goal.balance>=goal.target?first:next.get(goal.id).targetBy};
+  function index(result){
+    const byId=new Map(result.goals.map(g=>[g.id,{goal:g,payments:[]} ]));
+    for(const row of result.rows)for(const p of row.paymentResults)byId.get(p.id).payments.push(p);
+    return byId;
+  }
+  const old=index(beforeResult),next=index(afterResult);
+  const assessment=rows.map(({goal,mode,cutoff,past,late,partial})=>{
+    const a=old.get(goal.id),b=next.get(goal.id);
+    const read=g=>past?g.balance:g.committedAtDeadline??g.committedBalance;
+    const before=read(a.goal),after=read(b.goal);
+    const payments=b.payments,firstRisk=payments.find(p=>p.deficit>0)??null;
+    const noSchedule=mode==='payments'&&!payments.length;
+    const shortfall=mode==='balance'?rub(Math.max(0,cents(goal.target)-cents(after))):0;
+    const balanceReached=mode==='balance'&&after>=goal.target;
+    return {id:goal.id,title:goal.title,target:goal.target,due:goal.due,mode,cutoff,past,partial:late||partial||noSchedule,
+      before,after,shortfall,balanceReached,reached:!firstRisk&&(mode==='payments'?!!payments.length:balanceReached),
+      targetBy:past?null:goal.balance>=goal.target?first:b.goal.targetBy,
+      payments,firstRisk,noSchedule,previousPayments:a.payments.length,
+      paymentTotal:rub(payments.reduce((sum,p)=>sum+cents(p.amount),0)),
+      endDeficit:Math.max(0,-b.goal.committedBalance),paymentHorizon:last};
   });
   return {beforeResult,afterResult,assessment};
 }

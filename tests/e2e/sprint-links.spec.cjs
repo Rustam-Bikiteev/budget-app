@@ -48,15 +48,16 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   const rect=await settings.boundingBox();
   expect(Math.abs(rect.x+rect.width/2-195)).toBeLessThan(3);
   await settings.getByLabel('Название').fill('Зубы');
+  await settings.getByLabel('Тип цели').selectOption('payments');
   await page.evaluate(({house})=>{
     const f=window.cloudTest, pot=f.potFunding[house][1].pots[0];
-    pot.title='Зубы';
+    pot.title='Зубы';pot.goal_mode='payments';
     f.replies.push({name:'budget_pots_goal_write',data:{goal:pot}});
   },{house});
   await settings.getByRole('button',{name:'Сохранить цель',exact:true}).click();
   await expect(page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true})).toContainText(/4\s500/);
   const rename=await page.evaluate(()=>window.cloudTest.fixture.calls.find(c=>c.rpc==='budget_pots_goal_write'));
-  expect(rename.args).toMatchObject({p_house:house,p_action:'edit',p_data:{id:1,title:'Зубы'}});
+  expect(rename.args).toMatchObject({p_house:house,p_action:'edit',p_data:{id:1,title:'Зубы',goal_mode:'payments'}});
   await page.locator('.lilac-bottom-nav [data-page=home]').click();
   await page.locator('#month-label').click();
   await page.getByRole('button',{name:'Следующий спринт',exact:true}).click();

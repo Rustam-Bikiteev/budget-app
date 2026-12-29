@@ -59,6 +59,9 @@ async function verify(snapshot, inspect){
       // Pre-closure archives predate these four nullable columns.
       if(table==='public.months')for(const row of rows)for(const key of ['carry_in','carry_out','closed_at','closed_revision'])
         if(!Object.hasOwn(row,key))row[key]=null;
+      // Older archives used balance tracking implicitly. Never overwrite an explicit mode.
+      if(table==='budget_pots_private.goals')for(const row of rows)
+        if(!Object.hasOwn(row,'goal_mode'))row.goal_mode='balance';
       if(table==='public.household_members'||table==='budget_private.requests'){
         for(const row of rows){
           if(!identities.has(row.user_id)){

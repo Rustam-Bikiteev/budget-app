@@ -166,3 +166,18 @@ grep -q revision_conflict "$work/closure-a-error" "$work/closure-b-error"
 test "$(sql -c "SELECT sum(carry_in)||'|'||sum(carry_out)||'|'||count(closed_at) FROM months WHERE household_id='00000000-0000-0000-0000-000000000030'")" = '100|100|1'
 test "$(sql -c "SELECT count(*) FROM budget_private.requests WHERE operation='close_sprint'")" = 1
 echo 'Concurrent sprint closure: transfer committed exactly once'
+
+# Additive metadata migration must leave the preceding family snapshot and balances intact.
+old_goals=$(sql -c "SELECT budget_pots_private.goals_for('00000000-0000-0000-0000-000000000010')")
+sql -f supabase/migrations/008_pot_goal_mode.sql
+test "$(sql -c "SELECT budget_pots_private.goals_for('00000000-0000-0000-0000-000000000010')")" = "$old_goals"
+mode=$(sql <<'SQL'
+SET ROLE authenticated;
+SET request.jwt.claims='{"sub":"00000000-0000-0000-0000-000000000001"}';
+SELECT budget_pots_goal_write('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000099','edit','{"id":1,"goal_mode":"payments"}')#>>'{goal,goal_mode}';
+SELECT budget_member_forecast_read('00000000-0000-0000-0000-000000000010')#>>'{inputs,goals,0,goal_mode}';
+SQL
+)
+test "$mode" = 'payments
+payments'
+echo 'Goal mode metadata, membership and forecast read passed'
