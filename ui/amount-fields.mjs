@@ -44,7 +44,7 @@ export function prepareAmounts(dialog, title) {
 
 const goalDate = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
 export function goalCaption(goal) {
-  if(goal.goal_mode==='payments')return 'По графику оплат';
+  if(goal.goal_mode==='payments')return 'По графику оплат'+(goal.target>0?' · цель '+rubles.format(goal.target)+' ₽':'');
   const title=goal.target>0?'Цель: '+rubles.format(goal.target)+' ₽':'';
   const date=goal.due?'до '+goalDate.format(new Date(goal.due+'T12:00:00')):'';
   return [title,date].filter(Boolean).join(' · ');
@@ -69,8 +69,8 @@ export function bindGoalClear(form,refresh) {
   if(mode){
     const update=()=>{
       const payments=mode.value==='payments';
-      caption.textContent=payments?'Целевая сумма (справочно)':'Целевая сумма';
-      note.textContent=payments?'Проверяем каждую оплату по графику. Целевая сумма и срок справочные.':'Проверяем остаток на дату цели.';
+      caption.textContent=payments?'Общая сумма цели':'Целевая сумма';
+      note.textContent=payments?'Оплаты из кубышки и остаток идут в общую цель. Сроки оплат проверяются отдельно.':'Проверяем остаток на дату цели.';
     };
     mode.addEventListener('change',update);update();
   }

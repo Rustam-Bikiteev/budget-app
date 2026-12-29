@@ -280,3 +280,11 @@ html[data-lilac-page=savings]:has(.forecast-periods):not(:has(.forecast-goal-dis
 .replan-payment-risk .replan-line b:last-child{white-space:nowrap}
 /* Native selects remain legible and avoid the mobile <16px focus zoom. */
 .pots-dialog select[name=goal_mode],#linked-funding-dialog select[name=goal_mode]{width:100%;min-height:44px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:16px}
+/* One independent cursor, same compact column on phone and desktop. */
+.replan-goal-cursor{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px;margin:9px 0}
+.replan-goal-cursor [data-now]{min-height:44px;padding:5px 10px;border:1px solid var(--border);border-radius:8px;font-size:.86rem}
+.replan-goal-cursor [data-now][aria-pressed=true]{background:var(--blue-light);font-weight:700;color:var(--text)}
+.replan-goal-cursor select{width:100%;min-width:0;min-height:44px;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:16px}
+.replan-metric>span,.replan-metric b small{color:var(--muted);font-weight:400}
+.replan-metric-primary{padding-top:2px}
+.replan-metric-primary>span{color:var(--text)}

@@ -13,7 +13,7 @@ const forecastUnavailable = () => new Error('invalid_forecast_payload');
 export function parseForecastInputs(data,{requireBaseline=false}={}) {
   if (data?.error === 'pots_not_initialized')
     throw Object.assign(new Error(),{status:409,code:'pots_not_initialized'});
-  const {after,goals,baseline,legacyPlans=[],horizonCount,history=[]}=data??{};
+  const {after,goals,baseline,legacyPlans=[],horizonCount,history=[],paymentActuals}=data??{};
   if (!forecastObject(after) || !Number.isInteger(after.year) || after.year<1900 || after.year>9998 ||
       !Number.isInteger(after.month) || after.month<1 || after.month>12 || ![1,2].includes(after.half) ||
       !Array.isArray(legacyPlans)||legacyPlans.length>(horizonCount??6)||
@@ -31,7 +31,16 @@ export function parseForecastInputs(data,{requireBaseline=false}={}) {
     seen.add(goal.id);
     return {id:goal.id,title:goal.title,balance:goal.balance,target:goal.target,due:goal.due??'',...(goal.goal_mode==='payments'&&{goal_mode:'payments'})};
   });
-  return {after:{year:after.year,month:after.month,half:after.half},goals:clean,baseline,legacyPlans,horizonCount,history};
+  if(paymentActuals!==undefined){
+    const paidIds=new Set();
+    if(!Array.isArray(paymentActuals))throw forecastUnavailable();
+    for(const p of paymentActuals){
+      if(!forecastObject(p)||!seen.has(p.id)||paidIds.has(p.id)||!forecastMoney(p.amount))throw forecastUnavailable();
+      paidIds.add(p.id);
+    }
+  }
+  return {after:{year:after.year,month:after.month,half:after.half},goals:clean,baseline,legacyPlans,horizonCount,history,
+    ...(paymentActuals!==undefined&&{paymentActuals:paymentActuals.map(({id,amount})=>({id,amount}))})};
 }
 export function parseForecastRecord(value) {
   if (!forecastObject(value)||!Number.isSafeInteger(value.revision)||value.revision<0||
@@ -40,12 +49,13 @@ export function parseForecastRecord(value) {
   return {revision:value.revision,active:value.active,draft:value.draft,...(value.rolling&&{rolling:value.rolling})};
 }
 export function forecastSnapshot(inputs,rawRecord) {
-  const {after,goals,legacyPlans,horizonCount,history}=parseForecastInputs(inputs);
+  const {after,goals,legacyPlans,horizonCount,history,paymentActuals}=parseForecastInputs(inputs);
   const record=parseForecastRecord(rawRecord);
   const skeleton=emptyForecast(after,goals,legacyPlans,horizonCount??6);
   const view=rollingForecast(skeleton,record,goals,legacyPlans,{annual:!!horizonCount}),last=record.draft??record.active;
   return {revision:record.revision,...view,goals,rolling:record.rolling??null,
     result:forecast(view.draft??view.active,goals),
+    ...(paymentActuals!==undefined&&{paymentActuals}),
     ...(horizonCount?{calendar:{after,history,...(inputs.historyYear && {historyYear:inputs.historyYear,years:inputs.historyYears})},annualSources:annualSources(skeleton,record,goals)}:{}),
     windowChanged:!!(last&&last[0]?.start!==skeleton[0].start)};
 }

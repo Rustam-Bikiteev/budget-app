@@ -221,7 +221,7 @@ test('annual member and server reports follow each household independently of th
  for(const name of migrations.slice(upgrade))await db.exec(read(name));
  for(const [i,id] of houses.entries()){
    await db.exec('SET ROLE service_role');
-   if(!i)assert.deepEqual(await server(id),prior);
+   if(!i){const {paymentActuals,...rest}=await server(id);assert.deepEqual(rest,prior);assert.deepEqual(paymentActuals,[{id:1,amount:30}]);}
    assert.equal((await personal()).period.income,1000);
    const {history}=await server(id);
    assert.equal(history.length,1);
@@ -241,6 +241,7 @@ test('annual member and server reports follow each household independently of th
    assert.equal(response.status,200);
    const snapshot=await response.json();
    assert.deepEqual(snapshot.calendar.history,history);
+   assert.deepEqual(snapshot.paymentActuals,[{id:1,amount:30+i}]);
    const report=forecastReportModel(snapshot,2027);
    assert.deepEqual([report.actualContributed,report.actualPaid],[100+i,30+i]);
    await db.exec('RESET ROLE');
@@ -266,11 +267,13 @@ test('annual member and server reports follow each household independently of th
  assert.deepEqual(current.historyYears,[2027,2028]);
  assert.equal(current.historyYear,2028);
  assert.deepEqual(current.history.map(r=>r.incomeActual),[123]);
+ assert.deepEqual(current.paymentActuals,[{id:1,amount:31}]);
  await db.exec(`SET request.headers='{"x-budget-year":"2027"}'`);
  await assert.rejects(member(houses[0]),/not_member/);
  const old=(await member(houses[1])).inputs;
  assert.deepEqual(old.history.map(r=>[r.incomeActual,r.incomePlan]),[[1001,901]]);
  assert.deepEqual(old.after,current.after);
+ assert.deepEqual(old.paymentActuals,current.paymentActuals);
  await db.exec('RESET ROLE; RESET request.headers');
  const {emptyForecast}=await import('../shared/forecast.mjs');
  const plan=emptyForecast(current.after,current.goals,[],current.horizonCount);
@@ -290,7 +293,12 @@ test('annual member and server reports follow each household independently of th
  await db.query('INSERT INTO budget_forecast_private.receipts VALUES($1,$2,$3,$4)',
    [houses[1],legacy,JSON.stringify(request),JSON.stringify(saved)]);
  assert.deepEqual(await store('receipt',request,legacy),{record:saved});
- await db.exec('RESET ROLE; SET ROLE anon');
+ await db.exec('RESET ROLE');
+ // Cancellation/reversal removes its linked actual expense from the aggregate, not another household's.
+ await db.query('DELETE FROM budget_pots_private.fundings WHERE household_id=$1',[houses[1]]);
+ assert.deepEqual((await server(houses[1])).paymentActuals,[]);
+ assert.deepEqual((await server(houses[0])).paymentActuals,[{id:1,amount:30}]);
+ await db.exec('SET ROLE anon');
  await assert.rejects(server(houses[0]),{code:'42501'});
  await assert.rejects(member(houses[1]),{code:'42501'});
  await assert.rejects(personal(),{code:'42501'});

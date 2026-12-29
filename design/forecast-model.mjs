@@ -25,12 +25,12 @@ export function seedForecast(after, pots, count=6) {
   });
 }
 
-export function createForecastApi({seed, pots, planStamp, onApply, after=null, halves={}, calendar=null}) {
+export function createForecastApi({seed, pots, paymentActuals, planStamp, onApply, after=null, halves={}, calendar=null}) {
   let active=clone(seed), working=null, revision=0, rolling={revision:0,halves:clone(halves)};
   const skeleton=()=>after?emptyForecast(after,pots(),[],calendar?annualHorizon(after):6):active;
   const snapshot=()=>{
     const goals=pots(), record={active,draft:working?.plan??null,rolling}, rows=skeleton(), view=rollingForecast(rows,record,goals,[],{annual:!!calendar});
-    return {revision,...view,goals,rolling:clone(rolling),result:forecast(view.draft??view.active,goals),...(calendar?{calendar:{after,history:calendar.history??[]},annualSources:annualSources(rows,record,goals)}:{})};
+    return {revision,...view,goals,...(paymentActuals&&{paymentActuals:paymentActuals()}),rolling:clone(rolling),result:forecast(view.draft??view.active,goals),...(calendar?{calendar:{after,history:calendar.history??[]},annualSources:annualSources(rows,record,goals)}:{})};
   };
   return async request => {
     try {

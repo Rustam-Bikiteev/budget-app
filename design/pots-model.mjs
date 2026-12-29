@@ -79,6 +79,7 @@ export function createPots(seed) {
         funding:rubles(outflows().filter(r=>r.period===period).reduce((s,r)=>s+r.amount,0)) };
     },
     debit, adjustExpense, isFunded: id => payments.has(id),
+    paymentActuals: () => goals.map(g=>({id:g.id,amount:rubles(outflows().filter(p=>p.goal===g.id).reduce((s,p)=>s+p.amount,0))})),
     history(id) {
       const g = pot(id);
       return [

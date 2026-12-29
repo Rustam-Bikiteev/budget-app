@@ -130,3 +130,32 @@ test('five-payment treatment example: successful zero/low balance is not a faile
   assert.equal(change.released,105000);assert.equal(risk.firstRisk.date,'2027-04-09');assert.equal(risk.firstRisk.deficit,7500);
   assert.equal(risk.firstRisk.available,142500);assert.equal(risk.endDeficit,68500);assert.equal(risk.reached,false);
 });
+
+test('independent sprint cursor uses actual linked payments and projected executed payments only',async()=>{
+  const {plan,goals,run}=await fixture();
+  Object.assign(goals[0],{balance:91600,target:350000,goal_mode:'payments'});
+  const deposits=[29500,25500,53500,49500,53500,49500,5000,0,0];
+  const payments=[0,53100,0,0,52000,150000,0,20000,46000];
+  for(const [i,s] of plan.entries()){
+    s.income[0].amount=100000;s.mandatory.amount=0;s.living.amount=0;
+    s.contributions=deposits[i]?[{id:2,amount:deposits[i]}]:[];
+    s.payments=payments[i]?[{id:2,amount:payments[i],date:s.end}]:[];
+  }
+  const opts={from:plan[2].start,to:plan[4].start,source:2,mode:'decrease',value:0,destinations:[],paymentActuals:[{id:2,amount:10000}]};
+  const get=asOf=>run({...opts,asOf}).goals.find(g=>g.id===2).progress;
+  let p=get('now');assert.deepEqual([p.after.paid,p.after.balance,p.after.remaining],[10000,91600,248400]);
+  p=get(plan[0].end);assert.deepEqual([p.after.paid,p.after.balance,p.after.remaining],[10000,121100,218900]);
+  p=get(plan[1].end);assert.deepEqual([p.after.paid,p.after.balance,p.after.remaining],[63100,93500,193400]);
+  p=get(plan[8].end);assert.deepEqual([p.after.paid,p.after.balance,p.after.remaining],[331100,36500,0]);
+  assert.equal(p.after.payments.length,5);
+  const old=run({...opts,asOf:plan[8].end,paymentActuals:undefined}).goals.find(g=>g.id===2).progress;
+  assert.equal(old.after.paid,null);assert.equal(old.after.remaining,null);
+  const partial=run({...opts,value:35000,asOf:plan[0].end});
+  assert.equal(partial.goals.find(g=>g.id===2).progress.laterRisk.date,'2027-04-09');
+  assert.ok(partial.warnings.some(w=>w.date==='2027-04-09'));
+  const missed=run({...opts,value:35000,asOf:plan[8].end}).goals.find(g=>g.id===2).progress;
+  assert.equal(missed.after.firstRisk.date,'2027-04-09');
+  assert.ok(missed.after.unpaid>0);
+  assert.equal(missed.after.paid,10000+missed.after.forecastPaid);
+  assert.throws(()=>get('2027-01-23'),/Выберите спринт/);
+});

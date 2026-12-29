@@ -118,7 +118,7 @@ for(const [theme,width] of [['ember',390],['lilac',1440]])test(`payment goal typ
   await card.click();await page.getByRole('button',{name:'Настройки',exact:true}).click();
   await expect(page.getByLabel('Тип цели')).toHaveCSS('font-size','16px');
   await page.getByLabel('Тип цели').selectOption('payments');
-  await expect(page.getByText('Целевая сумма (справочно)',{exact:true})).toBeVisible();
+  await expect(page.getByText('Общая сумма цели',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Сохранить',exact:true}).click();
   await expect(card).toContainText('По графику оплат');
   await expect(card.locator('progress')).toHaveCount(0);
@@ -130,6 +130,19 @@ for(const [theme,width] of [['ember',390],['lilac',1440]])test(`payment goal typ
   await expect(dental).toContainText('Накопить и потратить');
   await expect(dental.locator('progress')).toHaveCount(0);
   await expect(dental.locator('.replan-payment-list')).toContainText('График оплат');
+  const select=dialog.getByLabel('Прогноз на конец спринта');
+  await expect(select).toHaveCSS('font-size','16px');
+  await expect(dental).toContainText('Оплачено к дате');
+  await dialog.getByRole('button',{name:'Сейчас',exact:true}).click();
+  await expect(dental).toContainText('Уже оплачено');
+  await expect(dental).toContainText(/58\s000/);
+  await expect(dental.locator('.replan-payment-list')).toHaveCount(0);
+  await select.selectOption('2027-01-24');
+  await expect(dental).toContainText('Оплачено к дате');
+  await expect(dental.locator('.replan-payment-list')).toContainText('График оплат');
+  await select.selectOption({index:await select.locator('option').count()-1});
+  await expect(dental.locator('.replan-payment-list')).toContainText('График оплат');
+
   await dental.locator('.replan-payment-list summary').click();
   await expect(dental.locator('.replan-payment-entry').first()).toBeVisible();
   await dialog.getByLabel('Кубышка для перепланирования').selectOption({label:'Стоматология'});

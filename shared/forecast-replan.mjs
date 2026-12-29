@@ -78,7 +78,26 @@ function compareGoals(plan,proposed,goals,year){
   });
   return {beforeResult,afterResult,assessment};
 }
-export function replanForecast(plan,goals,{from,to,half=0,source,mode,value=0,unit='percent',destinations=[],cancelPayments=false,year}){
+// A read-only cursor through the same simulation; it never limits the
+// proposed plan or the full-horizon warning/confirmation check.
+export function goalProgress(goal,assessment,beforeResult,afterResult,asOf,actuals){
+  const now=asOf==='now',actual=actuals===undefined?null:actuals.find(p=>p.id===goal.id)?.amount??0;
+  const snapshot=result=>{
+    const rows=now?[]:result.rows.filter(r=>r.end<=asOf);
+    const balance=rows.at(-1)?.balances[goal.id]??goal.balance;
+    const payments=rows.flatMap(r=>r.paymentResults.filter(p=>p.id===goal.id));
+    const forecastPaid=rub(payments.reduce((sum,p)=>sum+cents(p.paid),0));
+    const paid=actual===null?null:rub(cents(actual)+cents(forecastPaid));
+    const spentMode=assessment.mode==='payments';
+    const remaining=!goal.target||spentMode&&paid===null?null:rub(Math.max(0,cents(goal.target)-cents(balance)-(spentMode?cents(paid):0)));
+    const unpaid=rub(payments.reduce((sum,p)=>sum+cents(p.amount)-cents(p.paid),0));
+    return {balance,paid,forecastPaid,remaining,unpaid,payments,firstRisk:payments.find(p=>p.deficit>0)??null,
+      deficit:Math.max(0,rub(cents(unpaid)-cents(balance)))};
+  };
+  return {asOf,actual,now,before:snapshot(beforeResult),after:snapshot(afterResult),
+    laterRisk:!now&&assessment.firstRisk?.date>asOf?assessment.firstRisk:null};
+}
+export function replanForecast(plan,goals,{from,to,half=0,source,mode,value=0,unit='percent',destinations=[],cancelPayments=false,year,asOf,paymentActuals}){
   if(!Array.isArray(plan)||!plan.length||!Number.isInteger(year)||!plan.some(s=>s.start===from&&s.year===year)||!plan.some(s=>s.start===to&&s.year===year)||from>to||
      ![0,1,2].includes(half)||!['stop','set','decrease','increase'].includes(mode)||!['percent','rubles'].includes(unit))
     fail('Выберите корректный период и действие.');
@@ -132,6 +151,11 @@ export function replanForecast(plan,goals,{from,to,half=0,source,mode,value=0,un
   });
   const normalized=normalizeForecast(proposed,plan,goals);
   const {beforeResult,afterResult,assessment}=compareGoals(plan,normalized,goals,year);
+  if(asOf!==undefined){
+    if(asOf!=='now'&&!plan.some(s=>s.end===asOf))fail('Выберите спринт прогноза.');
+    const byId=new Map(goals.map(g=>[g.id,g]));
+    for(const a of assessment)a.progress=goalProgress(byId.get(a.id),a,beforeResult,afterResult,asOf,paymentActuals);
+  }
   return {plan:normalized,changes,released:rub(released),allocated:rub(allocated),unallocated:rub(released-allocated),added:rub(added),
     totals:totals.map(t=>({...t,amount:rub(t.amount)})),payments,
     cancelledPayments:cancelPayments?payments:[],warnings:warningDiff(beforeResult,afterResult),goals:assessment};

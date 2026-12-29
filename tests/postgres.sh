@@ -181,3 +181,11 @@ SQL
 test "$mode" = 'payments
 payments'
 echo 'Goal mode metadata, membership and forecast read passed'
+
+# A new read-only aggregate must not change old baselines or authorize direct reads.
+old_inputs=$(sql -c "SELECT budget_forecast_private.inputs('00000000-0000-0000-0000-000000000010')")
+sql -f supabase/migrations/009_goal_payment_progress.sql
+test "$(sql -c "SELECT budget_forecast_private.inputs('00000000-0000-0000-0000-000000000010')-'paymentActuals'")" = "$old_inputs"
+test "$(sql -c "SELECT has_function_privilege('authenticated','budget_pots_private.payment_actuals(uuid)','execute')")" = f
+test "$(sql -c "SELECT public.budget_forecast_inputs('00000000-0000-0000-0000-000000000010')?'paymentActuals'")" = t
+echo 'Actual pot payment progress aggregate preserves baseline and authorization'

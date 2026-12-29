@@ -168,7 +168,7 @@ if (demoPots) {
     document.documentElement.hasAttribute('data-portable-rolling');
   const template=half=>({income:[165000,half===1?49000:45000],mandatory:34000,living:100000,
     contributions:demoPots.list().filter(p=>p.title==='Подушка').map(p=>({id:p.id,amount:15000}))});
-  forecastRequest=createForecastApi({seed,pots:demoPots.list,planStamp,onApply:applyPlan,
+  forecastRequest=createForecastApi({seed,pots:demoPots.list,paymentActuals:demoPots.paymentActuals,planStamp,onApply:applyPlan,
     ...(annual?{after:demoPeriod,calendar:{history:[]},halves:{1:template(1),2:template(2)}}:rolled?{after:finance.shiftPeriod(demoPeriod,1),halves:{1:template(1),2:template(2)}}:{})});
 }
 function init(){return loadAll();}

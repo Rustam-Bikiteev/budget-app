@@ -43,6 +43,7 @@ async function setup() {
       if (fixture.revokeAtInputs) people.get(userToken).house=null;
       return Response.json({after:{year:2026,month:12,half:1},baseline:fixture.baseline,
         ...(fixture.annual?{horizonCount:25,history:[]}:{}),
+        ...(fixture.paymentActuals?{paymentActuals:body.p_house===house?[{id:1,amount:1234.56}]:[]}:{}),
         goals:[{id:1,title:body.p_house===house?'Отпуск':'Чужая цель',balance:22_000,target:120_000,due:null}]});
     }
     assert.equal(url.pathname,'/rest/v1/rpc/budget_forecast_store');
@@ -210,4 +211,12 @@ test('signed-in member opens the published 25-row calendar, saves and replays an
   assert.equal((await call('POST',apply,applyRequest)).status,200);
   plans.set(house,{revision:12,active:[...plan,plan[0]],draft:null});
   assert.equal((await call('GET',read)).status,502);
+});
+
+test('Edge read forwards linked-payment total without inventing a missing actual',async()=>{
+  const {call,fixture,other}=await setup();
+  assert.equal((await (await call('GET',read)).json()).paymentActuals,undefined);
+  fixture.paymentActuals=true;
+  assert.deepEqual((await (await call('GET',read)).json()).paymentActuals,[{id:1,amount:1234.56}]);
+  assert.deepEqual((await (await call('GET',read,{token:otherToken,household:other})).json()).paymentActuals,[]);
 });

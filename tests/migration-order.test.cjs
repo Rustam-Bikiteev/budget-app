@@ -21,6 +21,7 @@ test('canonical migration sequence upgrades a fresh database through the current
     'budget_forecast_private.inputs(uuid)',
     'budget_forecast_private.annual_history(uuid,date)',
     'budget_pots_private.history_facts(uuid,date)',
+    'budget_pots_private.payment_actuals(uuid)',
     'public.budget_is_member(uuid)',
     'auth.uid()',
     'public.budget_member_sprint_links(uuid,date,bigint)',
@@ -61,11 +62,15 @@ test('canonical migration sequence upgrades a fresh database through the current
   await db.query("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:member})]);
   const inputs=async()=>(await db.query('SELECT public.budget_member_forecast_read($1) v',[house])).rows[0].v.inputs;
   const before=await inputs();assert.equal(before.goals[0].goal_mode,undefined);
+  assert.deepEqual(before.paymentActuals,[]);
+  await assert.rejects(db.query('SELECT budget_pots_private.payment_actuals($1)',[house]),{code:'42501'});
   const edited=(await db.query("SELECT public.budget_pots_goal_write($1,'00000000-0000-0000-0000-000000000099','edit','{\"id\":1,\"goal_mode\":\"payments\"}') v",[house])).rows[0].v;
   assert.equal(edited.goal.goal_mode,'payments');
   const after=await inputs();assert.deepEqual(after.goals[0],{...before.goals[0],goal_mode:'payments'});
   const {parseForecastInputs}=await import('../shared/forecast.mjs');
   assert.equal(parseForecastInputs(after).goals[0].goal_mode,'payments');
   assert.throws(()=>parseForecastInputs({...after,goals:[{...after.goals[0],goal_mode:'invalid'}]}));
+  assert.throws(()=>parseForecastInputs({...after,paymentActuals:[{id:2,amount:10}]}));
+  assert.throws(()=>parseForecastInputs({...after,paymentActuals:[{id:1,amount:10},{id:1,amount:0}]}));
   await db.exec('RESET ROLE');
 });
