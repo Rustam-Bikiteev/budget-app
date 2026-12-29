@@ -66,6 +66,9 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   await forecast.locator('summary').click();
   await expect(forecast).toContainText(/25\s000/);
   await expect(forecast).toContainText(/1\s500/);
+  await expect(forecast).toContainText('Плановый доход');
+  await expect(forecast).toContainText('Взносы по плану');
+  await expect(forecast).not.toContainText('Поступления');
   await expect(page.getByRole('button',{name:'Добавить трату',exact:true})).toBeDisabled();
   await page.locator('#month-label').click();
   await page.getByRole('button',{name:'Предыдущий спринт',exact:true}).click();
@@ -384,3 +387,46 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     }
   });
 }
+
+test('future sprint summary and savings rows are plan-only; current pot balance stays explicitly factual',async({page})=>{
+  const current=initialPeriod(businessDate(new Date()),'cloud'),next=shiftPeriod(current,1);
+  const bounds=periodRange(next.year,next.month,next.half);
+  const household={id:house,name:'Test',role:'owner',revision:1,settings:{categories:[{id:'general',name:'Общие',color:'#64748b',default:true}]},members:[{user_id:user,role:'owner'}]};
+  const projection={revision:2,periodStart:date(bounds.start),periodEnd:date(bounds.end),
+    plannedIncome:25000,mandatoryPlan:7000,livingPlan:10000,potTargets:[{id:1,amount:1500}],paymentForecast:null};
+  const pots=[{id:1,title:'Цель',balance:4500,target:50000}];
+  const config={households:[household],details:{[house]:household},session:{user:{id:user,email:'tester@example.invalid'}},
+    tables:{months:[{id:1,...current,income:10000,saved:0,household_id:house,revision:1},{id:2,...next,income:77000,saved:0,household_id:house,revision:1}],entries:[],backlog:[]},
+    forecasts:{[house]:{[projection.periodStart]:projection}},
+    contributions:{[house]:{1:{actual:0,contributions:[]},2:{actual:0,plan:[{id:1,amount:200}],contributions:[],can_batch:false}}},
+    potFunding:{[house]:{1:{pots,funding:0,fundings:[]},2:{pots,funding:0,fundings:[]}}}};
+  await page.route('**/vendor/supabase-js/*/supabase.js',route=>route.fulfill({contentType:'text/javascript',body:`window.supabase={createClient(){return (${cloudSdkFixture.toString()})(${postgrestFixture.toString()},${JSON.stringify(config)})}};`}));
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  await expect(page.locator('#month-label')).toBeVisible();
+  await page.locator('#month-label').click();
+  await page.getByRole('button',{name:'Следующий спринт',exact:true}).click();
+  const forecast=page.locator('#linked-sprint-plan');
+  await expect(forecast).toContainText('План спринта');
+  await forecast.locator('summary').click();
+  await expect(forecast).toContainText(/25\s000/);
+  await expect(forecast).toContainText(/1\s500/);
+  await expect(forecast).not.toContainText(/77\s000/);
+  await page.locator('.lilac-bottom-nav [data-page=savings]').click();
+  const disclosure=page.locator('.forecast-goal-disclosure');
+  await disclosure.locator('summary').first().click();
+  await expect(disclosure).toContainText('Остатки ниже — факт');
+  const currentBalance=disclosure.getByRole('button',{name:'Открыть кубышку: Цель'});
+  await expect(currentBalance).toContainText(/4\s500/);
+  await expect(currentBalance).toContainText(/План спринта:\s*1\s500/);
+  await expect(disclosure.locator('.forecast-summary-current')).toContainText(/25\s000/);
+  await disclosure.locator('.linked-sprint-contributions > summary').click();
+  await expect(disclosure.locator('.linked-sprint-contributions th')).toHaveText(['Кубышка','План','Цель']);
+  await expect(disclosure.locator('.linked-sprint-contributions')).not.toContainText('Факт');
+  await currentBalance.click();
+  const pot=page.getByRole('dialog',{name:'Цель'});
+  await expect(pot).toContainText('Накоплено сейчас');
+  await expect(pot.locator('.linked-pot-section').first()).toContainText(/1\s500/);
+  await expect(pot.getByRole('button',{name:'Внести',exact:true})).toHaveCount(0);
+  await expect(pot.locator('.linked-pot-section').first()).not.toContainText('Факт');
+});

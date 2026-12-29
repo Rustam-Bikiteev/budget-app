@@ -10,6 +10,7 @@ const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const sum=values=>Math.round(values.reduce((a,b)=>a+Number(b||0),0)*100)/100;
 const total=balances=>sum(Object.values(balances));
 const signed=n=>n>0?'+'+rub(n):n<0?'−'+rub(-n):rub(0);
+const hasActual=h=>!!h&&['incomeActual','contributionActual','paymentActual'].some(k=>h[k]!=null);
 const periodFilled=s=>s.income.some(x=>x.amount>0)||s.mandatory.amount>0||s.living.amount>0||
   s.contributions.some(x=>x.amount>0)||paymentsFor(s).some(x=>x.amount>0);
 
@@ -21,7 +22,7 @@ export function forecastReportModel(snapshot,year=null) {
   const allRows=result.rows.map((r,i)=>({...r,sprint:plan[i],total:total(r.balances)}));
   const annual=!!(snapshot.calendar&&Number.isInteger(year));
   const calendar=annual?annualRows(snapshot,year):[];
-  const history=calendar.filter(r=>r.history).map(r=>r.history);
+  const history=calendar.filter(r=>hasActual(r.history)).map(r=>r.history);
   const firstIndex=annual?allRows.findIndex(r=>Number(r.start.slice(0,4))===year):0;
   const opening=firstIndex>0?allRows[firstIndex-1].balances:null;
   const baseGoals=result.goals.map(g=>({...g,balance:opening?.[g.id]??g.balance}));
@@ -47,7 +48,7 @@ function lineChart(m,g,index,compact=false) {
   const {w,h,left,right,top,bottom}=compact?compactSize:chartSize;
   const plotW=w-left-right,plotH=h-top-bottom;
   const values=g?[g.balance,...m.rows.map(r=>r.balances[g.id]??0)]:[m.balanceNow,...m.rows.map(r=>r.total)];
-  const label=g?'Накопления: '+g.title:'Общая сумма накоплений по спринтам';
+  const label=g?'Прогноз накоплений: '+g.title:'Прогноз общей суммы накоплений по спринтам';
   const labels=[m.openingLabel==='К началу года по плану'?'Старт':'Сейчас',...m.rows.map(r=>chartLabel(r.end))];
   const step=niceStep(Math.max(...values)), max=step*4;
   const x=i=>left+plotW*i/Math.max(1,values.length-1);
@@ -60,7 +61,7 @@ function lineChart(m,g,index,compact=false) {
       ${Array.from({length:5},(_,i)=>{const n=i*step;return `<line x1="${left}" y1="${y(n)}" x2="${w-right}" y2="${y(n)}" class="grid"/><text x="${left-9}" y="${y(n)+4}" text-anchor="end" class="axis">${esc(short(n))}</text>`;}).join('')}
       <path d="${path} L${points.at(-1)[0]} ${y(0)} L${points[0][0]} ${y(0)}Z" fill="url(#area-${index})"/>
       <path d="${path}" class="line"/>
-      ${points.map(([px,py],i)=>`<circle cx="${px}" cy="${py}" r="${compact?2.5:5}" class="dot"><title>${esc(labels[i]+': '+rub(values[i]))}</title></circle>
+      ${points.map(([px,py],i)=>`<circle cx="${px}" cy="${py}" r="${compact?2.5:5}" class="dot"><title>${esc((i===0?m.openingLabel:'Прогноз к '+labels[i])+': '+rub(values[i]))}</title></circle>
         ${labelPoint(i)?`<text x="${px}" y="${Math.max(13,py-12)}" text-anchor="${i===0?'start':i===points.length-1?'end':'middle'}" class="point-label">${esc(short(values[i]))}</text>
         <text x="${px}" y="${h-14}" text-anchor="${i===0?'start':i===points.length-1?'end':'middle'}" class="axis">${esc(labels[i])}</text>`:''}`).join('')}
   </svg>`;
@@ -70,7 +71,7 @@ function flowChart(m,compact=false) {
   const plotW=w-left-right,plotH=h-top-bottom;
   const values=m.annual?m.calendar.map(row=>{
     const f=m.rows.find(r=>r.start===row.start), h=row.history;
-    return h?{start:row.start,end:row.end,contributed:h.contributionActual??0,paid:h.paymentActual??0,actual:true}:
+    return hasActual(h)?{start:row.start,end:row.end,contributed:h.contributionActual??0,paid:h.paymentActual??0,actual:true,current:row.status==='current'}:
       f??{start:row.start,end:row.end,contributed:0,paid:0,unplanned:true};
   }):m.rows;
   const max=Math.max(1,...values.flatMap(r=>[r.contributed,r.paid]));
@@ -83,39 +84,42 @@ function flowChart(m,compact=false) {
     ${m.annual?[max,-max].map(n=>`<line x1="${left}" y1="${mid-height(n)}" x2="${w-right}" y2="${mid-height(n)}" class="grid"/><text x="${left-9}" y="${mid-height(n)+4}" text-anchor="end" class="axis">${esc(short(n))}</text>`).join(''):''}
     ${values.map((r,i)=>{
       const x=left+(i+.5)*step, a=height(r.contributed), p=height(r.paid);
-      return `<rect class="inflow ${r.actual?'actual-bar':m.annual?'planned-bar':''}" x="${x-bar/2}" y="${mid-a}" width="${bar}" height="${a}" rx="5"><title>${esc(chartLabel(r.end)+' · '+(r.actual?'Факт: ':'Прогноз: ')+'Взносы '+rub(r.contributed))}</title></rect>
+      const mode=r.actual?(r.current?'Факт на сегодня: ':'Факт: '):'Прогноз: ';
+      const tickText=tick(i)?`<text x="${m.annual?x-step/2:x}" y="${h-14}" text-anchor="middle" class="axis">${esc(m.annual?new Intl.DateTimeFormat('ru-RU',{month:'short'}).format(date(r.start)):chartLabel(r.end))}</text>`:'';
+      if(r.unplanned)return tickText;
+      return `<rect class="inflow ${r.actual?'actual-bar':m.annual?'planned-bar':''}" x="${x-bar/2}" y="${mid-a}" width="${bar}" height="${a}" rx="5"><title>${esc(chartLabel(r.end)+' · '+mode+'Взносы '+rub(r.contributed))}</title></rect>
         ${r.contributed&&!compact&&values.length<=10?`<text class="point-label" x="${x}" y="${mid-a-10}" text-anchor="middle">+${esc(short(r.contributed))}</text>`:''}
-        <rect class="outflow ${r.actual?'actual-bar':m.annual?'planned-bar':''}" x="${x-bar/2}" y="${mid}" width="${bar}" height="${p}" rx="5"><title>${esc(chartLabel(r.end)+' · '+(r.actual?'Факт: ':'Прогноз: ')+'Оплаты '+rub(r.paid))}</title></rect>
+        <rect class="outflow ${r.actual?'actual-bar':m.annual?'planned-bar':''}" x="${x-bar/2}" y="${mid}" width="${bar}" height="${p}" rx="5"><title>${esc(chartLabel(r.end)+' · '+mode+'Оплаты '+rub(r.paid))}</title></rect>
         ${r.paid&&!compact&&values.length<=10?`<text class="point-label" x="${x}" y="${mid+p+17}" text-anchor="middle">−${esc(short(r.paid))}</text>`:''}
-        ${tick(i)?`<text x="${m.annual?x-step/2:x}" y="${h-14}" text-anchor="middle" class="axis">${esc(m.annual?new Intl.DateTimeFormat('ru-RU',{month:'short'}).format(date(r.start)):chartLabel(r.end))}</text>`:''}`;
+        ${tickText}`;
     }).join('')}
   </svg>`;
 }
 function savingsChart(m){
   const tabs=[null,...m.goals];
-  return `<section class="section"><div class="section-title"><h2>Динамика накоплений</h2><span class="muted">Остаток к концу каждого спринта</span></div>
+  return `<section class="section"><div class="section-title"><h2>Динамика накоплений</h2><span class="muted">Прогноз остатка к концу спринта</span></div>
     ${tabs.map((g,i)=>`<div role="tabpanel" id="chart-${i}" aria-labelledby="tab-${i}"${i?' hidden':''}>
-      <div class="chart-caption"><strong>${esc(g?.title??'Все кубышки')}</strong>${g?'<span>'+esc(m.openingLabel==='К началу года по плану'?'Начало года':'Сейчас')+' '+esc(rub(g.balance))+' · К концу '+esc(rub(m.rows.at(-1)?.balances[g.id]??g.balance))+(g.target>0?' · Цель '+esc(rub(g.target)):'')+'</span>':''}</div>
+      <div class="chart-caption"><strong>${esc(g?.title??'Все кубышки')}</strong>${g?'<span>'+esc(m.openingLabel==='К началу года по плану'?'Начало года по плану':'Сейчас (факт)')+' '+esc(rub(g.balance))+' · К концу '+esc(rub(m.rows.at(-1)?.balances[g.id]??g.balance))+(g.target>0?' · Цель '+esc(rub(g.target)):'')+'</span>':''}</div>
       <div class="plot wide-chart">${lineChart(m,g,i)}</div><div class="plot compact-chart">${lineChart(m,g,"compact-"+i,true)}</div></div>`).join('')}
     <div class="chart-tabs" role="tablist" aria-label="Кубышки">${tabs.map((g,i)=>`<button role="tab" id="tab-${i}" aria-controls="chart-${i}" aria-selected="${i===0}" tabindex="${i?-1:0}" type="button">${esc(g?.title??'Все')}</button>`).join('')}</div>
   </section>`;
 }
 function annualTable(m){
   const n=v=>v==null?'—':esc(rub(v));
-  return `<details class="section"><summary>Все 24 спринта</summary><div class="table-wrap"><table><thead><tr><th>Спринт</th><th>Статус</th><th>Взносы</th><th>Оплаты из кубышек</th><th>Накопится</th></tr></thead><tbody>
+  return `<details class="section"><summary>Все 24 спринта</summary><div class="table-wrap"><table><thead><tr><th>Спринт</th><th>Статус</th><th>Взносы</th><th>Оплаты из кубышек</th><th>Прогноз остатка</th></tr></thead><tbody>
     ${m.calendar.map(row=>{
-      const r=m.rows.find(f=>f.start===row.start), h=row.history;
-      return `<tr><th>${esc(chartLabel(row.start))} – ${esc(chartLabel(row.end))}</th><td>${h?'Факт':r?'Прогноз':'—'}</td><td>${n(h?h.contributionActual:r?.contributed)}</td><td>${n(h?h.paymentActual:r?.paid)}</td><td>${n(h?null:r?.total)}</td></tr>`;
+      const r=m.rows.find(f=>f.start===row.start), h=hasActual(row.history)?row.history:null;
+      return `<tr><th>${esc(chartLabel(row.start))} – ${esc(chartLabel(row.end))}</th><td>${h?(row.status==='current'?'Факт на сегодня':'Факт'):r?'Прогноз':row.status==='current'||row.status==='past'?'Нет факта':'Нет плана'}</td><td>${n(h?h.contributionActual:r?.contributed)}</td><td>${n(h?h.paymentActual:r?.paid)}</td><td>${n(h?null:r?.total)}</td></tr>`;
     }).join('')}</tbody></table></div></details>`;
 }
 function tables(m){
   if(!m.rows.length)return '';
   return `<details class="section"><summary>Подробные суммы по спринтам</summary>
-    <div class="table-wrap"><table><thead><tr><th>Кубышка</th><th>Сейчас</th>${m.rows.map(r=>`<th>${esc(chartLabel(r.end))}</th>`).join('')}</tr></thead>
+    <div class="table-wrap"><table><thead><tr><th>Кубышка</th><th>${esc(m.openingLabel==='К началу года по плану'?'Начало года (прогноз)':'Сейчас (факт)')}</th>${m.rows.map(r=>`<th>К ${esc(chartLabel(r.end))}</th>`).join('')}</tr></thead>
       <tbody>${m.goals.map(g=>`<tr><th>${esc(g.title)}</th><td>${esc(rub(g.balance))}</td>${m.rows.map(r=>`<td>${esc(rub(r.balances[g.id]??0))}</td>`).join('')}</tr>`).join('')}
-      <tr class="table-total"><th>Всего накопится</th><td>${esc(rub(m.balanceNow))}</td>${m.rows.map(r=>`<td>${esc(rub(r.total))}</td>`).join('')}</tr>
-      <tr><th>Взносы</th><td>—</td>${m.rows.map(r=>`<td>${esc(rub(r.contributed))}</td>`).join('')}</tr>
-      <tr><th>Оплаты из кубышек</th><td>—</td>${m.rows.map(r=>`<td>${esc(rub(r.paid))}</td>`).join('')}</tr></tbody></table></div></details>`;
+      <tr class="table-total"><th>Всего</th><td>${esc(rub(m.balanceNow))}</td>${m.rows.map(r=>`<td>${esc(rub(r.total))}</td>`).join('')}</tr>
+      <tr><th>Взносы по прогнозу</th><td>—</td>${m.rows.map(r=>`<td>${esc(rub(r.contributed))}</td>`).join('')}</tr>
+      <tr><th>Оплаты по прогнозу</th><td>—</td>${m.rows.map(r=>`<td>${esc(rub(r.paid))}</td>`).join('')}</tr></tbody></table></div></details>`;
 }
 
 export function forecastReportHtml(snapshot,theme='ember',year=null) {
@@ -149,8 +153,8 @@ export function forecastReportHtml(snapshot,theme='ember',year=null) {
   ${m.history.length?`<section class="metrics" style="margin-top:10px" aria-label="Факт"><article class="metric"><span>Взносы по факту</span><strong>+${esc(rub(m.actualContributed))}</strong></article><article class="metric"><span>Оплаты по факту</span><strong>−${esc(rub(m.actualPaid))}</strong></article></section>`:''}
   ${m.rows.length?savingsChart(m):''}
     ${m.rows.length||m.history.length?`<section class="section"><div class="section-title"><h2>Взносы и оплаты</h2><div class="legend"><span><i style="background:var(--positive)"></i>Взносы</span><span><i style="background:var(--negative)"></i>Списания</span>${m.annual?'<span>Штриховка — прогноз</span>':''}</div></div><div class="plot wide-chart ${m.annual?'annual-plot':''}">${flowChart(m)}</div><div class="plot compact-chart">${flowChart(m,true)}</div>
-      ${m.warnings.length?'<p class="notice">Некоторые операции не учтены из-за недостатка средств. Сверьте предупреждения в плане.</p>':''}</section>`:'<section class="section"><h2>Пока нет заполненных спринтов</h2><p class="muted">Заполните план в Budget, чтобы увидеть прогноз.</p></section>'}
-    <section class="section"><h2>Запланированные оплаты</h2>${m.payments.length?`<ul class="payment-list">${m.payments.map(p=>`<li><time datetime="${esc(p.date)}">${esc(chartLabel(p.date))}</time><span>${esc(p.title)}</span><b>−${esc(rub(p.amount))}${!p.paid?'<small>не учтено</small>':''}</b></li>`).join('')}</ul>`:'<p class="muted">Оплат из кубышек не запланировано.</p>'}</section>
+      ${m.warnings.length?'<p class="notice">По прогнозу не хватит средств для некоторых запланированных операций. Сверьте предупреждения в плане.</p>':''}</section>`:'<section class="section"><h2>Пока нет заполненных спринтов</h2><p class="muted">Заполните план в Budget, чтобы увидеть прогноз.</p></section>'}
+    <section class="section"><h2>Запланированные будущие оплаты</h2>${m.payments.length?`<ul class="payment-list">${m.payments.map(p=>`<li><time datetime="${esc(p.date)}">${esc(chartLabel(p.date))}</time><span>${esc(p.title)}</span><b>−${esc(rub(p.amount))}${!p.paid?'<small>не учтено</small>':''}</b></li>`).join('')}</ul>`:'<p class="muted">Оплат из кубышек не запланировано.</p>'}</section>
   ${m.annual?annualTable(m):''}
   ${tables(m)}
   </main><script>

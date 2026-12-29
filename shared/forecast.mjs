@@ -288,8 +288,8 @@ export function annualRows(snapshot,year){
   const current=after?iso(periodRange(after.year,after.month,after.half).start):'';
   return Array.from({length:24},(_,i)=>{
     const month=Math.floor(i/2)+1, half=i%2+1, span=periodRange(year,month,half);
-    const start=iso(span.start),end=iso(span.end), forecastIndex=index.get(start);
-    return {start,end,month,half,forecastIndex,history:history.get(start),
+    const start=iso(span.start),end=iso(span.end),future=start>current,forecastIndex=future?index.get(start):undefined;
+    return {start,end,month,half,forecastIndex,history:future?undefined:history.get(start),
       status:start===current?'current':start<current?'past':forecastIndex!==undefined?'future':'unplanned'};
   });
 }

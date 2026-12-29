@@ -52,3 +52,44 @@ test('report distinguishes draft, empty forecast and theme without a write',asyn
   assert.equal(forecastReportModel(snapshot).endBalance,1000);
   assert.equal(active[1].contributions[0].amount,0);
 });
+
+test('future-year report uses projected opening and ignores stale future facts; missing history is not zero fact',async()=>{
+  const {emptyForecast,forecast,annualRows}=await import('../shared/forecast.mjs');
+  const {forecastReportModel,forecastReportHtml}=await import('../ui/forecast-report.mjs');
+  const after={year:2026,month:12,half:1},goals=[{id:2,title:'Test',balance:58000,target:100000}];
+  const active=emptyForecast(after,goals,[],25);
+  active[0].income[0].amount=10000;
+  active[0].contributions[0].amount=10000;
+  active[1].income[0].amount=5000;
+  active[1].contributions[0].amount=5000;
+  active[1].payments=[{id:2,amount:3000,date:active[1].end}];
+  const snapshot={active,goals,result:forecast(active,goals),calendar:{after,history:[
+    {start:active[1].start,incomeActual:999999,contributionActual:999999,paymentActual:999999}
+  ]}};
+  const m=forecastReportModel(snapshot,2027);
+  assert.equal(m.openingLabel,'К началу года по плану');
+  assert.equal(m.balanceNow,68000);
+  assert.equal(m.endBalance,70000);
+  assert.equal(m.actualPaid,0);assert.equal(m.actualContributed,0);
+  assert.equal(annualRows(snapshot,2027)[0].history,undefined);
+  const html=forecastReportHtml(snapshot,'ember',2027);
+  assert.match(html,/Начало года \(прогноз\)/);
+  assert.match(html,/К началу года по плану: 68\s000/);
+  assert.doesNotMatch(html,/999\s999/);
+  assert.doesNotMatch(html,/Оплаты по факту/);
+  assert.match(html,/Нет плана/);
+
+  const current={year:2027,month:1,half:2},future=emptyForecast(current,goals,[],22);
+  future[0].income[0].amount=10000;future[0].contributions[0].amount=4000;
+  const ongoing={active:future,result:forecast(future,goals),calendar:{after:current,history:[
+    {start:'2027-01-10',incomePlan:10000,contributionPlan:5000}, // published, no records
+    {start:'2027-01-25',incomeActual:0,contributionActual:0,paymentActual:0},
+  ]}};
+  const m2=forecastReportModel(ongoing,2027);
+  assert.equal(m2.history.length,1);assert.equal(m2.actualContributed,0);
+  const h2=forecastReportHtml(ongoing,'ember',2027);
+  assert.match(h2,/Сейчас \(факт\)/);
+  assert.match(h2,/Нет факта/);
+  assert.match(h2,/Факт на сегодня/);
+  assert.match(h2,/Прогноз: Взносы 4\s000/);
+});

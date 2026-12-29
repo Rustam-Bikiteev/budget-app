@@ -135,8 +135,8 @@ export function openReplanDialog(dialog,base,year,commit){
       find('.replan-goals > summary small').textContent=now?'Факт':'Прогноз к '+shortDate.format(new Date(cursor+'T12:00:00'));
       find('.replan-goal-note').textContent=now
         ?'Фактические суммы. Выберите спринт, чтобы увидеть прогноз.'
-        :p.changes.length?(isBefore?'Прогноз до перепланирования.':'Предпросмотр нового плана. Изменения ещё не сохранены.')
-        : 'Прогноз по текущему плану.';
+        :p.changes.length?(isBefore?'Прогноз по исходному плану.':'Прогноз по новому плану. Ещё не сохранён.')
+        : 'Будущие суммы по действующему плану, не факт.';
       find('.replan-goal-list').innerHTML=p.goals.length?p.goals.map(g=>{
         const {before,after,actual}=g.progress,byPayments=g.mode==='payments',v=isBefore?before:after;
         const risk=v.firstRisk;
@@ -146,17 +146,17 @@ export function openReplanDialog(dialog,base,year,commit){
         const deadlineGap=deadlineKnown?Math.max(0,g.target-deadlineAmount):0;
         const status=v.remaining===0&&!risk&&!nextRisk?'replan-ok':'';
         const schedule=v.payments.length?`<details class="replan-payment-list" data-goal-payments="${g.id}" ${expanded.has(String(g.id))?'open':''}><summary>График оплат</summary>
-          ${v.payments.map(p=>`<div class="replan-payment-entry"><div class="replan-line"><span>${date(p.date)}</span><b>${rub(p.amount)}</b></div><small class="${p.deficit?'replan-warn':'replan-ok'}">${p.deficit?'Дефицит на дату: '+rub(p.deficit):'✓ Обеспечена по плану'}</small></div>`).join('')}
-          <p class="forecast-meta">Только оплаты до выбранной даты.${risk?' Пропущенный срок не отменяется последующими взносами. Остаток не уменьшен на неисполненные оплаты.':''}</p></details>`:'';
+          ${v.payments.map(p=>`<div class="replan-payment-entry"><div class="replan-line"><span>${date(p.date)}</span><b>${rub(p.amount)}</b></div><small class="${p.deficit?'replan-warn':'replan-ok'}">${p.deficit?'Дефицит на дату: '+rub(p.deficit):'✓ По прогнозу хватит'}</small></div>`).join('')}
+          <p class="forecast-meta">Запланированные оплаты до выбранной даты.${risk?' Поздние взносы не устраняют нехватку к сроку. Остаток не уменьшен на непокрытые оплаты.':''}</p></details>`:'';
         const alert=risk||nextRisk;
-        const riskBox=alert?`<div class="replan-payment-risk replan-warn"><b>${risk?'Риск оплаты':'Позже риск оплаты'} · ${shortDate.format(new Date(alert.date+'T12:00:00'))}</b><span>Не хватает ${rub(alert.deficit)}</span></div>`:'';
-        const paidLegend=(byPayments||v.totalPlanned||actual>0)?legend(now?'Уже оплачено':'Оплачено к дате',v.paid,byPayments?'paid':'excluded'):'';
-        const savedLegend=legend(byPayments?'В кубышке':now?'Накоплено':'Накопится',v.balance,'saved');
+        const riskBox=alert?`<div class="replan-payment-risk replan-warn"><b>${risk?'Риск оплаты':'Позже риск оплаты'} · ${shortDate.format(new Date(alert.date+'T12:00:00'))}</b><span>Не хватит ${rub(alert.deficit)}</span></div>`:'';
+        const paidLegend=(byPayments||v.totalPlanned||actual>0)?legend(now?'Уже оплачено':'Будет оплачено',v.paid,byPayments?'paid':'excluded'):'';
+        const savedLegend=legend(byPayments?(now?'В кубышке':'Будет в кубышке'):now?'Накоплено':'Накопится',v.balance,'saved');
         const noSchedule=byPayments&&!now&&!v.totalPlanned?(!isBefore&&before.totalPlanned?'График оплат отменён':'Нет запланированных оплат'):'';
         const overTarget=byPayments&&!now&&g.target>0&&actual!==null&&actual+v.totalPlanned>g.target?'Полный график превышает общую цель.':'';
         return `<div class="replan-goal" data-goal-id="${g.id}">
           <div class="replan-goal-head"><b>${esc(g.title)}</b><small>${g.target?'Цель '+rub(g.target):'Без суммы цели'}</small></div>
-          ${g.target?`<div class="replan-goal-primary"><span>Осталось накопить</span><strong class="${status}">${v.remaining===null?'—':rub(v.remaining)}</strong></div>`:''}
+          ${g.target?`<div class="replan-goal-primary"><span>${now?'Осталось накопить':'Останется накопить'}</span><strong class="${status}">${v.remaining===null?'—':rub(v.remaining)}</strong></div>`:''}
           ${meter(g.target,byPayments?v.paid:0,v.balance,g.title)}
           <div class="replan-goal-legend">${paidLegend}${savedLegend}</div>
           ${actual===null&&byPayments?'<small>Факт оплат недоступен. Остаток до цели не рассчитан.</small>':''}

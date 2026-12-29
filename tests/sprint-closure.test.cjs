@@ -68,12 +68,24 @@ test('PostgreSQL closure atomically resolves payments and goals, carries once, r
  await db.exec('RESET ROLE');
  await q("UPDATE public.months SET income=income+100,revision=revision+1 WHERE id=$1",[old]);
  await as(member);
+ // A read of the forecast must start from actual balances until closure.
+ const {forecastSnapshot}=await import('../shared/forecast.mjs');
+ const readForecast=async()=>{
+   const snapshot=await v("SELECT public.budget_member_forecast_read($1) v",[A]);
+   return forecastSnapshot(snapshot.inputs,snapshot.record);
+ };
+ const beforeReclose=await readForecast();
  const reclose=await close(A,{...payload,previous_revision:result.previous.revision+1,next_revision:result.month.revision,
    remaining:100,payments:{},pots:{},destination:'pot-1',confirmed_transfer:true});
  assert.equal(reclose.missing,0);assert.equal(reclose.carried,0);
  assert.equal(reclose.previous.saved,100);assert.equal(reclose.previous.carry_out,1000);
  assert.equal(reclose.month.carry_in,1000);
  assert.equal((await v("SELECT public.budget_pots_contribution_summary($1,$2) v",[A,old])).actual,100);
+ const afterReclose=await readForecast();
+ assert.equal(afterReclose.goals.find(g=>g.id===1).balance,beforeReclose.goals.find(g=>g.id===1).balance+100);
+ assert.equal(afterReclose.result.goals.find(g=>g.id===1).endBalance,beforeReclose.result.goals.find(g=>g.id===1).endBalance+100);
+ assert.deepEqual(afterReclose.active,beforeReclose.active);
+ assert.deepEqual(afterReclose.draft,beforeReclose.draft);
  // Confirming completed obligations records actuals, and excludes them from
  // the missing-expense difference before moving the residual.
  await db.exec('RESET ROLE');

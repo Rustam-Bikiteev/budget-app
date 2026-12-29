@@ -17,25 +17,27 @@ const esc = value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt
 export function sprintSummary({income,mandatory,living,planned,incomeLabel='Плановый доход'}, editable=false) {
   const free=Math.round((income-mandatory-living-planned)*100)/100;
   const metric=(title,value,key)=>`<${key?'button':'div'} class="forecast-metric${!key&&value<0?' is-deficit':''}"${key?` type="button" value="${value}" data-forecast="${key}" aria-label="Редактировать: ${title}"`:''}><span>${title}</span><b>${rub(value)}</b></${key?'button':'div'}>`;
-  return `<div class="forecast-summary${editable?'':' forecast-summary-current'}" role="group" aria-label="План спринта">${metric(incomeLabel,income,editable&&'income')}${metric('Обязательные',mandatory,editable&&'mandatory')}${metric('На жизнь',living,editable&&'living')}${metric('Взносы',planned,editable&&'pots')}${metric(free<0?'Дефицит':'Свободно',free)}</div>`;
+  return `<div class="forecast-summary${editable?'':' forecast-summary-current'}" role="group" aria-label="${incomeLabel==='Плановый доход'?'План спринта':'Сводка спринта'}">${metric(incomeLabel,income,editable&&'income')}${metric('Обязательные',mandatory,editable&&'mandatory')}${metric('На жизнь',living,editable&&'living')}${metric('Взносы',planned,editable&&'pots')}${metric(free<0?'Дефицит':'Свободно',free)}</div>`;
 }
 
 export function sprintOverview(state, planned, projection) {
-  const started=state.monthId!=null&&periodRange(state.year,state.month,state.half).start<=businessDate();
+  const future=periodRange(state.year,state.month,state.half).start>businessDate(),started=state.monthId!=null&&!future;
   if(started){
     const summary=cloudSummary(state);
     return {started,income:summary.available,mandatory:summary.mandatoryUsed,living:summary.allocated,
       planned:summary.reserved,incomeLabel:state.savingsDetail?.funding||state.carry_in||state.carry_out?'Поступления':'Доход спринта'};
   }
-  return {started,income:projection?.plannedIncome??(state.monthId!=null?state.income:0),
-    incomeLabel:projection?.plannedIncome==null?'Доход спринта':'Плановый доход',
+  return {started,future,income:projection?.plannedIncome??(future?0:state.monthId!=null?state.income:0),
+    incomeLabel:future||projection?.plannedIncome!=null?'Плановый доход':'Доход спринта',
     mandatory:projection?.mandatoryPlan??sumBy(state.entries.filter(e=>e.type==='mandatory'),e=>e.planned),
     living:projection?.livingPlan??sumBy(state.entries.filter(e=>e.type==='planned'),e=>e.planned),
-    planned};
+    planned:future&&projection?sumBy(projection.potTargets??[],x=>x.amount):planned};
 }
 
 export function currentSprintSummary(state, planned, projection) {
-  return sprintSummary(sprintOverview(state,planned,projection));
+  const overview=sprintOverview(state,planned,projection);
+  if(overview.future&&!projection)return '<p class="forecast-meta">Будущий спринт ещё не запланирован.</p>';
+  return sprintSummary(overview);
 }
 
 export function installForecastView({panel,request,afterApply,flash}) {
@@ -72,12 +74,12 @@ export function installForecastView({panel,request,afterApply,flash}) {
   }
   function pastCard(row) {
     const h=row.history;
-    const label=row.status==='current'?'Текущий':row.status==='past'?'История':'Не запланировано';
+    const label=row.status==='current'?'Текущий · факт':row.status==='past'?'История':'Не запланировано';
     const value=n=>n==null?'—':rub(n);
     const pairs=[['Доход','income'],['Обязательные','mandatory'],['Жизнь','living'],['Взносы','contribution'],['Оплаты из кубышек','payment']];
     return `<details class="forecast-historical ${row.status==='current'?'forecast-current':''}">
       <summary><strong>${encRange(row)}</strong><small>${label}</small></summary>
-      <div class="forecast-body">${h?`<div class="forecast-ledger"><span></span><b>План</b><span>Факт</span>${pairs.map(([title,key])=>`<span>${title}</span><b>${value(h[key+'Plan'])}</b><span>${value(h[key+'Actual'])}</span>`).join('')}</div>`:'<div class="forecast-meta">Нет записанных данных</div>'}</div>
+      <div class="forecast-body">${h?`<div class="forecast-ledger"><span></span><b>План</b><span aria-label="${row.status==='current'?'Факт на сегодня':'Факт'}">Факт</span>${pairs.map(([title,key])=>`<span>${title}</span><b>${value(h[key+'Plan'])}</b><span>${value(h[key+'Actual'])}</span>`).join('')}</div>`:'<div class="forecast-meta">Нет записанных данных</div>'}</div>
     </details>`;
   }
   const padButton=(action,value,label,content,attrs='')=>`<button type="button" class="forecast-movement-edit" data-forecast="${action}" value="${value}" aria-label="${esc(label)}" ${attrs}>${content}</button>`;
@@ -124,19 +126,19 @@ export function installForecastView({panel,request,afterApply,flash}) {
           </div>`:''}
           <div class="forecast-edit-total"><span>К концу спринта</span><strong class="forecast-period-total">${rub(total)}</strong></div>
           <div class="forecast-ledger">
-            <span></span><b>Накопится</b><span>Движение</span>
+            <span></span><b>Накопится</b><span aria-label="Движение по плану">Движение</span>
             ${shown.map(g=>`<span>${esc(g.title)}</span><b data-balance="${g.id}">${r.balances[g.id]>0?rub(r.balances[g.id]):'—'}</b>
               <span data-movements="${g.id}">${movement(g)}</span>`).join('')}
           </div>
           <div class="forecast-card-tools"><button type="button" class="forecast-dates-button" data-forecast="dates" aria-expanded="${datesOpen.has(i)}">Даты операций</button>
           <button type="button" class="forecast-dates-button" data-forecast="select-payment" aria-expanded="${paymentOpen.has(i)}">Оплата из кубышки</button></div>${paymentEditor}
           ${datesOpen.has(i)?`<div class="forecast-extra">${[[ 'Обязательные','m',s.mandatory.date],['На жизнь','l',s.living.date],['Взносы','t',s.transferDate]].map(([label,key,value])=>`<label class="forecast-extra-row"><span>${label}</span>${extraDate(key,value,s,'Дата: '+label)}</label>`).join('')}</div>`:''}
-          ${r.paid?`<dl><div><dt>Оплаты из кубышек</dt><dd>${rub(r.paid)}</dd></div></dl>`:''}
+          ${r.paid?`<dl><div><dt>Оплаты по прогнозу</dt><dd>${rub(r.paid)}</dd></div></dl>`:''}
           ${r.warnings.length?`<ul class="forecast-warnings">${r.warnings.map(x=>warning(x,goals)).join('')}</ul>`:''}
           </div>`;
       };
     const periodCard=(r,i)=>`<details data-period="${i}" ${details.has(i)?'open':''}>
-      <summary><strong>${encRange(plan[i])}</strong>${autoStarts.has(plan[i].start)?'<small>Из шаблона</small>':''}</summary>
+      <summary><strong>${encRange(plan[i])}</strong>${autoStarts.has(plan[i].start)?'<small>Из шаблона</small>':'<small>Прогноз</small>'}</summary>
       ${details.has(i)?periodBody(r,i):''}</details>`;
     panel.innerHTML=`
       <div class="forecast-head"><h2 class="forecast-title">План вперёд</h2>

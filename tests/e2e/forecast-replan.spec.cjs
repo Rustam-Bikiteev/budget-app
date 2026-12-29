@@ -135,10 +135,17 @@ for(const [theme,width] of [['ember',390],['lilac',1440]])test(`payment goal typ
   await expect(dental).toContainText('Уже оплачено');
   await dialog.getByRole('button',{name:'Сейчас',exact:true}).click();
   await expect(dental).toContainText('Уже оплачено');
+  await expect(dental).toContainText('Осталось накопить');
+  await expect(dental.locator('.replan-goal-legend-item').filter({hasText:'Уже оплачено'}).locator('b')).toHaveText('0 ₽');
+  await expect(dental).not.toContainText('Будет оплачено');
   await expect(dental).toContainText(/58\s000/);
   await expect(dental.locator('.replan-payment-list')).toHaveCount(0);
   await select.selectOption('2027-01-24');
-  await expect(dental).toContainText('Оплачено к дате');
+  await expect(dental).toContainText('Будет оплачено');
+  await expect(dental).toContainText('Будет в кубышке');
+  await expect(dental).toContainText('Останется накопить');
+  await expect(dental).not.toContainText('Уже оплачено');
+  await expect(dental.locator('.replan-goal-legend-item').filter({hasText:'Будет оплачено'}).locator('b')).toHaveText(/33\s100/);
   await expect(dental.locator('.replan-payment-list')).toContainText('График оплат');
   await select.selectOption({index:await select.locator('option').count()-1});
   await expect(dental.locator('.replan-payment-list')).toContainText('График оплат');
@@ -148,7 +155,7 @@ for(const [theme,width] of [['ember',390],['lilac',1440]])test(`payment goal typ
   await expect(dental.locator('.replan-payment-entry').first()).toBeVisible();
   await dialog.getByLabel('Кубышка для перепланирования').selectOption({label:'Стоматология'});
   await expect(dental).toContainText('Риск оплаты');
-  await expect(dental.locator('.replan-payment-risk')).toContainText('Не хватает');
+  await expect(dental.locator('.replan-payment-risk')).toContainText('Не хватит');
   await dialog.getByText('До изменений',{exact:true}).click();
   await expect(dental.locator('.replan-goal-primary strong')).toHaveText(original);
   await expect(dental.locator('.replan-payment-risk')).toHaveCount(0);
