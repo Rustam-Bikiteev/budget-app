@@ -86,12 +86,15 @@ export function goalProgress(goal,assessment,beforeResult,afterResult,asOf,actua
     const rows=now?[]:result.rows.filter(r=>r.end<=asOf);
     const balance=rows.at(-1)?.balances[goal.id]??goal.balance;
     const payments=rows.flatMap(r=>r.paymentResults.filter(p=>p.id===goal.id));
+    const allPayments=result.rows.flatMap(r=>r.paymentResults.filter(p=>p.id===goal.id));
     const forecastPaid=rub(payments.reduce((sum,p)=>sum+cents(p.paid),0));
     const paid=actual===null?null:rub(cents(actual)+cents(forecastPaid));
     const spentMode=assessment.mode==='payments';
     const remaining=!goal.target||spentMode&&paid===null?null:rub(Math.max(0,cents(goal.target)-cents(balance)-(spentMode?cents(paid):0)));
     const unpaid=rub(payments.reduce((sum,p)=>sum+cents(p.amount)-cents(p.paid),0));
     return {balance,paid,forecastPaid,remaining,unpaid,payments,firstRisk:payments.find(p=>p.deficit>0)??null,
+      laterRisk:now?null:allPayments.find(p=>p.date>asOf&&p.deficit>0)??null,
+      totalPlanned:rub(allPayments.reduce((sum,p)=>sum+cents(p.amount),0)),
       deficit:Math.max(0,rub(cents(unpaid)-cents(balance)))};
   };
   return {asOf,actual,now,before:snapshot(beforeResult),after:snapshot(afterResult),

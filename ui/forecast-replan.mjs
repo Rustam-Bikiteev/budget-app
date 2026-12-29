@@ -4,7 +4,6 @@ import {amountField,prepareAmounts,goalCaption} from './amount-fields.mjs?v=4';
 
 const fmt=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const rub=n=>fmt.format(n)+' ₽';
-const metric=(label,before,after,highlight=false)=>`<div class="replan-line replan-metric ${highlight?'replan-metric-primary':''}"><span>${esc(label)}</span><b>${before!==null&&before!==after?`<small>${rub(before)} → </small>`:''}${after===null?'—':rub(after)}</b></div>`;
 const signed=n=>n>0?'+'+rub(n):n<0?'−'+rub(-n):rub(0);
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const date=v=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'}).format(new Date(v+'T12:00:00'));
@@ -12,8 +11,15 @@ const sprint=s=>date(s.start);
 const shortDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short'});
 const span=s=>shortDate.formatRange(new Date(s.start+'T12:00:00'),new Date(s.end+'T12:00:00'));
 const selectOptions=(choices,value)=>choices.map(([id,title])=>`<option value="${id}" ${String(id)===String(value)?'selected':''}>${esc(title)}</option>`).join('');
+const legend=(label,amount,kind)=>`<div class="replan-goal-legend-item"><span><i class="replan-meter-${kind}"></i>${esc(label)}</span><b>${amount===null?'—':rub(amount)}</b></div>`;
+const meter=(target,paid,balance,title)=>{
+  if(!target||paid===null)return '';
+  const paidWidth=Math.max(0,Math.min(100,paid/target*100));
+  const savedWidth=Math.max(0,Math.min(100-paidWidth,balance/target*100));
+  return `<div class="replan-goal-meter" role="img" aria-label="${esc(title)}: ${fmt.format(paidWidth+savedWidth)}% цели обеспечено"><i class="replan-meter-paid" style="width:${paidWidth}%"></i><i class="replan-meter-saved" style="width:${savedWidth}%"></i></div>`;
+};
 const soft=(title,value)=>`<div class="replan-line"><span>${esc(title)}</span><b>${esc(value)}</b></div>`;
-const radio=(name,choices,selected)=>`<div class="replan-segments" role="group" aria-label="${name==='mode'?'Действие':name==='unit'?'Единица распределения':'Спринты'}">${choices.map(([id,label])=>`<label><input type="radio" name="${name}" value="${id}" ${id===selected?'checked':''}><span>${label}</span></label>`).join('')}</div>`;
+const radio=(name,choices,selected)=>`<div class="replan-segments" role="group" aria-label="${name==='mode'?'Действие':name==='unit'?'Единица распределения':name==='projection'?'Вариант прогноза':'Спринты'}">${choices.map(([id,label])=>`<label><input type="radio" name="${name}" value="${id}" ${id===selected?'checked':''}><span>${label}</span></label>`).join('')}</div>`;
 
 // Only a preview until the user explicitly confirms. Never use live pot
 // movement APIs; the caller commits this through the existing forecast draft.
@@ -32,23 +38,24 @@ export function openReplanDialog(dialog,base,year,commit){
         <select name="from" aria-label="С какого спринта">${selectOptions(dates,rows[0].start)}</select>
         <select name="to" aria-label="По какой спринт">${selectOptions(dates,rows.at(-1).start)}</select></div>
         ${radio('half',[['0','Все спринты'],['1','10-е'],['2','25-е']],'0')}</fieldset>
-      <fieldset><legend>Кубышка</legend><select name="source" aria-label="Кубышка для перепланирования">${selectOptions(goalOptions,defaultSource)}</select>
-        <p class="forecast-meta replan-source-goal"></p>
+      <fieldset><legend>Кубышка</legend><select name="source" aria-label="Кубышка для перепланирования">${selectOptions([['','Выберите кубышку'],...goalOptions],'')}</select>
+        <div class="replan-edit-fields" hidden><p class="forecast-meta replan-source-goal"></p>
         ${radio('mode',[['stop','Прекратить'],['set','Новая сумма'],['delta','± сумма']],'stop')}
         <div class="pots-pair replan-amount" hidden><select name="direction" aria-label="Изменение взноса"><option value="decrease">Уменьшить на</option><option value="increase">Увеличить на</option></select>${amountField('change',0,'Сумма изменения взноса')}</div>
         <div class="replan-source-summary replan-line"></div>
-        <label class="forecast-review replan-payments" hidden><input type="checkbox" name="cancelPayments"><span></span></label>
+        <label class="forecast-review replan-payments" hidden><input type="checkbox" name="cancelPayments"><span></span></label></div>
       </fieldset>
-      <fieldset aria-label="Куда направить деньги"><div class="replan-destination-heading"><b>Куда направить деньги</b>
+      <fieldset class="replan-distribute-fields" aria-label="Куда направить деньги" hidden><div class="replan-destination-heading"><b>Куда направить деньги</b>
         ${radio('unit',[['percent','%'],['rubles','₽']],'percent')}</div>
         <div class="replan-destinations"></div>
         <button type="button" class="pots-quiet replan-add">+ Добавить направление</button>
         <div class="replan-distributed forecast-meta"></div></fieldset>
     </section>
     <section class="replan-preview"><div class="replan-summary"></div>
-      <details class="replan-goals" ${matchMedia('(min-width: 760px)').matches?'open':''}><summary>Цели после изменений <small></small></summary>
-        <div class="replan-goal-cursor"><button type="button" class="pots-quiet" data-now aria-pressed="false">Сейчас</button><select name="goalDate" aria-label="Прогноз на конец спринта"><option value="" disabled>К концу спринта</option>${selectOptions(projectionDates,projectionDates.at(-1)[0])}</select></div>
-        <div class="replan-goal-list"></div><p class="forecast-meta replan-goal-note"></p></details>
+      <details class="replan-goals" open><summary>Прогресс целей <small></small></summary>
+        <div class="replan-goal-cursor"><button type="button" class="pots-quiet" data-now aria-pressed="true">Сейчас</button><select name="goalDate" aria-label="Прогноз на конец спринта"><option value="" selected disabled>Выбрать спринт</option>${selectOptions(projectionDates,'')}</select></div>
+        <div class="replan-projection" hidden>${radio('projection',[['before','До изменений'],['after','После изменений']],'after')}</div>
+        <p class="forecast-meta replan-goal-note"></p><div class="replan-goal-list"></div></details>
       <details class="replan-breakdown"><summary>Изменения по спринтам <small></small></summary><div></div></details>
       <div class="replan-warnings" hidden></div></section></div>
     <div class="replan-footer"><p class="pots-error" role="alert"></p>
@@ -78,18 +85,21 @@ export function openReplanDialog(dialog,base,year,commit){
         <div class="replan-share">${unit()==='percent'? `<label><input type="number" inputmode="decimal" min="0" max="100" step="0.01" name="allocation${i}" value="${d.percent}" aria-label="${esc(label)}"><span>%</span></label>`:amountField('allocation'+i,d.rubles,label)}<small data-share-example></small></div>
         <button type="button" class="pots-quiet" data-remove="${i}" aria-label="Убрать направление ${esc(choiceName(d.id))}">×</button></div>`;
     }).join('');
-    find('.replan-add').disabled=!choices(-1).length;
+    find('.replan-add').disabled=!fields.source.value||!choices(-1).length;
     refreshAmounts();
   }
   const resetConfirm=()=>{fields.acceptRisk.checked=false;if(fields.publishDraft)fields.publishDraft.checked=false;};
   function render(){
     proposal=null;err.textContent='';
-    const mode=fields.mode.value,changeBox=find('.replan-amount');
+    const hasSource=!!fields.source.value,mode=fields.mode.value,changeBox=find('.replan-amount');
+    find('.replan-edit-fields').hidden=!hasSource;
+    find('.replan-distribute-fields').hidden=!hasSource;
+    find('.replan-summary').hidden=!hasSource;
     changeBox.hidden=mode==='stop';fields.direction.hidden=mode!=='delta';
     changeBox.classList.toggle('replan-fixed',mode==='set');
     const distributionOpen=find('.replan-distribution')?.open??matchMedia('(min-width: 760px)').matches;
     const chosen=goals.find(g=>g.id===source());
-    find('.replan-source-goal').textContent=goalCaption(chosen);
+    find('.replan-source-goal').textContent=chosen?goalCaption(chosen):'';
     const selected=rows.filter(s=>s.start>=fields.from.value&&s.start<=fields.to.value&&(!Number(fields.half.value)||s.half===Number(fields.half.value)));
     const prior=selected.map(s=>s.contributions.find(c=>c.id===source())?.amount??0);
     const sample=prior.length?Math.min(...prior)===Math.max(...prior)?rub(prior[0]):rub(Math.min(...prior))+' – '+rub(Math.max(...prior)):'—';
@@ -98,10 +108,10 @@ export function openReplanDialog(dialog,base,year,commit){
     const payLabel=find('.replan-payments');payLabel.hidden=!pay.length;
     payLabel.querySelector('span').textContent=pay.length?`Отменить ${pay.length} будущих оплат из этой кубышки (${rub(pay.reduce((a,p)=>a+p.amount,0))})`:'';
     if(!pay.length)fields.cancelPayments.checked=false;
-    const dest=items.map(d=>({id:d.id,value:d[unit()]}));
+    const dest=hasSource?items.map(d=>({id:d.id,value:d[unit()]})):[];
     try{
-      proposal=replanForecast(plan,goals,{from:fields.from.value,to:fields.to.value,half:Number(fields.half.value),source:source(),
-        mode:mode==='delta'?fields.direction.value:mode,value:Number(fields.change.value||0),unit:unit(),destinations:dest,cancelPayments:fields.cancelPayments.checked,year,asOf:fields.goalDate.value||'now',paymentActuals:base.paymentActuals});
+      proposal=replanForecast(plan,goals,{from:fields.from.value,to:fields.to.value,half:Number(fields.half.value),source:hasSource?source():defaultSource,
+        mode:hasSource?(mode==='delta'?fields.direction.value:mode):'decrease',value:hasSource?Number(fields.change.value||0):0,unit:unit(),destinations:dest,cancelPayments:hasSource&&fields.cancelPayments.checked,year,asOf:fields.goalDate.value||'now',paymentActuals:base.paymentActuals});
       const p=proposal, paymentRisk=p.goals.some(g=>g.firstRisk);
       const diffValues=p.changes.map(c=>c.after);
       if(diffValues.length)find('.replan-source-summary').innerHTML=`<span>Взнос: было → станет</span><b>${sample} → ${Math.min(...diffValues)===Math.max(...diffValues)?rub(diffValues[0]):rub(Math.min(...diffValues))+' – '+rub(Math.max(...diffValues))}</b>`;
@@ -119,45 +129,39 @@ export function openReplanDialog(dialog,base,year,commit){
       const expanded=new Set([...find('.replan-goal-list').querySelectorAll('details[open]')].map(el=>el.dataset.goalPayments));
       const now=!fields.goalDate.value;
       const cursor=fields.goalDate.value;
+      const isBefore=!now&&p.changes.length>0&&fields.projection.value==='before';
+      find('.replan-projection').hidden=now||!p.changes.length;
       find('[data-now]').setAttribute('aria-pressed',String(now));
       find('.replan-goals > summary small').textContent=now?'Факт':'Прогноз к '+shortDate.format(new Date(cursor+'T12:00:00'));
       find('.replan-goal-note').textContent=now
-        ?'Только записанные оплаты и текущие остатки. Переводы между кубышками не считаются оплатой.'
-        :'Прогноз до конца выбранного спринта. Все изменения и предупреждения проверяются по полному периоду.';
+        ?'Фактические суммы. Выберите спринт, чтобы увидеть прогноз.'
+        :p.changes.length?(isBefore?'Прогноз до перепланирования.':'Предпросмотр нового плана. Изменения ещё не сохранены.')
+        : 'Прогноз по текущему плану.';
       find('.replan-goal-list').innerHTML=p.goals.length?p.goals.map(g=>{
-        const {before,after,actual,laterRisk}=g.progress,byPayments=g.mode==='payments',risk=after.firstRisk;
-        const deadlinePassed=!now&&g.due&&g.due<=cursor&&g.mode==='balance';
-        const deadlineKnown=deadlinePassed&&!g.partial&&!g.past;
-        const remaining=deadlineKnown?g.shortfall:after.remaining;
-        const reached=byPayments?after.payments.length>0&&!risk:
-          deadlineKnown?g.balanceReached:remaining===0;
-        const status=now?'Факт':risk?'Риск оплаты':byPayments?
-          after.payments.length?(reached?'✓ Оплаты обеспечены':'Риск оплаты'):g.noSchedule&&g.previousPayments?'График оплат отменён':g.noSchedule?'Нет графика оплат':'Нет оплат к дате':
-          g.past?'Срок до прогноза':deadlineKnown?(reached?'✓ К сроку успеваем':'Не успеваем к сроку'):
-          reached?'✓ Цель набрана':g.due&&cursor<g.due?'До срока '+date(g.due):'Копим';
-        const color=now?'':risk?'replan-warn':g.past?'':reached?'replan-ok':deadlineKnown?'replan-warn':'';
-        const barAmount=deadlineKnown?g.after:after.balance;
-        const progress=g.target?Math.max(0,Math.min(100,barAmount/g.target*100)):0;
-        const riskBox=risk?`<div class="replan-payment-risk"><div class="replan-line"><b>${date(risk.date)} · не хватает</b><b class="replan-warn">${rub(risk.deficit)}</b></div>
-          ${soft('Оплата',rub(risk.amount))}${soft('Доступно к оплате',rub(risk.available))}${after.deficit?soft('Дефицит к выбранной дате',rub(after.deficit)):''}</div>`:'';
-        const schedule=after.payments.length?`<details class="replan-payment-list" data-goal-payments="${g.id}" ${expanded.has(String(g.id))?'open':''}><summary>График оплат · ${rub(after.payments.reduce((sum,p)=>sum+p.amount,0))}</summary>
-          ${after.payments.map(p=>`<div class="replan-payment-entry"><div class="replan-line"><span>${date(p.date)}</span><b>${rub(p.amount)}</b></div><small class="${p.deficit?'replan-warn':'replan-ok'}">${p.deficit?'Дефицит на дату: '+rub(p.deficit):'✓ Обеспечена по плану'}</small></div>`).join('')}
-          <p class="forecast-meta">Только оплаты до выбранной даты.${risk?' Пропущенный срок не отменяется последующими взносами.':''}</p></details>`:'';
-        const balance=byPayments?`<small>Накопить и потратить</small>
-          ${g.target?metric('Общая цель',g.target,g.target):''}
-          ${metric(now?'Уже оплачено':'Оплачено к дате',before.paid,after.paid)}
-          ${metric(now?'Остаток':'Остаток в кубышке',before.balance,after.balance)}
-          ${g.target?metric('Осталось накопить',before.remaining,after.remaining,true):''}
-          ${actual===null?'<small>Факт оплат недоступен. Остаток до цели не рассчитан.</small>':''}
-          ${!now&&g.target>0&&actual!==null&&actual+g.paymentTotal>g.target?'<small>Полный график превышает общую цель.</small>':''}`:
-          `${metric(g.payments.length?'Цель-остаток':'Цель',g.target,g.target)}
-          ${(g.payments.length||actual>0)?metric(now?'Уже оплачено':'Оплачено к дате',before.paid,after.paid):''}
-          ${metric(now?'Накоплено':'Накопится',before.balance,after.balance)}
-          ${deadlineKnown&&g.due<cursor?metric('К сроку '+date(g.due),g.before,g.after):''}
-          ${metric(deadlineKnown?'До цели к сроку':'Осталось накопить',deadlineKnown?Math.max(0,g.target-g.before):before.remaining,remaining,true)}
-          <progress class="${reached?'':'replan-progress-partial'}" value="${progress}" max="100" aria-label="План достижения: ${esc(g.title)}"></progress>`;
-        return `<div class="replan-goal" data-goal-id="${g.id}"><div class="replan-line"><b>${esc(g.title)}</b><small class="${color}">${esc(status)}</small></div>
-          ${balance}${after.unpaid?'<small>Остаток не уменьшен на неисполненные оплаты.</small>':''}${riskBox}${laterRisk?`<small class="replan-warn">Позже риск: ${date(laterRisk.date)} · ${rub(laterRisk.deficit)}</small>`:''}${schedule}</div>`;
+        const {before,after,actual}=g.progress,byPayments=g.mode==='payments',v=isBefore?before:after;
+        const risk=v.firstRisk;
+        const nextRisk=v.laterRisk;
+        const deadlineKnown=!now&&g.due&&g.due<=cursor&&!byPayments&&!g.partial&&!g.past;
+        const deadlineAmount=isBefore?g.before:g.after;
+        const deadlineGap=deadlineKnown?Math.max(0,g.target-deadlineAmount):0;
+        const status=v.remaining===0&&!risk&&!nextRisk?'replan-ok':'';
+        const schedule=v.payments.length?`<details class="replan-payment-list" data-goal-payments="${g.id}" ${expanded.has(String(g.id))?'open':''}><summary>График оплат</summary>
+          ${v.payments.map(p=>`<div class="replan-payment-entry"><div class="replan-line"><span>${date(p.date)}</span><b>${rub(p.amount)}</b></div><small class="${p.deficit?'replan-warn':'replan-ok'}">${p.deficit?'Дефицит на дату: '+rub(p.deficit):'✓ Обеспечена по плану'}</small></div>`).join('')}
+          <p class="forecast-meta">Только оплаты до выбранной даты.${risk?' Пропущенный срок не отменяется последующими взносами. Остаток не уменьшен на неисполненные оплаты.':''}</p></details>`:'';
+        const alert=risk||nextRisk;
+        const riskBox=alert?`<div class="replan-payment-risk replan-warn"><b>${risk?'Риск оплаты':'Позже риск оплаты'} · ${shortDate.format(new Date(alert.date+'T12:00:00'))}</b><span>Не хватает ${rub(alert.deficit)}</span></div>`:'';
+        const paidLegend=(byPayments||v.totalPlanned||actual>0)?legend(now?'Уже оплачено':'Оплачено к дате',v.paid,byPayments?'paid':'excluded'):'';
+        const savedLegend=legend(byPayments?'В кубышке':now?'Накоплено':'Накопится',v.balance,'saved');
+        const noSchedule=byPayments&&!now&&!v.totalPlanned?(!isBefore&&before.totalPlanned?'График оплат отменён':'Нет запланированных оплат'):'';
+        const overTarget=byPayments&&!now&&g.target>0&&actual!==null&&actual+v.totalPlanned>g.target?'Полный график превышает общую цель.':'';
+        return `<div class="replan-goal" data-goal-id="${g.id}">
+          <div class="replan-goal-head"><b>${esc(g.title)}</b><small>${g.target?'Цель '+rub(g.target):'Без суммы цели'}</small></div>
+          ${g.target?`<div class="replan-goal-primary"><span>Осталось накопить</span><strong class="${status}">${v.remaining===null?'—':rub(v.remaining)}</strong></div>`:''}
+          ${meter(g.target,byPayments?v.paid:0,v.balance,g.title)}
+          <div class="replan-goal-legend">${paidLegend}${savedLegend}</div>
+          ${actual===null&&byPayments?'<small>Факт оплат недоступен. Остаток до цели не рассчитан.</small>':''}
+          ${deadlineKnown?`<small class="${deadlineGap?'replan-warn':'replan-ok'}">К сроку ${date(g.due)}: ${deadlineGap?'не хватает '+rub(deadlineGap):'✓ цель обеспечена'}</small>`:!now&&g.due&&!byPayments?`<small>Срок: ${date(g.due)}${g.past?' · до начала прогноза':g.partial?' · вне горизонта':''}</small>`:''}
+          ${noSchedule?`<small>${noSchedule}</small>`:''}${overTarget?`<small>${overTarget}</small>`:''}${riskBox}${schedule}</div>`;
       }).join(''):'<p class="forecast-meta">У кубышек нет заданных целей и будущих оплат.</p>';
       find('.replan-breakdown summary small').textContent=String(p.changes.length);
       find('.replan-breakdown>div').innerHTML=p.changes.map(c=>`<div class="replan-breakdown-row"><div class="replan-line"><span>${sprint(c)}</span><b>${rub(c.before)} → ${rub(c.after)}</b></div>${c.parts.map((v,i)=>v?soft(choiceName(items[i].id),signed(v)):'').join('')}${c.unallocated?soft('Свободно',signed(c.unallocated)):''}</div>`).join('')||'<p class="forecast-meta">Нет изменений.</p>';
@@ -165,11 +169,12 @@ export function openReplanDialog(dialog,base,year,commit){
       warns.innerHTML=p.warnings.length?`<strong>Новые или увеличившиеся нехватки</strong><ul>${p.warnings.map(w=>`<li>${date(w.date)} · ${esc(w.kind==='cash'?'На расходы':(w.kind==='payment'?'Оплата: ':'Взнос: ')+choiceName(w.id))} — ${rub(w.amount)}${w.previous?' (было '+rub(w.previous)+')':''}</li>`).join('')}</ul>`:'';
       find('.replan-risk').hidden=!p.warnings.length;
       saveButton.disabled=writing||!p.changes.length||(p.warnings.length&&!fields.acceptRisk.checked)||!!(fields.publishDraft&&!fields.publishDraft.checked);
-      if(!p.changes.length)err.textContent='Выбранные параметры не меняют будущий план.';
+      if(hasSource&&!p.changes.length)err.textContent='Выбранные параметры не меняют будущий план.';
     }catch(error){
       err.textContent=error.message;saveButton.disabled=true;
       find('.replan-summary').innerHTML='<p class="forecast-meta">Проверьте параметры распределения.</p>';
       find('.replan-goal-list').innerHTML='';find('.replan-goals > summary small').textContent='';
+      find('.replan-goal-note').textContent='';find('.replan-projection').hidden=true;
       find('.replan-breakdown>div').innerHTML='';find('.replan-breakdown summary small').textContent='';
       find('.replan-warnings').hidden=true;find('.replan-risk').hidden=true;find('.replan-distributed').textContent='';
       find('.replan-destinations').querySelectorAll('[data-share-example]').forEach(el=>el.textContent='');
@@ -178,11 +183,11 @@ export function openReplanDialog(dialog,base,year,commit){
   form.addEventListener('input',event=>{
     if(event.target.matches('input[type=radio],select,input[type=checkbox]'))return;
     if(event.target.name?.startsWith('allocation'))readItems();
-    resetConfirm();render();
+    fields.projection.value='after';resetConfirm();render();
   });
   form.addEventListener('change',event=>{
     const target=event.target;
-    if(['acceptRisk','publishDraft','goalDate'].includes(target.name)){render();return;}
+    if(['acceptRisk','publishDraft','goalDate','projection'].includes(target.name)){render();return;}
     if(target.name==='unit'){
       // Do not reinterpret a percentage as roubles (or vice versa).
       drawItems();
@@ -194,7 +199,7 @@ export function openReplanDialog(dialog,base,year,commit){
       items[i].id=next;drawItems();
     }else if(['from','to','half'].includes(target.name))fields.cancelPayments.checked=false;
     else if(target.name?.startsWith('allocation'))readItems();
-    resetConfirm();render();
+    fields.projection.value='after';resetConfirm();render();
   });
   form.addEventListener('click',event=>{
     const button=event.target.closest('button');
@@ -202,8 +207,10 @@ export function openReplanDialog(dialog,base,year,commit){
     if(button.hasAttribute('data-close'))dialog.close();
     if(button.hasAttribute('data-now')){fields.goalDate.value='';render();return;}
     if(button.classList.contains('replan-add')){
+      fields.projection.value='after';
       const option=choices(-1)[0];if(option){items.push({id:option[0],percent:0,rubles:0});drawItems();resetConfirm();render();}
     }else if(button.hasAttribute('data-remove')){
+      fields.projection.value='after';
       items.splice(Number(button.dataset.remove),1);drawItems();resetConfirm();render();
     }
   });

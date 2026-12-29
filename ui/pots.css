@@ -215,12 +215,35 @@ html[data-lilac-page=savings]:has(.forecast-periods):not(:has(.forecast-goal-dis
 .replan-dialog details summary::-webkit-details-marker{display:none}
 .replan-dialog details summary small{color:var(--muted);font-size:.75rem;font-weight:400;text-align:right}
 .replan-dialog details summary small::after{content:' ▾'}
-.replan-goal{border-top:1px solid var(--border);padding:10px 0 4px;display:grid;gap:4px}
-.replan-goal>small,.replan-goal-amounts span{color:var(--muted);font-size:.79rem}
-.replan-goal .replan-line small{font-size:.76rem;text-align:right}
+/* One primary amount, one composition bar, no competing before/after numbers. */
+.replan-edit-fields{display:grid;gap:7px;min-width:0}
+.replan-goal-list{display:grid;gap:8px;margin-top:8px}
+.replan-goal{border:1px solid var(--border);border-radius:11px;background:var(--bg);padding:12px;display:grid;gap:7px;min-width:0}
+.replan-goal-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.replan-goal-head>b{font-size:1rem;overflow-wrap:anywhere}
+.replan-goal-head small{color:var(--muted);font-size:.79rem;text-align:right;white-space:nowrap}
+.replan-goal-primary{display:grid;gap:1px}
+.replan-goal-primary>span{font-size:.78rem;color:var(--muted)}
+.replan-goal-primary>strong{font-size:1.55rem;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.replan-goal-meter{display:flex;overflow:hidden;height:9px;background:var(--border);border-radius:20px;margin-top:2px}
+.replan-goal-meter>i{height:100%;display:block}
+.replan-meter-paid{background:var(--viz-left,var(--green))}
+.replan-meter-saved{background:var(--viz-saved,var(--blue))}
+.replan-meter-excluded{background:var(--muted)}
+.replan-goal-legend{display:grid;gap:5px;font-size:.80rem}
+.replan-goal-legend-item{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.replan-goal-legend-item span{display:flex;gap:6px;align-items:center;color:var(--muted)}
+.replan-goal-legend-item i{width:7px;height:7px;border-radius:100%;flex-shrink:0}
+.replan-goal-legend-item b{font-weight:550;font-variant-numeric:tabular-nums;text-align:right}
+.replan-goal>small{font-size:.76rem;color:var(--muted);line-height:1.3}
+.replan-goal>small.replan-warn{color:var(--red)}
+.replan-goal>small.replan-ok{color:var(--green)}
+.replan-projection{margin:0 0 7px}
+.replan-projection .replan-segments span{min-height:34px}
+@media(max-width:759px){.replan-goal{padding:10px}.replan-goal-primary>strong{font-size:1.45rem}}
+
 .replan-ok{color:var(--green)}
 .replan-warn,.replan-warnings{color:var(--red)}
-.replan-goal progress{width:100%;height:6px;accent-color:var(--green)}
 .replan-breakdown>div{max-height:220px;overflow:auto}
 .replan-breakdown-row{padding:6px 0;border-bottom:1px solid var(--border)}
 .replan-breakdown .replan-line{padding:3px 0;font-size:.82rem}
@@ -244,12 +267,6 @@ html[data-lilac-page=savings]:has(.forecast-periods):not(:has(.forecast-goal-dis
 .replan-destination-heading{display:flex;align-items:center;justify-content:space-between;gap:7px}
 .replan-destination-heading>.replan-segments{width:98px}
 .replan-destination-heading .replan-segments span{min-height:30px}
-.replan-goal progress{appearance:none;border:0;border-radius:20px;overflow:hidden;background:var(--border)}
-.replan-goal progress::-webkit-progress-bar{background:var(--border)}
-.replan-goal progress::-webkit-progress-value{background:var(--green)}
-.replan-goal progress::-moz-progress-bar{background:var(--green)}
-.replan-goal progress.replan-progress-partial::-webkit-progress-value{background:var(--viz-saved)}
-.replan-goal progress.replan-progress-partial::-moz-progress-bar{background:var(--viz-saved)}
 .replan-goal-note{font-size:.76rem}
 .replan-dialog .replan-summary-card .replan-distribution{border:0;padding:0;margin:0}
 @media(min-width:760px){.replan-dialog .replan-summary-card .replan-distribution>summary{display:none}}
@@ -265,10 +282,8 @@ html[data-lilac-page=savings]:has(.forecast-periods):not(:has(.forecast-goal-dis
 }
 
 /* Goal payment detail stays collapsed; only the first cash gap is prominent. */
-.replan-payment-risk{border:1px solid var(--border);border-radius:9px;padding:8px;display:grid;gap:4px;font-size:.81rem}
-.replan-payment-risk .replan-line{align-items:baseline}
-.replan-payment-risk .replan-line:first-child b{font-size:.87rem}
-.replan-payment-risk .replan-line span,.replan-payment-entry span{color:var(--muted)}
+.replan-payment-risk{border-left:2px solid var(--red);padding:3px 8px;display:grid;gap:2px;font-size:.78rem}
+.replan-payment-entry span{color:var(--muted)}
 .replan-dialog details.replan-payment-list{margin:2px 0 0;padding:2px 0 0;font-size:.81rem;color:var(--muted)}
 .replan-payment-list summary{cursor:pointer;min-height:32px;display:flex;align-items:center;gap:6px;justify-content:space-between}
 .replan-payment-list summary::after{content:"▾";flex-shrink:0}
@@ -276,8 +291,6 @@ html[data-lilac-page=savings]:has(.forecast-periods):not(:has(.forecast-goal-dis
 .replan-payment-list .forecast-meta{font-size:.76rem;line-height:1.35}
 .replan-payment-entry{border-top:1px solid var(--border);padding:6px 0;text-align:right}
 .replan-payment-entry b{color:var(--text)}
-.replan-goal-amounts span{min-width:0;overflow-wrap:anywhere}
-.replan-payment-risk .replan-line b:last-child{white-space:nowrap}
 /* Native selects remain legible and avoid the mobile <16px focus zoom. */
 .pots-dialog select[name=goal_mode],#linked-funding-dialog select[name=goal_mode]{width:100%;min-height:44px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:16px}
 /* One independent cursor, same compact column on phone and desktop. */
@@ -285,6 +298,3 @@ html[data-lilac-page=savings]:has(.forecast-periods):not(:has(.forecast-goal-dis
 .replan-goal-cursor [data-now]{min-height:44px;padding:5px 10px;border:1px solid var(--border);border-radius:8px;font-size:.86rem}
 .replan-goal-cursor [data-now][aria-pressed=true]{background:var(--blue-light);font-weight:700;color:var(--text)}
 .replan-goal-cursor select{width:100%;min-width:0;min-height:44px;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:16px}
-.replan-metric>span,.replan-metric b small{color:var(--muted);font-weight:400}
-.replan-metric-primary{padding-top:2px}
-.replan-metric-primary>span{color:var(--text)}

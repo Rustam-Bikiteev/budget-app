@@ -152,6 +152,13 @@ test('independent sprint cursor uses actual linked payments and projected execut
   assert.equal(old.after.paid,null);assert.equal(old.after.remaining,null);
   const partial=run({...opts,value:35000,asOf:plan[0].end});
   assert.equal(partial.goals.find(g=>g.id===2).progress.laterRisk.date,'2027-04-09');
+  const compared=partial.goals.find(g=>g.id===2).progress;
+  assert.equal(compared.before.laterRisk,null);
+  assert.equal(compared.after.laterRisk.date,'2027-04-09');
+  assert.equal(compared.before.totalPlanned,321100);
+  assert.equal(compared.after.totalPlanned,321100);
+  const hypothetical=run({...opts,mode:'stop',from:plan[0].start,to:plan.at(-1).start,asOf:'now'}).goals.find(g=>g.id===2).progress;
+  assert.deepEqual(hypothetical.before,hypothetical.after);
   assert.ok(partial.warnings.some(w=>w.date==='2027-04-09'));
   const missed=run({...opts,value:35000,asOf:plan[8].end}).goals.find(g=>g.id===2).progress;
   assert.equal(missed.after.firstRisk.date,'2027-04-09');
