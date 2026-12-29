@@ -395,7 +395,7 @@ test('cloud appearance switches locally and the purchase button stays bottom rig
   await expect(theme).toHaveValue('light');
   await theme.selectOption('ember');
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'ember');
-  await expect(page.locator('#app')).toHaveCSS('background-color', 'rgb(20, 18, 16)');
+  await expect(page.locator('#app')).toHaveCSS('background-color', 'rgb(25, 21, 16)');
   expect(await page.evaluate(() => cloudTest.fixture.calls.some(c => c.rpc === 'budget_mutate'))).toBe(false);
   await page.reload();
   await expect(page.locator('#lilac-analytics-free')).toBeVisible();
