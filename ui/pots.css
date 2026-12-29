@@ -168,3 +168,98 @@ html[data-lilac-page=savings]:has(.forecast-periods):not(:has(.forecast-goal-dis
 .forecast-options p{margin:5px 0}
 .forecast-options small{color:var(--muted)}
 .forecast-options details{border-top:1px solid var(--border);padding:4px 0}
+
+/* Bulk replanning: same palette, one compact entry point, no permanent screen. */
+.forecast-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.forecast-replan-open{font-size:.875rem;min-height:38px;padding:7px 12px}
+.replan-dialog{width:min(850px,calc(100% - 24px));padding:20px;max-height:calc(100dvh - 24px);overflow:auto}
+.replan-dialog [hidden]{display:none!important}
+.replan-dialog .replan-form{display:grid;gap:14px}
+.replan-heading,.replan-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.replan-heading .pots-quiet{font-size:23px;min-height:34px}
+.replan-heading p{margin:0}
+.replan-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.95fr);gap:20px}
+.replan-fields{border-right:1px solid var(--border);padding-right:20px;min-width:0}
+.replan-fields fieldset{margin:0 0 14px;padding:0;border:0;min-width:0;display:grid;gap:7px}
+.replan-fields legend{font-size:.86rem;color:var(--muted);margin:0 0 6px;padding:0}
+.replan-fields select{min-width:0;font-size:16px;padding:5px 8px}
+.replan-fields .pots-pair{align-items:center}
+.replan-amount.replan-fixed{grid-template-columns:1fr}
+.replan-segments{display:flex;gap:3px;padding:3px;background:var(--bg);border:1px solid var(--border);border-radius:11px}
+.replan-dialog .replan-segments label{display:flex;flex:1;min-width:0;position:relative;cursor:pointer}
+.replan-dialog .replan-segments input{position:absolute;width:1px;height:1px;min-height:0;opacity:0}
+.replan-segments span{display:grid;place-items:center;min-height:37px;width:100%;padding:5px;text-align:center;border-radius:8px;font-size:.81rem;line-height:1.15}
+.replan-segments input:checked+span{background:var(--blue-light);font-weight:700;color:var(--text)}
+.replan-segments input:focus-visible+span{outline:2px solid currentColor}
+.replan-line{font-size:.89rem;min-width:0}
+.replan-line>*{min-width:0;overflow-wrap:anywhere}
+.replan-line b{text-align:right;font-variant-numeric:tabular-nums}
+.replan-source-summary{font-size:.82rem}
+.replan-source-goal,.replan-fields .replan-distributed{font-size:.82rem}
+.replan-destination-title{font-size:1rem!important;color:var(--text)!important;font-weight:650}
+.replan-destination{display:grid;grid-template-columns:minmax(0,1fr) minmax(88px,.48fr) 32px;align-items:center;gap:6px;border-bottom:1px solid var(--border);padding:7px 0}
+.replan-destination>div{min-width:0}
+.replan-destination small{display:block;color:var(--muted);font-size:.76rem;margin-top:3px;overflow-wrap:anywhere}
+.replan-destination .pots-quiet{font-size:20px;padding:0}
+.replan-dialog .replan-share label{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px}
+.replan-dialog .replan-share input{font-size:16px;min-width:0;text-align:right}
+.replan-dialog .replan-share .pots-amount{font-size:.9rem}
+.replan-add{text-align:left;color:var(--blue);min-height:34px;padding:3px 0}
+.replan-add:disabled{opacity:.5}
+.replan-summary-card{display:grid;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:13px;margin-bottom:12px}
+.replan-summary-card>small{color:var(--muted)}
+.replan-summary-card>strong{font-size:1.8rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.replan-summary-card .replan-line{margin-top:5px}
+.replan-dialog details{padding:10px 0;border:0;border-top:1px solid var(--border);border-radius:0}
+.replan-dialog details summary{display:flex;align-items:baseline;justify-content:space-between;gap:6px;cursor:pointer;font-weight:650;list-style:none}
+.replan-dialog details summary::-webkit-details-marker{display:none}
+.replan-dialog details summary small{color:var(--muted);font-size:.75rem;font-weight:400;text-align:right}
+.replan-dialog details summary small::after{content:' ▾'}
+.replan-goal{border-top:1px solid var(--border);padding:10px 0 4px;display:grid;gap:4px}
+.replan-goal>small,.replan-goal-amounts span{color:var(--muted);font-size:.79rem}
+.replan-goal .replan-line small{font-size:.76rem;text-align:right}
+.replan-ok{color:var(--green)}
+.replan-warn,.replan-warnings{color:var(--red)}
+.replan-goal progress{width:100%;height:6px;accent-color:var(--green)}
+.replan-breakdown>div{max-height:220px;overflow:auto}
+.replan-breakdown-row{padding:6px 0;border-bottom:1px solid var(--border)}
+.replan-breakdown .replan-line{padding:3px 0;font-size:.82rem}
+.replan-breakdown-row .replan-line:not(:first-child){color:var(--muted);padding-left:6px}
+.replan-warnings{font-size:.83rem;padding:8px;border:1px solid var(--border);border-radius:10px}
+.replan-warnings ul{margin:6px 0;padding-left:17px}
+.replan-footer{display:grid;gap:8px;border-top:1px solid var(--border);padding-top:10px}
+.replan-footer .forecast-meta{font-size:.82rem}
+.replan-footer .forecast-review,.replan-payments{font-size:.84rem}
+.replan-dialog .pots-actions button:disabled{opacity:.48;cursor:default}
+@media(max-width:759px){
+  .forecast-head-actions{gap:5px}
+  .forecast-replan-open{font-size:.83rem;min-height:40px}
+  .replan-dialog{width:100%;max-height:100dvh;border-radius:0;padding:16px}
+  .replan-columns{grid-template-columns:minmax(0,1fr);gap:5px}
+  .replan-fields{padding:0;border:0}
+  .replan-fields fieldset{margin-bottom:10px}
+  .replan-actions{justify-content:stretch}
+  .replan-actions button[type=submit]{flex:1}
+}
+.replan-destination-heading{display:flex;align-items:center;justify-content:space-between;gap:7px}
+.replan-destination-heading>.replan-segments{width:98px}
+.replan-destination-heading .replan-segments span{min-height:30px}
+.replan-goal progress{appearance:none;border:0;border-radius:20px;overflow:hidden;background:var(--border)}
+.replan-goal progress::-webkit-progress-bar{background:var(--border)}
+.replan-goal progress::-webkit-progress-value{background:var(--green)}
+.replan-goal progress::-moz-progress-bar{background:var(--green)}
+.replan-goal progress.replan-progress-partial::-webkit-progress-value{background:var(--viz-saved)}
+.replan-goal progress.replan-progress-partial::-moz-progress-bar{background:var(--viz-saved)}
+.replan-goal-note{font-size:.76rem}
+.replan-dialog .replan-summary-card .replan-distribution{border:0;padding:0;margin:0}
+@media(min-width:760px){.replan-dialog .replan-summary-card .replan-distribution>summary{display:none}}
+@media(max-width:759px){
+  dialog.pots-dialog.replan-dialog{width:100%;max-width:100%;min-height:100dvh;border:0;padding:14px 14px 10px}
+  .replan-dialog .replan-form{gap:10px}
+  .replan-fields fieldset{margin-bottom:10px;gap:5px}
+  .replan-segments span{min-height:32px}
+  .replan-destination{padding:5px 0}
+  .replan-summary-card{padding:10px;margin-bottom:8px}
+  .replan-distribution>summary{font-size:.85rem}
+  .replan-actions{position:sticky;bottom:0;background:var(--surface);padding:10px 0 4px;z-index:1;border-top:1px solid var(--border)}
+}

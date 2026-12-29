@@ -1,0 +1,125 @@
+import {emptyAnnualRow,forecast,normalizeForecast,paymentsFor} from './forecast.mjs';
+
+// A bulk edit is a pure transformation of the existing future-plan snapshot.
+// Work in integer kopecks, including proportional splits; do not copy facts.
+const cents=n=>Math.round(n*100);
+const rub=n=>n/100;
+const fail=message=>{throw new Error(message);};
+const amount=n=>{
+  if(typeof n!=='number'||!Number.isFinite(n)||n<0||n>1e8||Math.abs(n-rub(cents(n)))>1e-8)fail('Проверьте суммы.');
+  return cents(n);
+};
+const contribution=(row,id)=>row.contributions.find(c=>c.id===id)?.amount??0;
+const keyOf=w=>[w.kind,w.id??'',w.date].join(':');
+function warningDiff(before,after){
+  // Several payments may share a date and pot. Compare amounts separately
+  // (largest first), so an improved shortage never looks like a new one.
+  const collect=result=>{
+    const groups=new Map();
+    for(const row of result.rows)for(const w of row.warnings){
+      const key=keyOf(w);
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(w);
+    }
+    for(const list of groups.values())list.sort((a,b)=>b.amount-a.amount);
+    return groups;
+  };
+  const old=collect(before);
+  const changes=[];
+  for(const [key,items] of collect(after))items.forEach((w,i)=>{
+    const previous=old.get(key)?.[i]?.amount??0;
+    if(cents(w.amount)>cents(previous))changes.push({...w,previous});
+  });
+  return changes;
+}
+function proportional(total,weights){
+  // Include the unallocated share. Largest remainders conserve every kopeck.
+  const all=[...weights,10000-weights.reduce((a,b)=>a+b,0)];
+  const products=all.map(w=>total*w), parts=products.map(n=>Math.floor(n/10000));
+  const order=products.map((n,i)=>[n%10000,i]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]);
+  const missing=total-parts.reduce((a,b)=>a+b,0);
+  for(let i=0;i<missing;i++)parts[order[i][1]]++;
+  return parts;
+}
+function compareGoals(plan,proposed,goals,year){
+  const first=plan[0].start,last=plan.at(-1).end,yearEnd=year+'-12-31';
+  const limit=yearEnd<last?yearEnd:last;
+  // The shared simulator observes the balance on the actual cutoff date,
+  // even when a period spans New Year or a payment occurs on that day.
+  const rows=goals.filter(g=>g.target>0).map(g=>{
+    const past=!!g.due&&g.due<first, late=!!g.due&&g.due>last;
+    const cutoff=past?first:g.due&&!late?g.due:late?last:limit;
+    return {goal:g,cutoff,past,late,partial:!g.due&&limit<yearEnd};
+  });
+  const cuts=new Map(rows.map(r=>[r.goal.id,r.cutoff]));
+  const projected=goals.map(g=>({...g,due:cuts.get(g.id)??g.due}));
+  const beforeResult=forecast(plan,projected),afterResult=forecast(proposed,projected);
+  const old=new Map(beforeResult.goals.map(g=>[g.id,g]));
+  const next=new Map(afterResult.goals.map(g=>[g.id,g]));
+  const assessment=rows.map(({goal,cutoff,past,late,partial})=>{
+    const read=g=>past?g.balance:g.atDeadline??g.endBalance;
+    const before=read(old.get(goal.id)),after=read(next.get(goal.id));
+    return {id:goal.id,title:goal.title,target:goal.target,due:goal.due,cutoff,past,partial:late||partial,
+      before,after,shortfall:rub(Math.max(0,cents(goal.target)-cents(after))),reached:after>=goal.target,
+      targetBy:past?null:goal.balance>=goal.target?first:next.get(goal.id).targetBy};
+  });
+  return {beforeResult,afterResult,assessment};
+}
+export function replanForecast(plan,goals,{from,to,half=0,source,mode,value=0,unit='percent',destinations=[],cancelPayments=false,year}){
+  if(!Array.isArray(plan)||!plan.length||!Number.isInteger(year)||!plan.some(s=>s.start===from&&s.year===year)||!plan.some(s=>s.start===to&&s.year===year)||from>to||
+     ![0,1,2].includes(half)||!['stop','set','decrease','increase'].includes(mode)||!['percent','rubles'].includes(unit))
+    fail('Выберите корректный период и действие.');
+  const known=new Set(goals.map(g=>g.id));
+  if(!known.has(source))fail('Выберите кубышку.');
+  const change=mode==='stop'?0:amount(value);
+  const seen=new Set(),weights=destinations.map(({id,value})=>{
+    if((!known.has(id)&&id!=='living')||id===source||seen.has(id))fail('Направления должны быть разными.');
+    seen.add(id);
+    return amount(value);
+  });
+  const weightTotal=weights.reduce((a,b)=>a+b,0);
+  if(unit==='percent'&&weightTotal>10000)fail('Распределение не может превышать 100%.');
+  const changes=[],totals=destinations.map(d=>({id:d.id,amount:0})),payments=[];
+  let released=0,allocated=0,added=0;
+  const proposed=plan.map(row=>{
+    if(row.start<from||row.start>to||(half&&row.half!==half)||emptyAnnualRow(row))return row;
+    const before=cents(contribution(row,source));
+    const after=mode==='stop'?0:mode==='set'?change:mode==='decrease'?Math.max(0,before-change):before+change;
+    if(after>1e10)fail('Сумма взноса слишком велика.');
+    const freed=Math.max(0,before-after),increase=Math.max(0,after-before);
+    const selectedPayments=paymentsFor(row).filter(p=>p.id===source);
+    for(const p of selectedPayments)payments.push({...p,start:row.start});
+    if(before===after&&(!cancelPayments||!selectedPayments.length))return row;
+    let parts=weights.map(()=>0);
+    if(freed){
+      if(unit==='rubles'&&weightTotal>freed)fail('В спринте '+row.start+' освобождается только '+rub(freed)+' ₽. Уменьшите распределение или выберите проценты.');
+      parts=unit==='percent'?proportional(freed,weights).slice(0,weights.length):weights;
+    }
+    if(increase){
+      const free=cents(row.income.reduce((s,x)=>s+x.amount,0)-row.mandatory.amount-row.living.amount-row.contributions.reduce((s,x)=>s+x.amount,0));
+      if(increase>Math.max(0,free))fail('В спринте '+row.start+' недостаточно свободного плана для увеличения взноса. Сначала освободите средства.');
+    }
+    const next=structuredClone(row),set=(id,n)=>{
+      const existing=next.contributions.find(c=>c.id===id);
+      if(existing)existing.amount=rub(n);else if(n)next.contributions.push({id,amount:rub(n)});
+    };
+    set(source,after);
+    parts.forEach((v,i)=>{
+      if(!v)return;
+      const id=destinations[i].id;
+      if(id==='living')next.living.amount=rub(cents(next.living.amount)+v);else set(id,cents(contribution(next,id))+v);
+      totals[i].amount+=v;allocated+=v;
+    });
+    if(cancelPayments&&selectedPayments.length){
+      next.payment=null;next.payments=paymentsFor(row).filter(p=>p.id!==source);
+    }
+    released+=freed;added+=increase;
+    changes.push({start:row.start,end:row.end,before:rub(before),after:rub(after),released:rub(freed),unallocated:rub(freed-parts.reduce((a,b)=>a+b,0)),parts:parts.map(rub)});
+    return next;
+  });
+  const normalized=normalizeForecast(proposed,plan,goals);
+  const {beforeResult,afterResult,assessment}=compareGoals(plan,normalized,goals,year);
+  return {plan:normalized,changes,released:rub(released),allocated:rub(allocated),unallocated:rub(released-allocated),added:rub(added),
+    totals:totals.map(t=>({...t,amount:rub(t.amount)})),payments,
+    cancelledPayments:cancelPayments?payments:[],warnings:warningDiff(beforeResult,afterResult),goals:assessment};
+}

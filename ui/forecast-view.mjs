@@ -1,8 +1,9 @@
 import {sumBy,cloudSummary,businessDate,periodRange} from '../shared/domain.mjs';
 import {openPad} from './amount-pad.mjs';
 import { amountField as amount, prepareAmounts } from './amount-fields.mjs?v=4';
-import { paymentProposal,forecast,paymentsFor,calendarYears,annualRows,firstAnnualYear,annualEmptyRows,fillAnnualPlan } from '../shared/forecast.mjs?v=5';
+import { paymentProposal,forecast,paymentsFor,calendarYears,annualRows,firstAnnualYear,annualEmptyRows,fillAnnualPlan,emptyAnnualRow } from '../shared/forecast.mjs?v=5';
 import {openForecastReport} from './forecast-report.mjs?v=4';
+import {openReplanDialog} from './forecast-replan.mjs';
 const fmt = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const days = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
 const short = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short'});
@@ -139,7 +140,7 @@ export function installForecastView({panel,request,afterApply,flash}) {
       ${details.has(i)?periodBody(r,i):''}</details>`;
     panel.innerHTML=`
       <div class="forecast-head"><h2 class="forecast-title">План вперёд</h2>
-        <span class="forecast-badge ${draft?'is-draft':''}">${draft?'Черновик':'Действующий план'}</span></div>
+        <div class="forecast-head-actions"><span class="forecast-badge ${draft?'is-draft':''}">${draft?'Черновик':'Действующий план'}</span>${calendar&&plan.some(s=>s.year===selectedYear&&!emptyAnnualRow(s))&&(snapshot.goals??result.goals).length?'<button type="button" class="forecast-primary forecast-replan-open" data-forecast="replan">Перепланировать</button>':''}</div></div>
       ${calendar?`<div class="forecast-year-tabs" role="group" aria-label="Год">${years.map(y=>`<button type="button" class="confirm-cancel" data-forecast="year" data-year="${y}" aria-pressed="${selectedYear===y}">${y}</button>`).join('')}</div>`:''}
       <button type="button" class="forecast-primary forecast-report-top" data-forecast="report">График ↗</button>
       <p class="forecast-meta forecast-range">${range(result.start,result.end)}</p>
@@ -262,6 +263,35 @@ export function installForecastView({panel,request,afterApply,flash}) {
       else if(key.startsWith('p'))editPayments(s,list=>{list[Number(key.slice(1))].date=value;});
     });
   });
+  function replanYear(year){
+    const base=snapshot;
+    openReplanDialog(dialog,base,year,async plan=>{
+      if(!visible||snapshot!==base||saving||loading)throw new Error('План обновился. Закройте окно и откройте его снова.');
+      // Save a single complete draft, then use the existing atomic publication.
+      // An unknown response is reconciled by reading; never retry the write blindly.
+      saving=base;
+      panel.setAttribute('aria-busy','true');
+      let saved=false,applied=false;
+      try{
+        const next=await call('/v1/forecast/draft','PUT',{revision:base.revision,plan});
+        if(!visible||saving!==base||snapshot!==base)return;
+        snapshot=next;saved=true;
+        const published=await call('/v1/forecast/apply','POST',{revision:next.revision});
+        if(!visible||saving!==base||snapshot!==next)return;
+        snapshot=published;applied=true;
+        flash('Будущие спринты перепланированы');
+      }catch(error){
+        if(!visible||saving!==base)return;
+        flash(saved?'Черновик сохранён. Публикация не подтверждена: '+error.message:'Перепланирование не подтверждено: '+error.message,true);
+      }finally{
+        if(saving===base){
+          saving=false;panel.removeAttribute('aria-busy');
+          if(visible){if(applied)render();else await open();}
+        }
+      }
+      if(applied)try{await afterApply();}catch(error){flash('План применён. Обновите сводку: '+error.message,true);}
+    });
+  }
   function editYear(year){
     const plan=structuredClone(snapshot.draft??snapshot.active), empty=annualEmptyRows(plan,year);
     if(!empty.length)return;
@@ -369,6 +399,7 @@ export function installForecastView({panel,request,afterApply,flash}) {
       case 'remove-payment': await saveEdit(i,snapshot,s=>editPayments(s,list=>list.splice(Number(button.dataset.pay),1)));break;
       case 'template': editTemplate(Number(button.dataset.half));break;
       case 'fill-year': editYear(selectedYear);break;
+      case 'replan': replanYear(selectedYear);break;
       case 'report':
         try{openForecastReport(snapshot,document.documentElement.dataset.palette,selectedYear);}
         catch(e){flash('Не удалось открыть отчёт.',true);}
