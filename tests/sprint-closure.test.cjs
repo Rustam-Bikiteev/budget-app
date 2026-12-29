@@ -49,13 +49,13 @@ test('PostgreSQL closure atomically resolves payments and goals, carries once, r
  await assert.rejects(close(B,payload),/not_member/);
  await assert.rejects(close(A,{...payload,next_id:foreign}),/not_found/);
  await assert.rejects(close(A,{...payload,remaining:9999}),/invalid_cash_reconciliation/);
- await assert.rejects(close(A,{...payload,pots:{}}),/revision_conflict/);
+ await assert.rejects(close(A,{...payload,pots:{}}),{code:'PT409',message:'revision_conflict'});
  assert.equal(await v('SELECT count(*)::int v FROM public.entries WHERE month_id=$1',[next]),0);
  const key=randomUUID(),result=await close(A,payload,key);
  assert.equal(result.missing,1300);assert.equal(result.carried,1000);
  assert.equal(result.previous.carry_out,1000);assert.equal(result.month.carry_in,1000);assert.equal(result.month.income,5000);
  assert.deepEqual(await close(A,payload,key),result);
- await assert.rejects(close(A,payload),/revision_conflict/);
+ await assert.rejects(close(A,payload),{code:'PT409',message:'revision_conflict'});
  await as(member);
  await assert.rejects(close(A,{...payload,previous_revision:result.previous.revision,next_revision:result.month.revision}),/sprint_already_closed/);
  const n=await v("SELECT jsonb_agg(to_jsonb(e)) v FROM public.entries e WHERE month_id=$1",[next]);assert.equal(n.length,1);assert.equal(n[0].planned,800);

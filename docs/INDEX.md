@@ -29,7 +29,7 @@
 | Период, спринт, календарь, копия плана | `shared/domain.mjs`, `shared/period-state.mjs`, `shared/core.js`, `app.js`; storage adapter | `beginPeriodLoad`, `resetPeriodState`, `applyPeriodData`, `initialPeriod`, `shiftPeriod`, `periodDaysLeft`, `shiftMonth`, `loadCurrentMonth`, `createCurrentMonth`, `findPrev`, `pickPeriod`, `renderCalendar`, `periodRange` |
 | Закрытие и перенос остатка спринта | `ui/close-sprint.mjs`, `shared/close-sprint.mjs`, `supabase/migrations/007_sprint_closure.sql`, `storage/supabase.mjs` | `installCloseSprint`, `closeReview`, `reconcileClosure`, `budget_close_sprint`; `sprint-closure.test.cjs`, `e2e/cloud-bootstrap.spec.cjs` |
 | Доход, накопления, баланс, формулы | `shared/domain.mjs`, `shared/core.js`, `app.js`, `ui/lilac.js` | `localSummary`, `cloudSummary`, `budgetSummary`, `sprintSavings`, `savingsCorrection`, `savingsThroughPeriod`, `plannedTotalsFor`, `saveMonthFields`, `saveMonthAmounts`, `saveTotalSavings`, `lilacRenderSavings`, `renderSummary`, `calc`, `lilacRender` |
-| Статус записи, ошибки, конкурентные операции | `shared/core.js`; HTML handlers обоих режимов, `app.js` | `runSaveAction`, `renderSaveStatus`, `execConfirm`, `saveQuick`; `#save-status` |
+| Статус записи, ошибки, конкурентные операции | `shared/core.js`; HTML handlers обоих режимов, `app.js`; `supabase/migrations/010_business_conflict_status.sql` | `runSaveAction`, `renderSaveStatus`, `execConfirm`, `saveQuick`; `#save-status` |
 | Главная, графики, проценты | `app.js`, `ui/lilac.js` | `budgetBreakdown`, `renderBudgetChart`, `chartShare`, `cloudRenderSpendingSummary`, `lilacRenderPlan` |
 | Предложение при нехватке на оплату | `shared/forecast.mjs`, `ui/forecast-view.mjs` | `paymentProposal`, `forecast`, `.forecast-alert` |
 | Траты, план/факт, CRUD, порядок строк и ширина сумм | `shared/core.js`, `app.js`, `ui/entry-writes.mjs`, `ui/lilac.css` | `createBlankEntry`, `renderPlanned`, `sortClosedLast`, `saveEntry`, `writeEntryPatch`, `addEntry`, `deleteEntry`, `patchPlannedRow`, `expenseCategoryIcon`; `.r-plan` |
@@ -66,12 +66,12 @@
 | Демо, темы, референс | `design/preview.js`, `design/demo.js`, `design/themes.css`, `ui/ember.css` (`?theme=ember` или выбор оформления), `design/reference.html` | [design/README.md](../design/README.md) |
 | Кубышки: эксперимент в демо | `design/demo.js`, `design/pots-model.mjs`, `design/pots-view.mjs`, `ui/amount-fields.mjs`, `ui/pots.css`, `design/package-pots-preview.py` | `?pots=1`; `pots-demo.test.cjs`, `e2e/pots-demo.spec.cjs` |
 | Годовой прогноз кубышек и демо | `design/forecast-model.mjs`, `ui/forecast-view.mjs`, `design/demo.js` | `seedForecast`, `forecast`, `createForecastApi`; `forecast-demo.test.cjs`, `e2e/forecast-demo.spec.cjs` (единый экран, ленивое раскрытие, восстановление после конфликта, сводка спринта) |
-| Цели по графику оплат | `supabase/migrations/008_pot_goal_mode.sql`, `supabase/migrations/009_goal_payment_progress.sql`, `ui/amount-fields.mjs`, `ui/sprint-links.mjs`, `shared/forecast.mjs`, `shared/forecast-replan.mjs` | `goal_mode`, `paymentResults`, `committedAtDeadline`, `compareGoals`, `goalProgress`, `paymentActuals`; `budget-pots-goals.test.cjs`, `forecast-replan.test.cjs`, `e2e/forecast-replan.spec.cjs` |
+| Цели по графику оплат | `supabase/migrations/008_pot_goal_mode.sql`, `supabase/migrations/009_goal_payment_progress.sql`, `ui/amount-fields.mjs`, `ui/sprint-links.mjs`, `ui/forecast-replan.mjs`, `shared/forecast.mjs`, `shared/forecast-replan.mjs` | `goal_mode`, `paymentResults`, `committedAtDeadline`, `compareGoals`, `goalProgress`, `paymentActuals`; `budget-pots-goals.test.cjs`, `forecast-replan.test.cjs`, `e2e/forecast-replan.spec.cjs` |
 | Массовое перепланирование | `shared/forecast-replan.mjs`, `ui/forecast-replan.mjs`, `ui/forecast-view.mjs`, `ui/pots.css` | `replanForecast`, `openReplanDialog`, `replanYear`; `forecast-replan.test.cjs`, `e2e/forecast-replan.spec.cjs` |
 | HTML-отчёт прогноза накоплений | `ui/forecast-report.mjs`, `ui/forecast-view.mjs` | `forecastReportModel`, `forecastReportHtml`, `openForecastReport`; `forecast-report.test.cjs`, `e2e/forecast-demo.spec.cjs` |
 | Шаблоны и годовой прогноз | `api/forecast/templates.sql`, `api/forecast/http.mjs`, `shared/forecast.mjs`, `ui/forecast-view.mjs` | `rollingForecast`, `normalizeSprintTemplate`, `editTemplate`; `forecast-rolling.test.cjs`, `forecast-annual.test.cjs`, `api/forecast/annual.sql`, `supabase/migrations/005_household_history.sql`, `supabase/migrations/006_forecast_scale.sql`, `forecast`, `calendarYears`, `budget_pots_private.history_facts`, `annual_history`, `annualHorizon`, `annualRows`, `e2e/forecast-demo.spec.cjs` |
 | Резервный экспорт и восстановление | `scripts/family-backup.cjs`, `supabase/migration-order.json` | `query`, `seal`, `verify`; `family-backup.test.cjs` |
-| Проверки, CI, выпуск Pages | `scripts/release-sql.cjs`, `docs/RELEASE_REVIEW.md`, `package.json`, `package-lock.json`, `playwright.config.cjs`, `.github/workflows/pages.yml`, `tests/package-pages.cjs`, `supabase/migration-order.json` | `check`, `checks`, `package`, `deploy`; artifact `_site/` |
+| Проверки, CI, выпуск Pages | `scripts/release-sql.cjs`, `scripts/release-closure.cjs`, `docs/RELEASE_REVIEW.md`, `package.json`, `package-lock.json`, `playwright.config.cjs`, `.github/workflows/pages.yml`, `tests/package-pages.cjs`, `supabase/migration-order.json` | `check`, `checks`, `package`, `deploy`; artifact `_site/` |
 | Локальный запуск без Supabase | `tests/e2e/server.cjs`, `design/preview.html`, `design/demo.js` | loopback `127.0.0.1:8138`; preview в памяти |
 
 Широкая компоновка основной версии: `ui/desktop.css` (media query, только CSS, тот же DOM и обработчики). Проверки: `tests/e2e/desktop-layout.spec.cjs`.
@@ -98,11 +98,12 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
 | SQL cutover кубышек | `api/pots/install.sql`, `tests/budget-pots-cutover.test.cjs` | `budget_pots_init`, `budget_pots_list` |
 | Суммы, перенос и списания кубышек, условия релиза | `savings-release-gate.test.cjs`, [условия выпуска](savings-release-gate.md) | `design/pots-model.mjs`, `shared/domain.mjs` |
 | Резервная копия, шифрование, восстановление | `family-backup.test.cjs` | `scripts/family-backup.cjs`, `supabase/migration-order.json` |
-| Обновление, drift, старый ключ, MVCC, повтор записи и 1006 строк | `postgres.sh` | `scripts/release-sql.cjs`, PostgreSQL 17, `fixtures/budget-auth.sql` |
+| Обновление, drift, старый ключ, MVCC, повтор записи и 1006 строк | `postgres.sh` | `scripts/release-sql.cjs`, `scripts/release-closure.cjs`, PostgreSQL 17, `fixtures/budget-auth.sql` |
 | Единый порядок миграций и версия пакета Pages | `migration-order.test.cjs`, `pages-package.test.cjs` | `supabase/migration-order.json`, `tests/package-pages.cjs` |
 | Закрытие, перевод остатка, проверки семьи и повторов | `sprint-closure.test.cjs`, `e2e/close-sprint-preview.spec.cjs`, `e2e/cloud-bootstrap.spec.cjs`, `postgres.sh` | `budget_close_sprint`, `closeReview`, `reconcileClosure`, фактический остаток, конкурентная запись |
 | Безопасное предложение при нехватке | `insights.test.cjs`, `e2e/insights.spec.cjs` | `paymentProposal`, проверка без записи |
 | Чистый domain / периоды / резерв / категории | `domain.test.cjs` | `shared/domain.mjs` |
+| Бизнес-конфликты PT409, чистая и частично исправленная схема | `business-conflict-status.test.cjs`, `storage.test.cjs`, `sprint-closure.test.cjs`, `postgres.sh` | `010_business_conflict_status.sql`, `budget_mutate`, `require_current_category`, `budget_close_sprint` |
 | Снимок, лимит PostgREST, ACL, поздние ответы, отложенные обновления | `forecast-annual.test.cjs`, `migration-order.test.cjs`, `storage.test.cjs`, `save-status.test.cjs`, `e2e/cloud-bootstrap.spec.cjs` | PGlite, смена периода и семьи, Realtime |
 | Storage contract через PostgreSQL RPC, filters/revisions/retry/context, atomic quick/cover, безопасные ошибки | `storage.test.cjs` | `storage/supabase.mjs`, `storage-contract.mjs`, `supabase-fixture.cjs`, PGlite и auth/SQL fixtures |
 | PostgreSQL fresh/legacy, корректировка базы накоплений и конфликт ревизии, RLS семей, RPC, invite, revision/idempotency/rollback, quick matching/delete_month, перенос удалённых категорий, сохранение чужих sequence ACL | `database.test.cjs`, `fixtures/budget-auth.sql`, `fixtures/budget-legacy.sql` | `supabase/migrations/001_households.sql`, `supabase/migrations/002_category_removal.sql`, `supabase/legacy/prepare.sql`, `supabase/legacy/import.sql`; настоящий SET ROLE, JWT claims fixture |
@@ -138,8 +139,9 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
   запрет внешнего HTTP и всех WebSocket;
   сервер `tests/e2e/server.cjs`: localhost 8138, MIME `.js/.mjs`; SW заблокирован в основных UI-тестах.
 
-Пробелы полного автоматического покрытия: production Supabase/Auth/PostgREST/Realtime, конкурентные PostgreSQL connections,
-телефоны, офлайн/установка на телефонах. RLS проверяется локально в PostgreSQL PGlite.
+Пробелы полного автоматического покрытия: production Supabase/Auth/PostgREST/Realtime,
+физические телефоны, установка на телефонах. RLS проверяется в PGlite; отдельный
+`tests/postgres.sh` в CI проверяет реальные конкурентные PostgreSQL-соединения, MVCC, повтор записи и закрытие спринта. Это не равнозначно конкурентной проверке через hosted PostgREST.
 
 ## Документы: источник фактов
 

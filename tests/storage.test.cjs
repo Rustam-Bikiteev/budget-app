@@ -113,6 +113,23 @@ test('stale conflicts preserve cached revision and context switch rejects late r
   const read=api.listMonths(); api.setContext({householdId:'c'}); await assert.rejects(read,/Контекст изменился/);
 });
 
+test('PT409 is definitive: no retry, preserved revision, fresh UUID after explicit reload',async()=>{
+  const fixture=postgrestFixture(),calls=[],values=new Map();
+  const requestStore={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+  fixture.client.rpc=async(name,args)=>{
+    calls.push(args);
+    return calls.length===1?{error:{code:'PT409',message:'revision_conflict'}}:{data:{row:{id:1,revision:9},month:{id:1,revision:9}}};
+  };
+  const api=createSupabaseAdapter({client:fixture.client,requestStore,householdId:'a'});
+  api.observe('months',{id:1,revision:7});
+  await assert.rejects(api.updateMonth(1,{income:200}),/Ввод сохранён/);
+  assert.equal(calls.length,1);assert.equal(calls[0].payload.expected_revision,7);assert.equal(values.size,0);
+  api.observe('months',{id:1,revision:8});
+  await api.updateMonth(1,{income:200});
+  assert.equal(calls.length,2);assert.equal(calls[1].payload.expected_revision,8);
+  assert.notEqual(calls[0].request_id,calls[1].request_id);
+});
+
 test('late response from an old generation cannot clear the new generation retry journal', async () => {
   const values = new Map(), requests = [], completions = [];
   const requestStore = { getItem: k => values.get(k), setItem: (k,v) => values.set(k,v), removeItem: k => values.delete(k) };

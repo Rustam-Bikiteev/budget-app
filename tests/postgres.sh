@@ -9,7 +9,7 @@ echo "$PGPASSWORD" > "$work/pw"
 initdb -U postgres -A scram-sha-256 --pwfile="$work/pw" --no-locale -E UTF8 > "$work/init.log"
 pg_ctl -l "$work/log" -o "-p $PGPORT -c unix_socket_directories='' -c listen_addresses=127.0.0.1 -c statement_timeout=15000" -w start
 trap 'pg_ctl -m fast -w stop; rm -rf "$work"' EXIT
-sql() { psql -X -qAt -v ON_ERROR_STOP=1 "$@"; }
+sql() { psql -X -qAt -v ON_ERROR_STOP=1 -v VERBOSITY=verbose "$@"; }
 sql -f tests/fixtures/budget-auth.sql
 sql -c 'CREATE ROLE service_role NOLOGIN'
 for f in $(node -p "require('./supabase/migration-order.json').join(' ')"); do
@@ -119,10 +119,55 @@ test "$(sql -c "SET ROLE authenticated; SET request.jwt.claims='{\"sub\":\"00000
   SELECT jsonb_array_length(budget_member_snapshot('00000000-0000-0000-0000-000000000010',2027,1,1)->'entries')")" = 1006
 echo 'Upgrade, MVCC, concurrent replay, revision conflict and 1006 entries passed'
 
-# A fresh family, two concurrent distinct close requests against the same revisions.
-# The transfer and receipt commit exactly once; the losing requester must reread.
 node scripts/release-closure.cjs > "$work/closure-upgrade"
 sql -f "$work/closure-upgrade"
+
+# Additive metadata migration must leave the preceding family snapshot and balances intact.
+old_goals=$(sql -c "SELECT budget_pots_private.goals_for('00000000-0000-0000-0000-000000000010')")
+sql -f supabase/migrations/008_pot_goal_mode.sql
+test "$(sql -c "SELECT budget_pots_private.goals_for('00000000-0000-0000-0000-000000000010')")" = "$old_goals"
+mode=$(sql <<'SQL'
+SET ROLE authenticated;
+SET request.jwt.claims='{"sub":"00000000-0000-0000-0000-000000000001"}';
+SELECT budget_pots_goal_write('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000099','edit','{"id":1,"goal_mode":"payments"}')#>>'{goal,goal_mode}';
+SELECT budget_member_forecast_read('00000000-0000-0000-0000-000000000010')#>>'{inputs,goals,0,goal_mode}';
+SQL
+)
+test "$mode" = 'payments
+payments'
+echo 'Goal mode metadata, membership and forecast read passed'
+
+# A new read-only aggregate must not change old baselines or authorize direct reads.
+old_inputs=$(sql -c "SELECT budget_forecast_private.inputs('00000000-0000-0000-0000-000000000010')")
+sql -f supabase/migrations/009_goal_payment_progress.sql
+test "$(sql -c "SELECT budget_forecast_private.inputs('00000000-0000-0000-0000-000000000010')-'paymentActuals'")" = "$old_inputs"
+test "$(sql -c "SELECT has_function_privilege('authenticated','budget_pots_private.payment_actuals(uuid)','execute')")" = f
+test "$(sql -c "SELECT public.budget_forecast_inputs('00000000-0000-0000-0000-000000000010')?'paymentActuals'")" = t
+echo 'Actual pot payment progress aggregate preserves baseline and authorization'
+
+# Simulate the verified production predecessor: two functions already PT409,
+# closure still 40001. The historical clean chain is covered by PGlite.
+sql <<'SQL'
+DO $fixture$
+DECLARE fn regprocedure;
+BEGIN
+  FOREACH fn IN ARRAY ARRAY['public.budget_mutate(uuid,uuid,text,jsonb)'::regprocedure,
+    'budget_private.require_current_category()'::regprocedure] LOOP
+    EXECUTE replace(pg_get_functiondef(fn),'ERRCODE=''40001''','ERRCODE=''PT409''');
+  END LOOP;
+END $fixture$;
+SQL
+test "$(sql -c "SELECT md5(prosrc) FROM pg_proc WHERE oid='public.budget_close_sprint(uuid,uuid,jsonb)'::regprocedure")" = 16b070ce73e86b21dd95ca8a6a0d7fbc
+sql -f supabase/migrations/010_business_conflict_status.sql
+test "$(sql -c "SELECT md5(prosrc) FROM pg_proc WHERE oid='public.budget_close_sprint(uuid,uuid,jsonb)'::regprocedure")" = e4e7ddeb46b2d2ace82a483825b0f96a
+sql -f supabase/migrations/010_business_conflict_status.sql
+if mutate 2 2>"$work/pt409-stale"; then exit 1; fi
+grep -q "PT409:.*revision_conflict" "$work/pt409-stale"
+test "$(sql -c 'SELECT count(*) FROM budget_private.requests')" = 1
+echo 'Production-like conflict migration returns PT409 without writing a stale request'
+
+# A fresh family, two concurrent distinct close requests against the same revisions.
+# The transfer and receipt commit exactly once; the losing requester must reread.
 sql <<'SQL'
 INSERT INTO households(id,name) VALUES ('00000000-0000-0000-0000-000000000030','Closure');
 INSERT INTO household_members VALUES ('00000000-0000-0000-0000-000000000030','00000000-0000-0000-0000-000000000002','owner');
@@ -162,30 +207,7 @@ first_close=$!
 wait "$first_close"
 wait "$closure_locker"
 test "$(cat "$work/closure-a" "$work/closure-b")" = 100
-grep -q revision_conflict "$work/closure-a-error" "$work/closure-b-error"
+grep -q "PT409:.*revision_conflict" "$work/closure-a-error" "$work/closure-b-error"
 test "$(sql -c "SELECT sum(carry_in)||'|'||sum(carry_out)||'|'||count(closed_at) FROM months WHERE household_id='00000000-0000-0000-0000-000000000030'")" = '100|100|1'
 test "$(sql -c "SELECT count(*) FROM budget_private.requests WHERE operation='close_sprint'")" = 1
 echo 'Concurrent sprint closure: transfer committed exactly once'
-
-# Additive metadata migration must leave the preceding family snapshot and balances intact.
-old_goals=$(sql -c "SELECT budget_pots_private.goals_for('00000000-0000-0000-0000-000000000010')")
-sql -f supabase/migrations/008_pot_goal_mode.sql
-test "$(sql -c "SELECT budget_pots_private.goals_for('00000000-0000-0000-0000-000000000010')")" = "$old_goals"
-mode=$(sql <<'SQL'
-SET ROLE authenticated;
-SET request.jwt.claims='{"sub":"00000000-0000-0000-0000-000000000001"}';
-SELECT budget_pots_goal_write('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000099','edit','{"id":1,"goal_mode":"payments"}')#>>'{goal,goal_mode}';
-SELECT budget_member_forecast_read('00000000-0000-0000-0000-000000000010')#>>'{inputs,goals,0,goal_mode}';
-SQL
-)
-test "$mode" = 'payments
-payments'
-echo 'Goal mode metadata, membership and forecast read passed'
-
-# A new read-only aggregate must not change old baselines or authorize direct reads.
-old_inputs=$(sql -c "SELECT budget_forecast_private.inputs('00000000-0000-0000-0000-000000000010')")
-sql -f supabase/migrations/009_goal_payment_progress.sql
-test "$(sql -c "SELECT budget_forecast_private.inputs('00000000-0000-0000-0000-000000000010')-'paymentActuals'")" = "$old_inputs"
-test "$(sql -c "SELECT has_function_privilege('authenticated','budget_pots_private.payment_actuals(uuid)','execute')")" = f
-test "$(sql -c "SELECT public.budget_forecast_inputs('00000000-0000-0000-0000-000000000010')?'paymentActuals'")" = t
-echo 'Actual pot payment progress aggregate preserves baseline and authorization'
