@@ -127,7 +127,9 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   await expect(deposit).toBeHidden();
   await expect(page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true})).toContainText(/3\s000/);
   await expect(page.locator('.linked-sprint-status')).toHaveCount(0);
-  await expect(page.locator('.linked-pot-sprint')).toHaveCount(0);
+  await expect(page.locator('.linked-pot-sprint')).toHaveText(/Внесено вне плана: 500\s₽/);
+  await expect(page.locator('.linked-contribution-progress')).toContainText(/500\s₽ · без плана/);
+  await expect(page.locator('.linked-contribution-progress progress')).toHaveCount(0);
   // A historical balance adjustment is not an extra contribution or a change to the sprint.
   await page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true}).click();
   await deposit.getByText('Корректировка остатка',{exact:true}).click();
@@ -227,7 +229,7 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     if(theme==='ember')await expect(page.locator('html')).toHaveAttribute('data-palette','ember');
     await page.locator('.lilac-bottom-nav [data-page=savings]').click();
     await page.locator('.forecast-goal-disclosure>summary').click();
-    const card=page.locator('.linked-sprint-contributions');
+    const card=page.locator('.linked-contribution-progress');
     const sprintDate=page.locator('.linked-sprint-date');
     const cushion=page.getByRole('button',{name:'Открыть кубышку: Подушка',exact:true});
     const dental=page.getByRole('button',{name:'Открыть кубышку: Зубы',exact:true});
@@ -271,7 +273,7 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     }
 
     await expect(cushion.locator('.linked-pot-sprint')).toContainText(/Спринт: 500 \/ 1\s500\s₽/);
-    await expect(cushion.locator('.linked-pot-meta>span').last()).toContainText(/Цель: 200\s000\s₽/);
+    await expect(cushion.locator('.linked-pot-meta>span').filter({hasText:'Цель:'})).toContainText(/Цель: 200\s000\s₽/);
     await expect(dental.locator('.linked-pot-sprint')).toContainText(/0 \/ 2\s000/);
     await expect(cushion.locator('.pots-status')).toHaveCount(0);
     // Even on narrow screens the two values remain inside the card.
@@ -279,17 +281,16 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
       const fits=await goal.locator('.linked-pot-meta').evaluate(el=>el.scrollWidth<=el.clientWidth+1);
       expect(fits).toBe(true);
     }
-    await card.locator('summary').click();
-    await expect(card).toContainText(/500\s₽ из 3\s500/);
-    const header=card.locator('thead tr');
-    const teeth=card.getByRole('row').filter({has:page.getByRole('rowheader',{name:'Зубы'})});
-    const transparent='rgba(0, 0, 0, 0)';
-    await expect(header).toHaveCSS('background-color',theme==='ember'?transparent:'rgb(248, 250, 252)');
-    await teeth.getByRole('rowheader').hover();
-    await expect(teeth).toHaveCSS('background-color',transparent);
-    const cellBackground=theme==='ember'?transparent:'rgb(250, 250, 250)';
-    await expect(teeth.getByRole('cell').nth(0)).toHaveCSS('background-color',cellBackground);
-    await expect(teeth.getByRole('cell').nth(1)).toHaveCSS('background-color',cellBackground);
+    await expect(page.getByRole('table',{name:'Взносы в спринте'})).toHaveCount(0);
+    await expect(card).toContainText(/500 \/ 3\s500\s₽/);
+    await expect(card.getByRole('progressbar')).toHaveAttribute('value','500');
+    await expect(card.getByRole('progressbar')).toHaveAttribute('max','3500');
+    await expect(cushion.locator('.linked-pot-action')).toHaveText('Внести ›');
+    await expect(dental.locator('.linked-pot-action')).toHaveText('Внести ›');
+    const boxes=await Promise.all([cushion.boundingBox(),dental.boundingBox()]);
+    if(width===1440){expect(boxes[1].x).toBeGreaterThan(boxes[0].x+boxes[0].width);expect(boxes[0].y).toBeCloseTo(boxes[1].y,0);}
+    else{expect(boxes[1].y).toBeGreaterThan(boxes[0].y+boxes[0].height);expect(boxes[0].x).toBeCloseTo(boxes[1].x,0);}
+    await page.screenshot({path:`test-results/compact-pots-${theme}-${width}.png`});
     await card.getByRole('button',{name:'Изменить взносы'}).click();
     const dialog=page.getByRole('dialog',{name:'Взносы в спринте'});
     await dialog.getByRole('button',{name:'План: Подушка',exact:true}).click();
@@ -313,9 +314,11 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     },{house});
     await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
     await expect(dialog).toBeHidden();
-    await expect(card).toContainText(/3\s600\s₽ из 3\s700/);
+    await expect(card).toContainText(/3\s600 \/ 3\s700\s₽/);
+    await expect(card.getByRole('progressbar')).toHaveAttribute('value','3600');
+    await expect(card.getByRole('progressbar')).toHaveAttribute('max','3700');
     await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['10 000 ₽','0 ₽','0 ₽','3 700 ₽','6 300 ₽']);
-    await expect(cushion.locator('.linked-pot-sprint')).toHaveText(/Спринт: 1\s700\s₽ ✓/);
+    await expect(cushion.locator('.linked-pot-sprint')).toHaveText(/Спринт: 1\s700 \/ 1\s700\s₽ ✓/);
     await expect(cushion.locator('.pots-status.done')).toBeVisible();
     await expect(dental.locator('.linked-pot-sprint')).toHaveText(/Спринт: 1\s900 \/ 2\s000\s₽/);
     await expect(dental.locator('.pots-status')).toHaveCount(0);
@@ -344,6 +347,9 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await expect(potDialog).toBeHidden();
     await expect(currentSummary.locator('.forecast-metric b').last()).toHaveText('6 400 ₽');
     await expect(dental.locator('.pots-status.done')).toBeVisible();
+    await expect(card.getByRole('progressbar')).toHaveAttribute('value','3600');
+    await expect(card.getByRole('progressbar')).toHaveAttribute('max','3600');
+    await expect(card.locator('.pots-status.done')).toBeVisible();
     const singleton=await page.evaluate(()=>window.cloudTest.fixture.calls.filter(c=>c.rpc==='budget_pots_contribution_batch').at(-1));
     expect(singleton.args).toMatchObject({p_month:1,p_revision:9,p_set_plan:true,p_rows:[
       {id:1,plan:1700,actual:1700},{id:2,plan:1900,actual:1900}]});
@@ -420,9 +426,9 @@ test('future sprint summary and savings rows are plan-only; current pot balance 
   await expect(currentBalance).toContainText(/4\s500/);
   await expect(currentBalance).toContainText(/План спринта:\s*1\s500/);
   await expect(disclosure.locator('.forecast-summary-current')).toContainText(/25\s000/);
-  await disclosure.locator('.linked-sprint-contributions > summary').click();
-  await expect(disclosure.locator('.linked-sprint-contributions th')).toHaveText(['Кубышка','План','Цель']);
-  await expect(disclosure.locator('.linked-sprint-contributions')).not.toContainText('Факт');
+  await expect(disclosure.locator('.linked-contribution-progress')).toHaveCount(0);
+  await expect(disclosure.getByRole('button',{name:'Изменить взносы'})).toHaveCount(0);
+  await expect(disclosure.locator('.linked-pot-action')).toHaveCount(0);
   await currentBalance.click();
   const pot=page.getByRole('dialog',{name:'Цель'});
   await expect(pot).toContainText('Накоплено сейчас');

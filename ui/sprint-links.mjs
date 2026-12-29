@@ -154,10 +154,12 @@ export function installSprintLinks({state,storage,refresh,flash}) {
       actual:total(values.filter(x=>x.pot_id===p.id))}));
     const visiblePots=allocations.filter(p=>p.id!==1||p.title!=='Без цели'||pots.length===1||
       Number(p.balance)!==0||p.target>0||p.due||p.plan||p.actual);
-    const open=live.querySelector('.pots-sprint')?.open;
     const currentOpen=live.querySelector('.forecast-goal-disclosure')?.open;
     const {start,end}=periodRange(state.year,state.month,state.half);
     const period=sprintDate.formatRange(start,end),future=start>businessDate();
+    const plannedTotal=total(planned),actualTotal=Number(recorded.actual??0);
+    const allCompleted=plannedTotal>0&&allocations.every(p=>!p.plan||completed(p));
+    const canContribute=!future&&state.monthId&&recorded.can_batch!==false;
     const shortPeriod=start.getFullYear()===end.getFullYear()?sprintDateShort.formatRange(start,end):sprintDateShort.format(start)+' – '+sprintDateShort.format(end);
     live.innerHTML=`<div class="linked-pots-total"><span>Всего накоплено</span>
       <strong>${money(pots.reduce((sum,p)=>sum+Number(p.balance),0))}</strong>
@@ -165,24 +167,28 @@ export function installSprintLinks({state,storage,refresh,flash}) {
       <div class="linked-current-body">${future?'<p class="forecast-meta">Остатки ниже — факт. Сводка и взносы — план выбранного спринта.</p>':''}<div class="linked-current-head"><div class="linked-pot-tools"><button type="button" class="pots-quiet" data-manage="create">+ Кубышка</button>
       ${pots.length>1?`<button type="button" class="pots-quiet" data-manage="transfer"><span aria-hidden="true">⇄ </span>Перенести</button>`:''}</div>
       ${currentSprintSummary(state,total(planned),state.sprintLinks?.projection)}</div>
+      ${future?'':`<section class="linked-contribution-progress" aria-label="Прогресс взносов за спринт">
+        <div class="linked-contribution-body"><span class="forecast-meta">Взносы · факт / план</span>
+          <strong>${plannedTotal?money(actualTotal).replace(/\s*₽$/u,'')+' / '+money(plannedTotal):money(actualTotal)+' · без плана'}${allCompleted?' <span class="pots-status done" aria-label="Все взносы по плану выполнены">✓</span>':''}</strong>
+          ${plannedTotal>0?`<progress value="${Math.min(actualTotal,plannedTotal)}" max="${plannedTotal}" aria-label="Внесено за спринт"></progress>`:''}
+          ${plannedTotal>0&&actualTotal>=plannedTotal&&!allCompleted?'<small class="forecast-meta">Есть невыполненные взносы</small>':''}
+        </div>
+        ${recorded.can_batch?`<button type="button" class="confirm-cancel" data-batch>Изменить взносы</button>`:''}
+      </section>`}
       <div class="linked-pots-list">${visiblePots.map(p=>{
         const caption=goalCaption(p);
-        return `<div class="linked-pot-row"><button type="button" class="lilac-plan-tile linked-pot" data-pot="${p.id}" aria-label="Открыть кубышку: ${esc(p.title)}">
+        const sprint=future?(p.plan?'План спринта: '+money(p.plan):''):
+          p.plan?`Спринт: ${money(p.actual).replace(/\s*₽$/u,'')} / ${money(p.plan)}${completed(p)?' <span class="pots-status done" aria-label="План взноса выполнен">✓</span>':''}`:
+          p.actual?'Внесено вне плана: '+money(p.actual):'';
+        return `<button type="button" class="lilac-plan-tile linked-pot" data-pot="${p.id}" aria-label="Открыть кубышку: ${esc(p.title)}">
           <span><strong>${esc(p.title)}</strong><b>${money(p.balance)}</b></span>
           ${p.target>0&&p.goal_mode!=='payments'?`<progress value="${Math.min(p.target,p.balance)}" max="${p.target}" aria-label="Цель ${esc(p.title)}"></progress>`:''}
-          ${p.plan>0||caption?`<small class="forecast-meta linked-pot-meta">
-            ${p.plan>0?`<span class="linked-pot-sprint">${future?'План спринта: '+money(p.plan):'Спринт: '+(completed(p)?money(p.actual)+' <span class="pots-status done" aria-label="План взноса выполнен">✓</span>':`${money(p.actual).replace(/\s*₽$/u,'')} / ${money(p.plan)}`)}</span>`:''}
-            ${caption?`<span>${esc(caption)}</span>`:''}</small>`:''}
-          </button></div>`;
-      }).join('')}</div>
-      <details class="pots-sprint linked-sprint-contributions" ${open?'open':''}>
-        <summary>${future?'План взносов в спринте':'Взносы в спринте'} <small>${future?money(total(planned)):money(Number(recorded.actual??0))+' из '+money(total(planned))}</small></summary>
-        <table aria-label="Взносы в спринте"><thead><tr><th scope="col">Кубышка</th><th scope="col">План</th>${future?'':'<th scope="col">Факт</th>'}</tr></thead>
-        <tbody>${visiblePots.map(p=>`<tr><th scope="row">${esc(p.title)}</th><td>${p.plan?money(p.plan):'—'}</td>
-          ${future?'':`<td><button type="button" class="pots-quiet pots-row-fact" data-pot="${p.id}" aria-label="Факт: ${esc(p.title)}">
-            ${p.actual?money(p.actual):'+'}${p.actual>0&&p.actual>=p.plan?' <span aria-label="Взнос внесён">✓</span>':''}</button></td>`}</tr>`).join('')}</tbody></table>
-        ${!future&&recorded.can_batch?`<button type="button" class="confirm-cancel" data-batch>Изменить взносы</button>`:''}
-      </details></div></details>`;
+          ${sprint||caption||canContribute?`<small class="forecast-meta linked-pot-meta">
+            ${sprint?`<span class="linked-pot-sprint">${sprint}</span>`:''}
+            ${caption?`<span>${esc(caption)}</span>`:''}
+            ${canContribute?`<span class="linked-pot-action">${p.plan>p.actual||!p.actual?'Внести':'Изменить'} ›</span>`:''}</small>`:''}
+          </button>`;
+      }).join('')}</div></div></details>`;
     live.onclick=e=>{
       if(e.target.closest('[data-batch]')){openBatch(visiblePots,allocations,recorded.month_revision);return;}
       const manage=e.target.closest('[data-manage]');

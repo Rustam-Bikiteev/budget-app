@@ -108,8 +108,8 @@
   html[data-theme=lilac][data-lilac-page] .add-row.split { flex-direction: row; gap: 12px; }
   html[data-theme=lilac][data-lilac-page] [data-lilac-panel] .add-btn { max-width: 320px; }
   html[data-theme=lilac][data-lilac-page] #linked-savings .linked-current-body {
-    display: grid; grid-template-columns: minmax(0,1.15fr) minmax(300px,1fr);
-    gap: 16px 24px; align-items: start;
+    display: grid; grid-template-columns: minmax(0,1fr);
+    gap: 12px; align-items: start;
   }
   html[data-theme=lilac][data-lilac-page] .linked-pots-total { margin: 0; }
   html[data-theme=lilac][data-lilac-page] .linked-current-head {
@@ -128,9 +128,9 @@
   html[data-theme=lilac][data-lilac-page] .linked-current-head .forecast-summary-current .forecast-metric { text-align: right; }
   html[data-theme=lilac][data-lilac-page] .forecast-summary-current { grid-column: 1/-1; grid-template-columns: repeat(5,minmax(0,1fr)); margin: 0; }
   html[data-theme=lilac][data-lilac-page] .forecast-summary-current .forecast-metric { grid-column: auto; }
-  html[data-theme=lilac][data-lilac-page] .linked-pots-list { grid-column: 1; gap: 10px; }
+  html[data-theme=lilac][data-lilac-page] .linked-pots-list { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
   html[data-theme=lilac][data-lilac-page] .linked-pot { padding: 16px 18px; }
-  html[data-theme=lilac][data-lilac-page] .linked-sprint-contributions { grid-column: 2; margin: 0; padding: 16px; }
+  html[data-theme=lilac][data-lilac-page] .linked-contribution-progress { margin: 0; border-top: 1px solid var(--border); }
   html[data-theme=lilac][data-lilac-page] #linked-forecast:not([hidden]) {
     display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px 20px; align-items: start;
   }

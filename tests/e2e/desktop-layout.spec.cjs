@@ -19,7 +19,7 @@ async function openFamily(page,theme){
  const after={year:month.year,month:month.month,half:month.half};
  const count=annualHorizon(after);
  const active=emptyForecast(after,goals,[],count).map(s=>({...s,income:[{...s.income[0],amount:210000},s.income[1]],mandatory:{...s.mandatory,amount:34000},living:{...s.living,amount:100000},contributions:s.contributions.map(x=>({...x,amount:8000}))}));
- const cfg={households:[family],details:{[H]:family},session:{user:{id:U,email:'tester@example.invalid'}},tables:{months:[month],entries,backlog:[]},contributions:{[H]:{1:{actual:0,contributions:[],can_batch:true}}},potFunding:{[H]:{1:{pots,funding:0,fundings:[]}}}};
+ const cfg={households:[family],details:{[H]:family},session:{user:{id:U,email:'tester@example.invalid'}},tables:{months:[month],entries,backlog:[]},contributions:{[H]:{1:{actual:30000,contributions:[{id:'a',pot_id:2,amount:20000},{id:'b',pot_id:3,amount:10000}],plan:[{id:2,amount:15000},{id:3,amount:15000}],can_batch:true}}},potFunding:{[H]:{1:{pots,funding:0,fundings:[]}}}};
  await page.addInitScript(theme=>localStorage.setItem('budget-appearance',theme),theme);
  await page.route('**/vendor/supabase-js/*/supabase.js',route=>route.fulfill({contentType:'text/javascript',body:`window.supabase={createClient(){return (${cloudSdkFixture.toString()})(${postgrestFixture.toString()},${JSON.stringify(cfg)})}};`}));
  await page.goto('/');
@@ -65,8 +65,16 @@ for(const theme of ['ember','light']){
   await nav.locator('[data-page=savings]').click();
   await expect(page.locator('#linked-savings')).toBeVisible();
   await page.locator('.forecast-goal-disclosure>summary').click();
-  await page.locator('.linked-sprint-contributions > summary').click();
-  await expect(page.locator('.linked-sprint-contributions table')).toBeVisible();
+  await expect(page.locator('.linked-contribution-progress')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Изменить взносы'})).toBeVisible();
+  await expect(page.locator('.linked-contribution-progress')).toContainText('Есть невыполненные взносы');
+  await expect(page.locator('.linked-contribution-progress .pots-status.done')).toHaveCount(0);
+  await expect(page.locator('.linked-contribution-progress progress')).toHaveAttribute('value','30000');
+  await expect(page.locator('.linked-contribution-progress progress')).toHaveAttribute('max','30000');
+  const potCards=page.locator('.linked-pots-list .linked-pot');
+  const first=await potCards.nth(0).boundingBox(),second=await potCards.nth(1).boundingBox();
+  expect(second.x).toBeGreaterThan(first.x+first.width);
+  expect(second.y).toBeCloseTo(first.y,0);
   await noOverflow(page);
   await page.screenshot({path:`test-results/desktop-${theme}-savings.png`});
   await page.locator('.forecast-goal-disclosure>summary').click();
