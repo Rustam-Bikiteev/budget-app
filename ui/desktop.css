@@ -9,7 +9,7 @@
     --desktop-canvas: #fcfcfc;
   }
   html[data-theme=lilac][data-lilac-page][data-palette=ember] {
-    --desktop-panel: var(--surface);
+    --desktop-panel: var(--ember-input);
     --desktop-canvas: var(--bg);
   }
   html[data-theme=lilac][data-lilac-page] body { padding: 0; background: var(--desktop-canvas); }
@@ -22,7 +22,7 @@
     max-width: 1600px; margin: 0 auto 30px; gap: 14px; min-height: 64px;
   }
   html[data-theme=lilac][data-lilac-page] .lilac-page-title { font-size: 30px; font-weight: 500; }
-  html[data-theme=lilac][data-lilac-page][data-palette=ember] .lilac-page-title { font: 400 34px/1.1 Georgia,serif; }
+  html[data-theme=lilac][data-lilac-page][data-palette=ember] .lilac-page-title { font: 400 40px/1.04 Georgia,serif; }
   html[data-theme=lilac][data-lilac-page] .lilac-topbar .month-label-btn.period { padding: 12px 18px; min-height: 48px; }
   html[data-theme=lilac][data-lilac-page] .period-text b { font-size: 15px; }
   html[data-theme=lilac][data-lilac-page] .period-text span { display: block; font-size: 12px; }
@@ -53,7 +53,7 @@
     background: var(--blue-light); color: var(--text); font-weight: 600;
     box-shadow: inset 3px 0 var(--blue);
   }
-  html[data-theme=lilac][data-lilac-page][data-palette=ember] .lilac-bottom-nav button[aria-current=page] { color: var(--ember-accent); }
+  html[data-theme=lilac][data-lilac-page][data-palette=ember] .lilac-bottom-nav button[aria-current=page] { color: var(--ember-on); background: var(--ember-accent); box-shadow: none; }
   html[data-theme=lilac][data-lilac-page] .expense-fab {
     left: 16px; right: auto; bottom: 24px; width: calc(var(--desktop-rail) - 32px); height: 52px;
     display: flex; justify-content: center; gap: 8px; border-radius: 12px; font-size: 24px;

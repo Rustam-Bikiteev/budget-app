@@ -76,7 +76,7 @@ test('existing draft needs explicit confirmation and fixed amounts use calculato
 for(const failing of ['draft','apply'])test(`bulk conflict at ${failing} reconciles without automatic write retry`,async({page})=>{
   await page.goto('/design/preview.html?pots=1&annual=1&theme=ember');
   await page.evaluate(async failing=>{
-    const {installForecastView}=await import('/ui/forecast-view.mjs?v=16');
+    const {installForecastView}=await import('/ui/forecast-view.mjs?v=17');
     const {emptyForecast,forecast}=await import('/shared/forecast.mjs');
     const goals=[{id:2,title:'Ремонт',balance:1000,target:0},{id:3,title:'Подушка',balance:1000,target:5000,due:'2027-02-01'}];
     const after={year:2026,month:12,half:2};

@@ -144,7 +144,7 @@ export function installForecastView({panel,request,afterApply,flash}) {
       <div class="forecast-head"><h2 class="forecast-title">План вперёд</h2>
         <div class="forecast-head-actions"><span class="forecast-badge ${draft?'is-draft':''}">${draft?'Черновик':'Действующий план'}</span>${calendar&&plan.some(s=>s.year===selectedYear&&!emptyAnnualRow(s))&&(snapshot.goals??result.goals).length?'<button type="button" class="forecast-primary forecast-replan-open" data-forecast="replan">Перепланировать</button>':''}</div></div>
       ${calendar?`<div class="forecast-year-tabs" role="group" aria-label="Год">${years.map(y=>`<button type="button" class="confirm-cancel" data-forecast="year" data-year="${y}" aria-pressed="${selectedYear===y}">${y}</button>`).join('')}</div>`:''}
-      <button type="button" class="forecast-primary forecast-report-top" data-forecast="report">График ↗</button>
+      <button type="button" class="forecast-primary forecast-report-top" data-forecast="report">График</button>
       <p class="forecast-meta forecast-range">${range(result.start,result.end)}</p>
       ${calendar&&empty.length?`<button type="button" class="confirm-cancel" data-forecast="fill-year">Спланировать ${selectedYear}</button>`:''}
       ${!calendar&&snapshot.rolling?`<details class="forecast-templates"><summary>Шаблоны</summary>
@@ -160,7 +160,7 @@ export function installForecastView({panel,request,afterApply,flash}) {
           result.rows.map(periodCard).join('')}</div>
       ${draft?`<div class="forecast-toolbar">${(snapshot.hasSavedDraft??!!draft)?`<button type="button" class="pots-quiet" data-forecast="discard">Отменить черновик</button>`:''}
       <button type="button" class="forecast-primary" data-forecast="apply">Применить план</button></div>`:''}
-      <button type="button" class="forecast-primary forecast-report-open" data-forecast="report">График накоплений и оплат ↗</button>`;
+      <button type="button" class="forecast-primary forecast-report-open" data-forecast="report">График накоплений и оплат</button>`;
     const alert=panel.querySelector('.forecast-alert');
     const proposal = w => {
       const {changes,uncovered}=paymentProposal(plan,snapshot.goals??result.goals,w);
