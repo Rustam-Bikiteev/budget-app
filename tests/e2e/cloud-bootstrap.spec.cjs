@@ -133,11 +133,10 @@ test('owner invite retry, household/category settings and mobile account use sco
   const addedInput = page.getByRole('textbox', { name: 'Название категории' }).last();
   await addedInput.fill('Настя');
   const addedId = await addedInput.getAttribute('data-family-cat');
-  const colorPicker = page.locator(`[data-family-color="${addedId}"]`);
-  await expect(colorPicker).toHaveValue('#7546c7');
-  await colorPicker.fill('#007d70');
+  await expect(page.locator('#family-categories input[type="color"]')).toHaveCount(0);
+  await expect(page.locator('.family-category-preview img').last()).toHaveAttribute('src', /nastya\.png$/);
   const withCategory = { ...updated, revision: 3, settings: { categories: [
-    ...updated.settings.categories, { id: addedId, name: 'Настя', color: '#007d70' },
+    ...updated.settings.categories, { id: addedId, name: 'Настя', color: '#1b3644' },
   ] } };
   await page.evaluate(updated => {
     cloudTest.replies.push({ name: 'budget_mutate', operation: 'update_settings', data: { row: updated, month: null } });
@@ -145,7 +144,7 @@ test('owner invite retry, household/category settings and mobile account use sco
   await page.getByRole('button', { name: 'Сохранить настройки семьи', exact: true }).click();
   await expect(page.locator('#save-status')).toHaveAttribute('data-state', 'saved');
   await expect(page.locator(`[data-family-cat="${addedId}"]`)).toHaveValue('Настя');
-  await expect(colorPicker).toHaveValue('#007d70');
+  await expect(page.locator('.family-category-preview img').last()).toHaveAttribute('src', /nastya\.png$/);
   const categoryRow = page.locator('.family-category-row').last();
   await expect(categoryRow).toHaveCSS('display', 'grid');
   await expect(page.locator('#family-settings fieldset')).toHaveCSS('border-top-width', '0px');
@@ -417,7 +416,7 @@ test('cloud appearance switches locally and the purchase button stays bottom rig
   await expect(theme).toHaveValue('ember');
   await theme.selectOption('light');
   await expect(page.locator('html')).not.toHaveAttribute('data-palette', 'ember');
-  await expect(page.locator('#app')).toHaveCSS('background-color', 'rgb(252, 252, 252)');
+  await expect(page.locator('#app')).toHaveCSS('background-color', 'rgb(244, 239, 228)');
   await checkPosition();
   await page.reload();
   await expect(page.locator('html')).not.toHaveAttribute('data-palette', 'ember');
@@ -594,4 +593,52 @@ test('late closure review never opens for a logged out family',async({page})=>{
   await expect(page.locator('.close-sprint-preview')).toBeHidden();
   await expect(page.locator('.close-sprint-preview')).toBeEmpty();
   expect(await page.evaluate(()=>cloudTest.fixture.calls.filter(c=>c.rpc==='budget_close_sprint'))).toEqual([]);
+});
+
+test('Paper and Evening load local Cyrillic typography and the same category icons on profile', async ({ page }) => {
+  const family = household(A, 'Семейный бюджет');
+  family.settings.categories = [
+    { id: 'rustam', name: 'Рустам', color: '#7546c7' },
+    { id: 'nastya', name: 'Настя', color: '#007d70' },
+    { id: 'general', name: 'Общие', color: '#64748b', default: true },
+    { id: 'custom', name: 'Другое', color: '#bf4878' },
+  ];
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openCloud(page, { session: { user }, households: [family], details: { [A]: family } });
+  await expect(page.locator('#app')).toBeVisible();
+  await account(page);
+  await expect(page.locator('.family-category-preview img')).toHaveCount(3);
+  await expect(page.locator('.family-category-preview .expense-category-initial')).toHaveText('Д');
+  await expect(page.locator('#family-categories input[type="color"]')).toHaveCount(0);
+  const loaded = await page.evaluate(async () => {
+    const faces = await Promise.all(['600 16px "Golos Text"', '500 40px Literata'].map(style => document.fonts.load(style, 'Бюджет 150 000 ₽')));
+    return faces.map(list => list.length > 0 && list.every(face => face.status === 'loaded'));
+  });
+  expect(loaded).toEqual([true, true]);
+  await expect(page.locator('body')).toHaveCSS('font-family', /Golos Text/);
+  await expect(page.locator('.lilac-page-title')).toHaveCSS('font-family', /Literata/);
+  const settings = page.locator('#family-settings');
+  const appearance = page.locator('.budget-appearance');
+  const left = await settings.boundingBox(), right = await appearance.boundingBox();
+  expect(right.x).toBeGreaterThan(left.x + left.width);
+  await page.screenshot({path:'test-results/paper-profile-desktop.png', animations:'disabled'});
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({path:'test-results/paper-profile-mobile.png', animations:'disabled'});
+  await page.getByLabel('Тема оформления').selectOption('ember');
+  await expect(page.locator('body')).toHaveCSS('font-family', /Golos Text/);
+  await expect(page.locator('.lilac-page-title')).toHaveCSS('font-family', /Literata/);
+  await page.screenshot({path:'test-results/ember-profile-mobile.png', animations:'disabled'});
+  for (const width of [320,390,1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  expect(await page.evaluate(() => cloudTest.fixture.calls.some(c => c.rpc === 'budget_mutate'))).toBe(false);
+  await page.setViewportSize({ width:390, height:844 });
+  await page.goto('/design/preview.html?pots=1&annual=1&theme=lilac');
+  await expect(page.locator('#lilac-analytics-free')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({path:'test-results/paper-home-mobile.png', animations:'disabled'});
+  await page.getByRole('button',{name:'Накопления',exact:true}).click();
+  await expect(page.locator('#pots-total')).toBeVisible();
+  await page.screenshot({path:'test-results/paper-savings-mobile.png', animations:'disabled'});
 });

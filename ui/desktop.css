@@ -22,7 +22,7 @@
     max-width: 1600px; margin: 0 auto 30px; gap: 14px; min-height: 64px;
   }
   html[data-theme=lilac][data-lilac-page] .lilac-page-title { font-size: 30px; font-weight: 500; }
-  html[data-theme=lilac][data-lilac-page][data-palette=ember] .lilac-page-title { font: 400 40px/1.04 Georgia,serif; }
+  html[data-theme=lilac][data-lilac-page][data-palette=ember] .lilac-page-title { font: 400 40px/1.04 Literata,Georgia,serif; }
   html[data-theme=lilac][data-lilac-page] .lilac-topbar .month-label-btn.period { padding: 12px 18px; min-height: 48px; }
   html[data-theme=lilac][data-lilac-page] .period-text b { font-size: 15px; }
   html[data-theme=lilac][data-lilac-page] .period-text span { display: block; font-size: 12px; }
@@ -36,7 +36,7 @@
     flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 8px;
   }
   html[data-theme=lilac][data-lilac-page] .lilac-bottom-nav::before {
-    content: 'Бюджет'; font: 400 29px/1.2 Georgia,serif;
+    content: 'Бюджет'; font: 400 29px/1.2 Literata,Georgia,serif;
     color: var(--text); padding: 4px 14px 32px;
   }
   html[data-theme=lilac][data-lilac-page] .lilac-bottom-nav button {

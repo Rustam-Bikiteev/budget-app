@@ -1,0 +1,2 @@
+# SQL function fingerprints include source line endings.
+*.sql text eol=lf

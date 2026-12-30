@@ -12,14 +12,14 @@ html[data-theme=lilac][data-palette=ember]{
   --lilac:#d99e73;--pistachio:#c0d0ab;--lilac-nav-height:64px;
 }
 [data-theme=lilac][data-palette=ember] body{
-  font-family:'Segoe UI',system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#30271e,var(--bg) 60%);
+  font-family:"Golos Text",'Segoe UI',system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#30271e,var(--bg) 60%);
 }
 [data-theme=lilac][data-palette=ember] #app{
   width:min(530px,100%);background:var(--bg);border-radius:29px;box-shadow:0 20px 70px #08060488;
   padding-inline:24px;
 }
 [data-theme=lilac][data-palette=ember] .lilac-topbar{margin-bottom:20px;gap:10px}
-[data-theme=lilac][data-palette=ember] .lilac-page-title{font:400 30px/1.04 Georgia,serif;letter-spacing:-.9px}
+[data-theme=lilac][data-palette=ember] .lilac-page-title{font:400 30px/1.04 Literata,Georgia,serif;letter-spacing:-.9px}
 [data-theme=lilac][data-palette=ember] #active-household{min-height:32px;color:var(--muted);font-size:12px}
 [data-theme=lilac][data-palette=ember] .lilac-profile{background:var(--ember-raised);color:var(--ember-accent);border:1px solid var(--border);font-style:normal}
 [data-theme=lilac][data-palette=ember] :is(.lilac-topbar .month-label-btn.period,.lilac-sprint-nav>.nav-btn,.cal-month,.cal-nearby button,.pad-close,.lilac-account-action>button){
@@ -37,7 +37,7 @@ html[data-theme=lilac][data-palette=ember]{
 [data-theme=lilac][data-palette=ember] .lilac-available[data-balance=negative]{
   background:linear-gradient(120deg,#6a3b31,#39251f);border-color:#a36a57;color:#ffd2c5;
 }
-[data-theme=lilac][data-palette=ember] .lilac-available b{font-family:Georgia,serif;font-weight:400;font-size:clamp(36px,10vw,52px);letter-spacing:-1.3px;font-variant-numeric:lining-nums tabular-nums}
+[data-theme=lilac][data-palette=ember] .lilac-available b{font-family:Literata,Georgia,serif;font-weight:400;font-size:clamp(36px,10vw,52px);letter-spacing:-1.3px;font-variant-numeric:lining-nums tabular-nums}
 [data-theme=lilac][data-palette=ember] :is(.lilac-stat-pills>div,.lilac-plan-tile,.budget-disclosure,.lilac-chart-empty,.lilac-account-action,.empty-state,.tfoot.r-plan,.lilac-savings){
   background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:15px;
 }
@@ -129,7 +129,7 @@ html[data-theme=lilac][data-palette=ember]{
 [data-theme=lilac][data-palette=ember] .lilac-stat-pills>div:last-child{background:var(--ember-raised);border-color:#8b674b}
 [data-theme=lilac][data-palette=ember] .lilac-plan-tiles .lilac-plan-tile:first-child{background:#352a20}
 [data-theme=lilac][data-palette=ember] .lilac-plan-tiles .lilac-plan-tile:nth-child(2){background:#282f2e;border-color:#485452}
-[data-theme=lilac][data-palette=ember] .budget-donut .hero-val{font-family:Georgia,serif;letter-spacing:-.6px;font-weight:400}
+[data-theme=lilac][data-palette=ember] .budget-donut .hero-val{font-family:Literata,Georgia,serif;letter-spacing:-.6px;font-weight:400}
 [data-theme=lilac][data-palette=ember] :is(.forecast-report-top,.forecast-report-open){color:#e7b994;border:1px solid #9a7155;background:transparent;font-weight:600}
 [data-theme=lilac][data-palette=ember] .linked-pots-total{
   background:linear-gradient(105deg,#d99e73,#c18b64);border:1px solid #e6b38d;
@@ -137,7 +137,7 @@ html[data-theme=lilac][data-palette=ember]{
 }
 [data-theme=lilac][data-palette=ember] .linked-pots-total>span{color:#362419;font-size:.86rem;font-weight:600;letter-spacing:.025em}
 [data-theme=lilac][data-palette=ember] .linked-pots-total>strong{
-  color:var(--ember-on);font-family:Georgia,serif;font-size:clamp(32px,8.5vw,43px);font-weight:400;font-variant-numeric:lining-nums tabular-nums;letter-spacing:-1px
+  color:var(--ember-on);font-family:Literata,Georgia,serif;font-size:clamp(32px,8.5vw,43px);font-weight:400;font-variant-numeric:lining-nums tabular-nums;letter-spacing:-1px
 }
 [data-theme=lilac][data-palette=ember] .forecast-goal-disclosure{background:var(--surface);border-radius:16px}
 [data-theme=lilac][data-palette=ember] .forecast-goal-disclosure>.linked-current-title{color:var(--text);font-size:1rem}
@@ -157,13 +157,13 @@ html[data-theme=lilac][data-palette=ember]{
 [data-theme=lilac][data-palette=ember] :is(.linked-pot,.linked-contribution-progress) progress::-moz-progress-bar{background:var(--viz-saved);border-radius:8px}
 [data-theme=lilac][data-palette=ember] .linked-contribution-progress:has(.pots-status.done) progress::-webkit-progress-value{background:var(--green)}
 [data-theme=lilac][data-palette=ember] .linked-contribution-progress:has(.pots-status.done) progress::-moz-progress-bar{background:var(--green)}
-[data-theme=lilac][data-palette=ember] :is(.forecast-title,.forecast-head .forecast-title){font:400 25px/1.1 Georgia,serif;letter-spacing:-.4px}
+[data-theme=lilac][data-palette=ember] :is(.forecast-title,.forecast-head .forecast-title){font:400 25px/1.1 Literata,Georgia,serif;letter-spacing:-.4px}
 [data-theme=lilac][data-palette=ember] .forecast-month{color:var(--muted);font-weight:600;letter-spacing:.025em;margin-block:6px 4px}
 [data-theme=lilac][data-palette=ember] #linked-forecast>.forecast-range{margin:0}
 [data-theme=lilac][data-palette=ember] #linked-forecast>.forecast-title{margin:8px 0 0}
 [data-theme=lilac][data-palette=ember] .forecast-periods details{background:var(--surface);border-radius:14px}
 [data-theme=lilac][data-palette=ember] .forecast-periods details[open]{border-color:#9b7557;background:linear-gradient(150deg,#34291f,var(--surface) 36%)}
-[data-theme=lilac][data-palette=ember] .forecast-period-total{font-family:Georgia,serif;font-weight:400;color:#f2d5b5;letter-spacing:-.7px}
+[data-theme=lilac][data-palette=ember] .forecast-period-total{font-family:Literata,Georgia,serif;font-weight:400;color:#f2d5b5;letter-spacing:-.7px}
 [data-theme=lilac][data-palette=ember] .forecast-year-tabs button[aria-pressed=true]{border-color:var(--ember-accent);color:var(--text)}
 [data-theme=lilac][data-palette=ember] .forecast-ledger b{font-weight:650}
 [data-theme=lilac][data-palette=ember] :is(.forecast-dialog,.pots-dialog,#linked-funding-dialog){border-color:#5d4c3b;border-radius:16px}

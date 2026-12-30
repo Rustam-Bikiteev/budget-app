@@ -297,12 +297,6 @@ html { overscroll-behavior-y: contain; }
   background: var(--surface); border-radius: 14px;
 }
 #family-account .family-category-row input { border-color: transparent; padding-inline: 4px; }
-#family-account .family-category-row .family-category-color {
-  height: var(--tap-size); padding: 10px; background: transparent; cursor: pointer;
-}
-.family-category-color::-webkit-color-swatch-wrapper { padding: 0; }
-.family-category-color::-webkit-color-swatch { border: 1px solid #0003; border-radius: 7px; }
-.family-category-color::-moz-color-swatch { border: 1px solid #0003; border-radius: 7px; }
 .family-category-row button, .family-action, #family-invite {
   min-height: var(--tap-size); border: 0; color: var(--text); font: inherit; cursor: pointer;
 }

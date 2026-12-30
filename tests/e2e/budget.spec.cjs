@@ -142,9 +142,9 @@ test('cloud UI: new period, expense edit, cover overspend, move purchase', async
   await expect(page.locator('#saved-inp')).toHaveValue('1500');
   await expect(row.locator('.rem')).toBeDisabled();
   await expect(card).toHaveClass(/is-fully-spent/);
-  await expect(card).toHaveCSS('background-color', 'rgb(244, 244, 245)');
-  await expect(row.locator('[data-f=name]')).toHaveCSS('color', 'rgb(110, 110, 118)');
-  await expect(row.locator('[data-f=actual]')).toHaveCSS('color', 'rgb(110, 110, 118)');
+  await expect(card).toHaveCSS('background-color', 'rgb(237, 233, 224)');
+  await expect(row.locator('[data-f=name]')).toHaveCSS('color', 'rgb(102, 95, 85)');
+  await expect(row.locator('[data-f=actual]')).toHaveCSS('color', 'rgb(102, 95, 85)');
 
   await row.getByRole('button', { name: 'Действия: Тестовая покупка', exact: true }).click();
   await row.getByRole('button', { name: 'В будущие покупки: Тестовая покупка', exact: true }).click();
@@ -307,7 +307,7 @@ test('cloud: clear plan labels, discoverable editor and failed entry save can re
   await name.fill('Продукты после правки');
   await name.press('Tab');
   await expect(page.locator('#save-status')).toHaveText('Сохраняется');
-  await expect(page.locator('#save-status')).toHaveCSS('background-color', 'rgb(238, 237, 240)');
+  await expect(page.locator('#save-status')).toHaveCSS('background-color', 'rgb(233, 226, 212)');
   await page.evaluate(() => window.rejectWrite());
   await expect(page.locator('#save-status')).toHaveText('Не удалось сохранить');
   await expect(page.locator('#save-status')).toHaveCSS('background-color', 'rgb(156, 48, 74)');

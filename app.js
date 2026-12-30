@@ -46,7 +46,7 @@ function catDot(cat, handler, name) {
   </select>`;
 }
 const expenseCategoryImages = { 'рустам': 'rustam', 'настя': 'nastya', 'общие': 'shared' };
-function expenseCategoryIcon(category) {
+export function expenseCategoryIcon(category) {
   const name = category?.name.trim() || '';
   const key = name.toLowerCase();
   if (Object.hasOwn(expenseCategoryImages, key)) {

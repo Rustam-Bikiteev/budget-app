@@ -53,8 +53,8 @@
 | Смена семьи/аккаунта, поздние ответы, сброс UI | `ui/family.mjs`, `storage/supabase.mjs`, `shared/period-state.mjs`, `shared/core.js`, `app.js` | `clear`, `setContext`, `check`, `resetContext`, `contextToken`, `resetCloudContext` |
 | Обновление, pull refresh | `index.html`, `app.js` | `refreshData`, `initPullToRefresh` |
 | Прежняя IndexedDB, контракт | `storage/indexeddb.mjs` | `createIndexedDBAdapter`, `DB_VERSION`, `snapshot`, `restore` |
-| Категории и настройки семьи | `ui/family.mjs`, `supabase/migrations/002_category_removal.sql` | `renderAccount`, `editCategories`, `move_removed_categories` |
-| Экраны, навигация, темы «Светлая» и «Вечер» | `ui/lilac.js`, `ui/lilac.css`, `ui/ember.css`, `ui/base.css`, `app.css`, `index.html` | `lilacRoute`, `installAppearance`, `lilacTheme`, `#expense-fab` |
+| Категории и настройки семьи | `ui/family.mjs`, `supabase/migrations/002_category_removal.sql` | `renderAccount`, `editCategories`, `expenseCategoryIcon` (в `app.js`, также используется в списке трат), `move_removed_categories` |
+| Экраны, навигация, темы «Светлая» и «Вечер» | `ui/lilac.js`, `ui/lilac.css`, `ui/ember.css`, `ui/ledger.css`, `ui/fonts/fonts.css`, `ui/base.css`, `app.css`, `index.html` | `lilacRoute`, `installAppearance`, `lilacTheme`, `#expense-fab` |
 | Композиция / inline bridge | `shared/core.js`, `app.js`, `ui/lilac.js`, `shared/inline-bridge.mjs`; точки входа | `configureCore`, `setView`, `configureViewHooks`, `inlineHandlers`, `cloudInlineHandlers`, `registerInlineHandlers` |
 | Диалоги, фокус, подтверждение | `shared/core.js`, `ui/lilac.js`; HTML режима | `openModal`, `closeModal`, `updateModalBackground`, `openConfirm`, `execConfirm` |
 | Общие UI-примитивы, токены, касания | `shared/core.css`, `ui/base.css`, `ui/lilac.css`; HTML режима | `.dialog-surface`, `--tap-size`, `--focus-color`, `--text-body`, `#save-status` |
@@ -131,7 +131,7 @@ Node.js 24.14.1; Playwright 1.65.1; test-only PostgreSQL WASM PGlite 0.6.0.
   SDK mock с canned responses, без SQL-симулятора и внешних запросов; desktop/mobile screenshots.
 - `tests/e2e/purchase-calendar.spec.cjs`: прибавление покупки к факту без изменения плана, повтор запроса, календарь и границы года.
 - `tests/e2e/expense-period.spec.cjs`: поздняя правка факта при смене спринта, переход в «Траты» из карточки плана нужного спринта.
-- `tests/e2e/cloud-bootstrap.spec.cjs`: переключение оформления, локальное сохранение и кнопка покупки в обеих темах.
+- `tests/e2e/cloud-bootstrap.spec.cjs`: переключение оформления, локальное сохранение и кнопка покупки в обеих темах; загрузка локальных шрифтов с кириллицей и ₽, профиль с общими иконками без цветопикера.
 - `tests/e2e/lilac-layout.spec.cjs`: однострочные траты при 320/390/1440 px, длинные названия, суммы, иконки категорий из `ui/category-icons/`, фокус и контраст.
 - `tests/e2e/storage.spec.cjs`: общий `tests/storage-contract.mjs` на настоящей IndexedDB,
   rollback, миграция v1→v2, rename/reopen/backup/restore резерва; платёж без галочки резерва.

@@ -1,11 +1,12 @@
 import { state, $, setCategories, loadAll, renderAll, renderBacklog, renderTabs, flash, esc, activeModal, openModal, closeModal, resetContext, runSaveAction, saveEntry, saveBacklogEntry } from '../shared/core.js';
 import { isPaid, isReserve, reserveLeft } from '../shared/domain.mjs';
 import { cloudErrorMessage } from '../storage/supabase.mjs';
+import { expenseCategoryIcon } from '../app.js?v=23';
 
 // Owns Auth, selected household and generation-scoped Realtime lifetime.
 export function installFamily({ client: sb, storage }) {
   let epoch = 0, user = null, selected = null, families = [], channel = null;
-  const newCategoryColors = ['#7546c7', '#007d70', '#bf4878', '#2163ba', '#b45d19', '#497421'];
+  const newCategoryColors = ['#1b3644', '#93542c', '#4c6a43', '#73602d', '#a23f4c', '#315265'];
   const requests = new Map();
   const pendingKey = 'budget-invite';
   const fragment = new URLSearchParams(location.hash.slice(1));
@@ -262,7 +263,6 @@ export function installFamily({ client: sb, storage }) {
     selected.settings.categories.forEach(cat => {
       const id = CSS.escape(cat.id);
       add(`[data-family-cat="${id}"]`, cat.name, 'Категория');
-      add(`[data-family-color="${id}"]`, cat.color.toLowerCase(), 'Цвет категории');
     });
     return values;
   }
@@ -328,6 +328,7 @@ export function installFamily({ client: sb, storage }) {
     function updateControls() {
       for (const button of list.querySelectorAll('[data-remove-category]')) button.disabled = rows.size < 2;
       add.disabled = rows.size >= 100;
+      for (const { input, preview } of rows.values()) preview.innerHTML = expenseCategoryIcon({ name: input.value });
       const categories = [...rows.values()].map(row => row.category);
       const target = categories.find(cat => cat.default) || categories.at(-1);
       const removed = selected.settings.categories.some(cat => !rows.has(cat.id));
@@ -336,12 +337,10 @@ export function installFamily({ client: sb, storage }) {
     function append(category) {
       const row = document.createElement('div');
       row.className = 'family-category-row';
-      row.innerHTML = `<input type="color" class="family-category-color" aria-label="Цвет категории">
+      row.innerHTML = `<span class="family-category-preview" aria-hidden="true"></span>
         <input aria-label="Название категории" placeholder="Название категории" required maxlength="100">
         <button type="button" data-remove-category aria-label="Удалить категорию"><span aria-hidden="true">×</span></button>`;
-      const color = row.firstElementChild;
-      color.dataset.familyColor = category.id;
-      color.value = category.color;
+      const preview = row.firstElementChild;
       const input = row.querySelector('input[required]');
       input.dataset.familyCat = category.id;
       input.value = category.name;
@@ -351,14 +350,14 @@ export function installFamily({ client: sb, storage }) {
         row.remove();
         updateControls();
       };
-      rows.set(category.id, { category, input, color, row });
+      rows.set(category.id, { category, input, preview, row });
       list.append(row);
       return input;
     }
     selected.settings.categories.forEach(append);
     add.onclick = () => {
       if (rows.size >= 100) return;
-      const color = newCategoryColors.find(value => ![...rows.values()].some(row => row.color.value === value))
+      const color = newCategoryColors.find(value => ![...rows.values()].some(row => row.category.color.toLowerCase() === value))
         || newCategoryColors[rows.size % newCategoryColors.length];
       append({ id: crypto.randomUUID(), name: '', color }).focus();
       updateControls();
@@ -369,8 +368,8 @@ export function installFamily({ client: sb, storage }) {
   let categoryEditor;
   function renderAccount() {
     categoryEditor = null;
-    account.innerHTML = `<section class="family-card">
-      <div class="family-card-heading"><h2>${esc(selected.name)}</h2><p>${selected.role === 'owner' ? 'Владелец' : 'Участник'}</p></div>
+    account.innerHTML = `<section class="family-card family-identity">
+      <span class="family-mark" aria-hidden="true">Б.</span><div class="family-card-heading"><h2>${esc(selected.name)}</h2><p>${selected.role === 'owner' ? 'Владелец' : 'Участник'}</p></div>
       <button id="family-switch" class="family-action" type="button">Выбрать семейный бюджет<span aria-hidden="true">›</span></button>
       </section><div id="family-owner"></div><p id="account-error" role="alert"></p>`;
     $('family-switch').onclick = event => openChooser(event.currentTarget.id);
@@ -402,10 +401,7 @@ export function installFamily({ client: sb, storage }) {
         blank.input.reportValidity();
         return;
       }
-      const categories = rows.map(({ category, input, color }) => ({
-        ...category, name: input.value.trim(),
-        color: color.value === category.color.toLowerCase() ? category.color : color.value,
-      }));
+      const categories = rows.map(({ category, input }) => ({ ...category, name: input.value.trim() }));
       const removed = family.settings.categories.some(cat => !editor.rows.has(cat.id));
       const name = $('family-edit-name').value.trim();
       const controls = [...form.elements].filter(control => !control.disabled);
@@ -487,7 +483,7 @@ export function installFamily({ client: sb, storage }) {
     const stamp = epoch, version = editVersion, draft = captureDraft();
     const added = categoryEditor ? [...categoryEditor.rows.values()]
       .filter(({ category }) => !selected.settings.categories.some(cat => cat.id === category.id))
-      .map(({ category, input, color }) => ({ ...category, name: input.value, color: color.value })) : [];
+      .map(({ category, input }) => ({ ...category, name: input.value })) : [];
     const removed = categoryEditor ? selected.settings.categories.filter(cat => !categoryEditor.rows.has(cat.id)) : [];
     const details = await rpc('budget_household_details', { household_id: selected.id });
     if (stamp !== epoch || version !== editVersion) return false;
