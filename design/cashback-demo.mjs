@@ -17,7 +17,6 @@ export function createCashbackDemo(date=businessDate){
   // Cards are shared; rates are scoped to exactly two calendar months.
   const banks=seed.map(({offers,...card})=>card);
   const months=new Map([[current,new Map(seed.map(card=>[card.id,card.offers]))]]);
-  const customCategories=new Set();
   let next=seed.length;
   function rows(month){
     const first=currentMonth(), second=shiftCashbackMonth(first,1);
@@ -28,14 +27,13 @@ export function createCashbackDemo(date=businessDate){
   }
   return {
     owners:cashbackOwners,demo:true,
-    get categories(){return [...customCategories];},
+    get categories(){const first=currentMonth();return [...new Set([first,shiftCashbackMonth(first,1)].flatMap(month=>[...rows(month).values()].flatMap(offers=>offers.map(offer=>offer.category))))];},
     async list(month){
       const rates=rows(month);
       return structuredClone(banks.map(card=>({...card,offers:rates.get(card.id)??[]})));
     },
     async save(month,card){
       const rates=rows(month),checked=validateCashbackCard(card,cashbackOwners);
-      for(const offer of checked.offers)customCategories.add(offer.category);
       if(!checked.id)checked.id=String(++next);
       const {offers,...bank}=checked;
       const index=banks.findIndex(c=>c.id===bank.id);

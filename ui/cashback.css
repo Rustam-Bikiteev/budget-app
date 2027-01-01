@@ -91,7 +91,7 @@
 .cashback-inline-form{border-top:1px solid var(--border);padding:9px 0;display:grid;gap:6px;min-width:0}
 .cashback-inline-form [hidden]{display:none!important}
 .cashback-inline-form .cashback-fields{gap:5px}
-.cashback-inline-form .cashback-fields select{padding-inline:7px;font-size:16px}
+.cashback-inline-form .cashback-fields input[name=category]{padding-inline:7px;font-size:16px}
 .cashback-inline-form .cashback-fields input{padding-left:6px}
 .cashback-row-save{font-size:20px;padding:0}
 .cashback-inline-extra{display:flex;align-items:start;gap:8px;justify-content:space-between}
@@ -102,3 +102,7 @@
 .cashback-row-error:empty,.cashback-card-error:empty{display:none}
 .cashback-undo{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--muted);font-size:12px;border-top:1px solid var(--border)}
 @media(max-width:600px){.cashback-bank-row{grid-template-columns:minmax(0,1fr) 40px}.cashback-row-delete{width:40px}}
+
+.cashback-category-options{display:grid;max-height:176px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--border);border-radius:10px;background:var(--bg);padding:3px}
+.cashback-category-options button{background:transparent;border:0;border-radius:7px;color:var(--text);font:inherit;font-size:14px;min-height:44px;text-align:left;padding:7px 10px;overflow-wrap:anywhere;cursor:pointer}
+.cashback-category-options button[aria-selected=true],.cashback-category-options button:hover{background:var(--blue-light);color:var(--text)}

@@ -34,3 +34,12 @@ test('calendar month, complete comparison and isolated monthly rates',async()=>{
   assert.equal((await model.list('2027-02')).length,8);
   assert.equal((await model.list('2027-03')).length,8);
 });
+
+test('category search ranks exact and prefix matches, ignores case/ё and excludes existing categories',async()=>{
+  const {cashbackCategorySuggestions}=await import('../shared/cashback.mjs');
+  const choices=['Дом и ремонт','Ремонт','ремонт','Ремонт авто','Кофейни','Ёлки'];
+  assert.deepEqual(cashbackCategorySuggestions(choices,'ремонт'),['Ремонт','Ремонт авто','Дом и ремонт']);
+  assert.deepEqual(cashbackCategorySuggestions(choices,'  РЕМ  ',['Ремонт']),['Ремонт авто','Дом и ремонт']);
+  assert.deepEqual(cashbackCategorySuggestions(choices,'ел'),['Ёлки']);
+  assert.deepEqual(cashbackCategorySuggestions(choices,'Новая собственная категория'),[]);
+});

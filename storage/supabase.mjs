@@ -361,7 +361,7 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
 // Cashback is a separate, household-scoped directory; no budget mutations.
 export function createCashbackStore({client,uuid=()=>crypto.randomUUID()}) {
   let householdId=null,generation=0,baseOwners=[],knownOwners=[],loadedMonth=null,listVersion=0;
-  const cache=new Map(),pending=new Map(),listeners=new Set();
+  const cache=new Map(),pending=new Map(),listeners=new Set(),monthCategories=new Map();
   const fail=()=>new Error('Контекст изменился. Откройте бюджет заново.');
   function ownersFrom(categories){
     const people=categories.filter(c=>!c.default&&!['shared','general'].includes(c.id)&&c.name.toLowerCase()!=='общие');
@@ -378,14 +378,19 @@ export function createCashbackStore({client,uuid=()=>crypto.randomUUID()}) {
     }
     return result.data;
   }
+  function rememberCategories(month,rows){
+    monthCategories.delete(month);monthCategories.set(month,rows.flatMap(row=>row.offers.map(offer=>offer.category)));
+    if(monthCategories.size>2)monthCategories.delete(monthCategories.keys().next().value);
+  }
   return {
     get owners(){return [...baseOwners,...knownOwners.filter(o=>!baseOwners.some(b=>b.id===o.id))];},
     get ready(){return householdId!==null;},
+    get categories(){return [...new Set([...monthCategories.values()].flat())];},
     subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener);},
     setContext(id,categories=[]){
       const owners=ownersFrom(categories);
       if(id===householdId&&JSON.stringify(owners)===JSON.stringify(baseOwners))return;
-      householdId=id;generation++;baseOwners=owners;knownOwners=[];loadedMonth=null;cache.clear();pending.clear();
+      householdId=id;generation++;baseOwners=owners;knownOwners=[];loadedMonth=null;cache.clear();pending.clear();monthCategories.clear();
       listeners.forEach(fn=>fn());
     },
     async list(month){
@@ -394,9 +399,17 @@ export function createCashbackStore({client,uuid=()=>crypto.randomUUID()}) {
       if(!Array.isArray(rows))throw new Error('Не удалось загрузить кэшбэк.');
       if(version!==listVersion)return rows;
       cache.clear();loadedMonth=month;
+      rememberCategories(month,rows);
       for(const row of rows)cache.set(row.id,row.revision);
       knownOwners=[...new Map(rows.map(row=>[row.owner,{id:row.owner,name:row.owner_name}])).values()];
       return rows;
+    },
+    async loadCategoryNames(month){
+      if(monthCategories.has(month))return;
+      const rows=await rpc('budget_cashback_list',{p_month:month},generation);
+      if(!Array.isArray(rows))return;
+      // Directory suggestion read must not replace the selected month's revision cache.
+      if(!monthCategories.has(month))rememberCategories(month,rows);
     },
     async save(month,card){
       if(month!==loadedMonth)throw new Error('Откройте месяц заново перед сохранением.');

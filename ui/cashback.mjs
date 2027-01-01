@@ -1,4 +1,4 @@
-import { CASHBACK_BANKS,CASHBACK_CATEGORIES,calendarMonth,shiftCashbackMonth,monthLabel,groupCashback,validateCashbackCard } from '../shared/cashback.mjs';
+import { CASHBACK_BANKS,CASHBACK_CATEGORIES,calendarMonth,shiftCashbackMonth,monthLabel,groupCashback,validateCashbackCard,cashbackCategorySuggestions } from '../shared/cashback.mjs';
 import { businessDate } from '../shared/domain.mjs';
 import { esc } from '../shared/core.js';
 
@@ -44,12 +44,11 @@ export function installCashback({store,root}) {
   }
   function rowEditor(card,index){
     const offer=card.offers[index]??{};
-    const custom=[...new Set([...(store.categories??[]),...cards.flatMap(c=>c.offers.map(x=>x.category))])];
     return `<form class="cashback-inline-form" data-row-index="${index}">
-      <div class="cashback-fields"><select name="category" aria-label="Категория" required><option value="">Категория</option>${choices([...CASHBACK_CATEGORIES,...custom],offer.category)}<option value="__custom">Своя категория…</option></select>
-      <label class="cashback-rate-field"><input type="number" name="rate" min="0.1" max="100" step="0.01" value="${attr(offer.rate)}" inputmode="decimal" aria-label="Процент кэшбэка" placeholder="5" required><span>%</span></label>
+      <div class="cashback-fields"><input type="text" name="category" aria-label="Категория" placeholder="Название категории" maxlength="80" autocomplete="off" enterkeyhint="done" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cb-category-options" value="${attr(offer.category)}" required>
+      <label class="cashback-rate-field"><input type="number" name="rate" min="0.1" max="100" step="0.01" value="${attr(offer.rate??5)}" inputmode="decimal" aria-label="Процент кэшбэка" placeholder="5" required><span>%</span></label>
       <button type="submit" class="cashback-btn cashback-primary cashback-row-save" aria-label="Сохранить категорию" title="Сохранить">✓</button></div>
-      <input name="categoryCustom" maxlength="80" placeholder="Название категории" hidden>
+      <div class="cashback-category-options" id="cb-category-options" role="listbox" aria-label="Подходящие категории" hidden></div>
       <div class="cashback-inline-extra"><details${offer.note?' open':''}><summary>Условия и лимит</summary><input name="note" maxlength="240" placeholder="Например, до 1 000 ₽" value="${attr(offer.note)}"></details><button type="button" class="cashback-text-btn" data-cb-cancel-row>Отмена</button></div><p class="cashback-row-error" role="alert"></p>
     </form>`;
   }
@@ -123,10 +122,39 @@ export function installCashback({store,root}) {
     });
     dialog.showModal();
   }
+  function categoryChoices(form){
+    const card=cardFrom(form),index=Number(form.dataset.rowIndex);
+    const values=[...CASHBACK_CATEGORIES,...(store.categories??[]),...cards.flatMap(c=>c.offers.map(x=>x.category))];
+    return cashbackCategorySuggestions(values,form.elements.category.value,card?.offers.filter((_,i)=>i!==index).map(x=>x.category)??[]);
+  }
+  function hideCategoryOptions(form){
+    form.querySelector('#cb-category-options').hidden=true;
+    const input=form.elements.category;
+    input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');
+  }
+  function showCategoryOptions(form){
+    const input=form.elements.category,options=form.querySelector('#cb-category-options');
+    const names=categoryChoices(form);
+    options.innerHTML=names.map((name,i)=>`<button type="button" tabindex="-1" role="option" aria-selected="false" id="cb-category-opt-${i}" data-cb-category="${attr(name)}">${esc(name)}</button>`).join('');
+    options.hidden=!names.length;input.setAttribute('aria-expanded',String(!!names.length));input.removeAttribute('aria-activedescendant');
+  }
+  function selectCategory(form,name){
+    const input=form.elements.category;
+    input.value=name;
+    input.focus();input.setSelectionRange(name.length,name.length);
+    input.dataset.cbChosen='true';hideCategoryOptions(form);
+  }
   function openRow(card,index){
     editingRow={id:card.id,index};render();
     const form=list.querySelector('.cashback-inline-form');
-    if(form)(card.offers[index]?form.elements.rate:form.elements.category).focus();
+    if(!form)return;
+    form.elements.category.focus();
+    if(store.loadCategoryNames){
+      const other=month===current?shiftCashbackMonth(current,1):current;
+      store.loadCategoryNames(other).then(()=>{
+        if(form.isConnected&&document.activeElement===form.elements.category&&!form.elements.category.dataset.cbChosen&&!writing)showCategoryOptions(form);
+      }).catch(()=>{});
+    }
   }
   function cardFrom(element){return cards.find(card=>card.id===element.closest('[data-cb-card]')?.dataset.cbCard);}
   async function persistRows(card,offers){
@@ -154,21 +182,53 @@ export function installCashback({store,root}) {
     const form=event.target.closest('.cashback-inline-form');if(!form)return;event.preventDefault();if(writing||!loaded)return;
     const card=cardFrom(form);if(!card)return;
     const index=Number(form.dataset.rowIndex),data=new FormData(form),offers=[...card.offers];
-    offers[index]={category:data.get('category')==='__custom'?data.get('categoryCustom'):data.get('category'),rate:data.get('rate'),note:data.get('note')};
+    const typed=String(data.get('category')??'').trim();
+    const canonical=categoryChoices(form).find(name=>lower(name)===lower(typed));
+    offers[index]={category:canonical??typed,rate:data.get('rate'),note:data.get('note')};
     const stamp=scope,save=form.querySelector('button[type=submit]');writing=true;save.disabled=true;
     try{await persistRows(card,offers);if(stamp!==scope)return;editingRow=null;await load();}
     catch(error){if(stamp!==scope)return;form.querySelector('.cashback-row-error').textContent=error.message||'Не удалось сохранить';}
     finally{if(stamp===scope){writing=false;save.disabled=false;}}
   });
-  section.addEventListener('change',event=>{
-    const select=event.target;if(select.name==='category'&&select.closest('.cashback-inline-form'))showCustom(select,select.form.elements.categoryCustom);
+  section.addEventListener('focusin',event=>{
+    if(event.target.name==='category'&&event.target.closest('.cashback-inline-form')){delete event.target.dataset.cbChosen;showCategoryOptions(event.target.form);}
+  });
+  section.addEventListener('input',event=>{
+    if(event.target.name==='category'&&event.target.closest('.cashback-inline-form')){delete event.target.dataset.cbChosen;showCategoryOptions(event.target.form);}
+  });
+  section.addEventListener('focusout',event=>{
+    const form=event.target.closest('.cashback-inline-form');
+    if(form&&event.target.name==='category'&&!event.relatedTarget?.closest('#cb-category-options'))hideCategoryOptions(form);
   });
   section.addEventListener('keydown',event=>{
+    const input=event.target,form=input.closest('.cashback-inline-form');
+    if(form&&input.name==='category'&&!event.isComposing&&!writing){
+      const options=form.querySelector('#cb-category-options');
+      if(['ArrowDown','ArrowUp'].includes(event.key)){
+        event.preventDefault();
+        if(options.hidden)showCategoryOptions(form);
+        const items=[...options.querySelectorAll('[role=option]')];
+        if(!items.length)return;
+        const prior=items.findIndex(b=>b.getAttribute('aria-selected')==='true');
+        const index=event.key==='ArrowDown'?Math.min(prior+1,items.length-1):prior<0?items.length-1:Math.max(prior-1,0);
+        items.forEach((b,i)=>b.setAttribute('aria-selected',String(i===index)));
+        input.setAttribute('aria-activedescendant',items[index].id);items[index].scrollIntoView({block:'nearest'});
+        return;
+      }
+      const selected=options.hidden?null:options.querySelector('[aria-selected=true]');
+      if(event.key==='Enter'&&selected){event.preventDefault();selectCategory(form,selected.dataset.cbCategory);return;}
+      if(event.key==='Escape'&&!options.hidden){event.preventDefault();event.stopPropagation();input.dataset.cbChosen='true';hideCategoryOptions(form);return;}
+    }
     if(event.key==='Escape'&&editingRow&&!writing){event.preventDefault();editingRow=null;render();}
+  });
+  // Keep the search input focused when tapping a suggestion, including on mobile.
+  section.addEventListener('pointerdown',event=>{
+    if(event.target.closest('[data-cb-category]'))event.preventDefault();
   });
   section.addEventListener('click',event=>{
     const button=event.target.closest('button');if(!button||writing)return;
     if(button.closest('[data-cb-card]')&&!loaded)return;
+    if(button.hasAttribute('data-cb-category')){selectCategory(button.closest('form'),button.dataset.cbCategory);return;}
     if(button.hasAttribute('data-cb-reload')){load(true);return;}
     if(button.dataset.cbMonth){if(month===button.dataset.cbMonth)return;editingRow=null;undo=null;month=button.dataset.cbMonth;query='';$('#cb-search').value='';load(true);}
     else if(button.dataset.cbView){editingRow=null;view=button.dataset.cbView;render();}

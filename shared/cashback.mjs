@@ -15,6 +15,17 @@ export function monthLabel(month) {
 }
 const clean = value => String(value??'').trim();
 const normalized = value => clean(value).toLocaleLowerCase('ru-RU').replaceAll('ё','е');
+// Rank prefixes first, then matches within a name; preserve canonical spelling.
+export function cashbackCategorySuggestions(values,query,excluded=[]) {
+  const used=new Set(excluded.map(normalized)),seen=new Set(),needle=normalized(query);
+  const matches=[];
+  for(const name of values){
+    const key=normalized(name);
+    if(!key||used.has(key)||seen.has(key)||!key.includes(needle))continue;
+    seen.add(key);matches.push({name,rank:key===needle?0:key.startsWith(needle)?1:2});
+  }
+  return matches.sort((a,b)=>a.rank-b.rank).map(x=>x.name);
+}
 export function validateCashbackCard(card, owners) {
   const bank=clean(card.bank), label=clean(card.label);
   if(!bank||bank.length>80||label.length>60||!owners.some(owner=>owner.id===card.owner)) throw new Error('Выберите владельца и банк.');

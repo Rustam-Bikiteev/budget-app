@@ -664,7 +664,11 @@ test('production cashback opens empty, saves to selected family and month, and r
   await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
   await expect(page.locator('.cashback-inline-form')).toBeVisible();
   const row=page.locator('.cashback-inline-form');
-  await row.getByLabel('Категория',{exact:true}).selectOption('АЗС');
+  await expect(row.getByLabel('Категория',{exact:true})).toBeFocused();
+  await expect(row.getByLabel('Процент кэшбэка')).toHaveValue('5');
+  await row.getByLabel('Категория',{exact:true}).fill('аз');
+  await row.getByRole('option',{name:'АЗС',exact:true}).click();
+  await expect(row.getByLabel('Категория',{exact:true})).toBeFocused();
   await row.getByLabel('Процент кэшбэка').fill('7');
   await page.evaluate(bank=>cloudTest.replies.push({name:'budget_cashback_write',data:{id:bank.id,revision:2}},{name:'budget_cashback_list',data:[{...bank,offers:[{category:'АЗС',rate:7,note:''}],revision:2}]}),bank);
   await row.getByRole('button',{name:'Сохранить категорию'}).click();

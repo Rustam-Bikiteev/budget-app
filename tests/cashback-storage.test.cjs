@@ -84,3 +84,19 @@ test('cashback adapter captures household and month, rejects stale responses and
   assert.deepEqual(store.owners,[]);
   await assert.rejects(store.list('2027-01'),/Контекст изменился/);
 });
+
+test('category suggestion reads other month without replacing saved revisions or leaking households',async()=>{
+  const {createCashbackStore}=await import('../storage/supabase.mjs');
+  const calls=[];let release;
+  const client={rpc(name,args){calls.push([name,args]);if(args.p_house==='A'&&args.p_month==='2027-02')return new Promise(resolve=>{release=resolve;});return Promise.resolve({data:name.endsWith('list')?[{id:'one',owner:'me',owner_name:'Owner',revision:args.p_month==='2027-01'?4:12,offers:[{category:args.p_month==='2027-01'?'Кофейни':'Книги'}]}]:{id:args.p_id,revision:5}});}};
+  const store=createCashbackStore({client});
+  store.setContext('A',[{id:'me',name:'A'}]);await store.list('2027-01');
+  const old=store.loadCategoryNames('2027-02');
+  store.setContext('B',[{id:'me',name:'B'}]);await store.list('2027-01');
+  release({data:[{offers:[{category:'Чужая категория'}]}]});await assert.rejects(old,/Контекст изменился/);
+  await store.loadCategoryNames('2027-02');
+  assert.deepEqual(store.categories,['Кофейни','Книги']);
+  await store.save('2027-01',{id:'one',owner:'me',bank:'Bank',label:'',offers:[]});
+  assert.equal(calls.at(-1)[1].p_expected,4);
+  store.setContext(null);assert.deepEqual(store.categories,[]);
+});
