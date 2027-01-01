@@ -4,7 +4,7 @@ import { cloudErrorMessage } from '../storage/supabase.mjs';
 import { expenseCategoryIcon } from '../app.js?v=23';
 
 // Owns Auth, selected household and generation-scoped Realtime lifetime.
-export function installFamily({ client: sb, storage }) {
+export function installFamily({ client: sb, storage, cashbackStore }) {
   let epoch = 0, user = null, selected = null, families = [], channel = null;
   const newCategoryColors = ['#1b3644', '#93542c', '#4c6a43', '#73602d', '#a23f4c', '#315265'];
   const requests = new Map();
@@ -74,7 +74,7 @@ export function installFamily({ client: sb, storage }) {
     epoch++; selected = null; selecting = false;
     if (chooser) dismissChooser();
     if (channel) { sb.removeChannel(channel); channel = null; }
-    storage.setContext(null); resetContext(); setCategories([]);
+    storage.setContext(null); cashbackStore?.setContext(null); resetContext(); setCategories([]);
     if (activeModal()) closeModal(activeModal());
     $('app').classList.add('hidden'); panel.classList.add('hidden'); account.replaceChildren();
     $('family-draft')?.remove();
@@ -309,6 +309,7 @@ export function installFamily({ client: sb, storage }) {
     }
     if (stamp !== epoch) return;
     selecting = false;
+    cashbackStore?.setContext(id,selected.settings.categories);
     renderAccount(); panel.classList.add('hidden'); $('app').classList.remove('hidden');
     const receive = () => { if (stamp === epoch) invalidate(); };
     channel = sb.channel('family-' + id)
@@ -413,6 +414,7 @@ export function installFamily({ client: sb, storage }) {
           if (stamp !== epoch) return false;
           selected = { ...updated, role: family.role };
           setCategories(updated.settings.categories);
+          cashbackStore?.setContext(selected.id,updated.settings.categories);
           renderAccount();
           if (removed) await loadAll();
           else { renderTabs(); renderAll(); renderBacklog(); }
@@ -492,6 +494,7 @@ export function installFamily({ client: sb, storage }) {
       if (stamp !== epoch || version !== editVersion) return false;
       selected = { ...details, role: selected.role };
       setCategories(details.settings.categories);
+      cashbackStore?.setContext(selected.id,details.settings.categories);
       return true;
     });
     if (loaded === false || stamp !== epoch) return false;

@@ -26,6 +26,7 @@ function cloudSdkFixture(postgrestFixture, config) {
       if (reply.tables) Object.assign(fixture.tables, reply.tables);
       return { data: reply.data, error: reply.error };
     }
+    if (name === 'budget_cashback_list') return {data:[]};
     if (name === 'budget_member_snapshot') return {error:{code:'PGRST202'}};
     if (name === 'budget_member_sprint_links') return {data:structuredClone({
       projection:state.forecasts?.[args.p_house]?.[args.p_start]??null,

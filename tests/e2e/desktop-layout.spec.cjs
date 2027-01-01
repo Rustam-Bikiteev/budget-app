@@ -42,7 +42,7 @@ for(const theme of ['ember','light']){
   expect(chart.x).toBeGreaterThan(geometry.x+geometry.width);
   await noOverflow(page);
   await page.screenshot({path:`test-results/desktop-${theme}-home.png`});
-  await page.locator('#lilac-plan-tiles button').click();
+  await page.locator('#lilac-plan-tiles button').filter({hasText:'Запланировано'}).click();
   await expect(nav.locator('[data-page=planned]')).toHaveAttribute('aria-current','page');
   const expense=page.locator('#planned-body .r-plan').first();
   const positions=await expense.evaluate(el=>{
@@ -56,10 +56,10 @@ for(const theme of ['ember','light']){
   await expect(page.locator('#pad-overlay')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#pad-overlay')).toBeHidden();
-  await nav.locator('[data-page=payments]').click();
+  await nav.locator('[data-page=planned]').click();
   await expect(page.getByRole('textbox',{name:'Название: Ипотека',exact:true})).toHaveValue('Ипотека');
   await noOverflow(page);
-  await nav.locator('[data-page=backlog]').click();
+  await page.locator('.backlog-toggle').click();
   await expect(page.locator('#backlog-content')).toBeVisible();
   await noOverflow(page);
   await nav.locator('[data-page=savings]').click();

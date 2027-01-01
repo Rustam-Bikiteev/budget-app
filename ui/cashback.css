@@ -1,0 +1,104 @@
+/* Reuse Budget's current Paper/Evening tokens, fonts and navigation. */
+[data-theme=lilac] .cashback-page{display:none}
+[data-theme=lilac][data-lilac-page=cashback] .cashback-page{display:grid;gap:14px;min-width:0}
+[data-theme=lilac][data-lilac-page=cashback] :is(.lilac-top-actions,#empty-state,#expense-fab){display:none!important}
+.cashback-page :is(button,input,select):focus-visible,.cashback-dialog :is(button,input,select):focus-visible{outline:2px solid var(--focus-color);outline-offset:2px}
+.cashback-toolbar,.cashback-month,.cashback-controls,.cashback-owners,.cashback-segment,.cashback-card-head,.cashback-dialog-head,.cashback-dialog-actions{display:flex;align-items:center;gap:8px;min-width:0}
+.cashback-toolbar{justify-content:space-between}
+.cashback-toolbar [hidden]{display:none!important}
+.cashback-month{flex:1}
+.cashback-month{flex:0 1 auto;padding:3px;gap:3px;border:1px solid var(--border);background:var(--surface);border-radius:12px}
+.cashback-month button{display:grid;gap:3px;min-width:0;min-height:44px;background:transparent;color:var(--text);border:0;border-radius:9px;padding:7px 14px;cursor:pointer;font:inherit;text-align:left}
+.cashback-month button small{color:inherit;font-size:11px;opacity:.82}
+.cashback-month button b{font-size:14px;white-space:nowrap;font-weight:650}
+.cashback-month button[aria-pressed=true]{background:var(--blue);color:var(--on-action)}
+.cashback-btn,.cashback-owners button,.cashback-segment button{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:10px;padding:8px 11px;font:inherit;font-size:14px;min-height:44px;cursor:pointer}
+.cashback-primary{background:var(--blue);color:var(--on-action);border-color:var(--blue);font-weight:600;white-space:nowrap}
+.cashback-controls{flex-wrap:wrap}
+.cashback-segment{padding:3px;border:1px solid var(--border);border-radius:12px;background:var(--surface);gap:3px}
+.cashback-segment button{border:0;background:transparent;flex:1;white-space:nowrap}
+.cashback-segment button[aria-pressed=true]{background:var(--blue);color:var(--on-action);font-weight:600}
+.cashback-owners button{border-radius:100px;border-color:transparent;background:transparent;color:var(--muted)}
+.cashback-owners button[aria-pressed=true]{background:var(--blue-light);color:var(--text);border-color:var(--border);font-weight:600}
+.cashback-page :is(input,select),.cashback-dialog :is(input,select){min-height:44px;min-width:0;box-sizing:border-box;font:inherit;font-size:16px;border:1px solid var(--border);background:var(--bg);color:var(--text);padding:10px 12px;border-radius:10px;width:100%}
+.cashback-page input[type=search]{background:var(--surface);flex:1 1 210px}
+.cashback-caption{font-size:13px;color:var(--muted);line-height:1.45}
+.cashback-list,.cashback-bank-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;align-items:start}
+.cashback-list.is-bank{display:grid;grid-template-columns:1fr;gap:20px}
+.cashback-card{min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--card-radius,15px);padding:14px 16px}
+.cashback-card-head{justify-content:space-between;align-items:center;padding-bottom:8px;gap:12px}
+.cashback-card h2,.cashback-card h3{margin:0;font-size:16px;font-weight:650;overflow-wrap:anywhere;line-height:1.3}
+.cashback-rate{display:flex;justify-content:space-between;align-items:start;gap:8px;min-width:0;padding:9px 0;border-top:1px solid var(--border);font-size:14px;line-height:1.4}
+.cashback-rate-text{min-width:0;display:grid;gap:2px;overflow-wrap:anywhere;text-align:left}
+.cashback-rate small{font-size:12px;color:var(--muted)}
+.cashback-rate .cashback-rate-owner{font-size:13px}
+.cashback-demo-label{font-size:12px;color:var(--muted);margin-bottom:-7px}
+.cashback-rate .cashback-condition{font-size:12px;color:var(--muted);line-height:1.4}
+.cashback-rate b{font-variant-numeric:tabular-nums;font-size:16px;flex-shrink:0;text-align:right}
+.cashback-rate.is-max{background:var(--green-light);border:0;margin:0 -8px;padding:9px 8px;border-radius:8px;color:var(--green)}
+.cashback-rate.is-max b{font-weight:700}
+.cashback-owner-title{font:500 22px/1.2 Literata,Georgia,serif;margin:0 0 10px}
+.cashback-owner-title small{font:500 13px/1.1 "Golos Text",sans-serif;color:var(--muted);margin-left:4px}
+.cashback-empty,.cashback-empty-inline{color:var(--muted);font-size:14px;line-height:1.5}
+.cashback-empty{grid-column:1/-1}
+.cashback-empty p{margin:6px 0 12px}
+.cashback-dialog{margin:auto;width:min(590px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:var(--dialog-radius,20px);padding:20px;box-shadow:0 20px 60px #0005;font-family:"Golos Text",sans-serif}
+.cashback-dialog::backdrop{background:#0007}
+.cashback-form{display:grid;gap:13px}
+.cashback-dialog-head{justify-content:space-between;gap:8px}
+.cashback-dialog h2{margin:0;font:500 25px/1.2 Literata,Georgia,serif}
+.cashback-dialog .cashback-close{width:44px;padding:0;font-size:25px}
+.cashback-subtitle{margin:-8px 0 0;color:var(--muted);font-size:14px}
+.cashback-editor-identity{display:grid;grid-template-columns:1fr 1.3fr;gap:10px}
+.cashback-form label{display:grid;gap:6px;min-width:0;color:var(--muted);font-size:13px}
+.cashback-form [hidden]{display:none!important}
+.cashback-fields{display:grid;grid-template-columns:minmax(0,1fr) 76px 44px;gap:7px}
+.cashback-rate-field{position:relative}
+.cashback-rate-field input{padding-right:23px;text-align:right;appearance:textfield}
+.cashback-rate-field input::-webkit-inner-spin-button,.cashback-rate-field input::-webkit-outer-spin-button{appearance:none;margin:0}
+.cashback-rate-field span{position:absolute;right:9px;top:14px;pointer-events:none;color:var(--muted)}
+.cashback-dialog-actions{justify-content:flex-end;flex-wrap:wrap}
+.cashback-delete{margin-right:auto;color:var(--red)}
+#cb-error{color:var(--red);margin:0;font-size:14px}
+#cb-error:empty{display:none}
+@media(min-width:1100px) and (hover:hover) and (pointer:fine){.cashback-list,.cashback-bank-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){
+  .cashback-list,.cashback-bank-grid{grid-template-columns:1fr;gap:8px}
+  .cashback-segment{width:100%}
+  .cashback-owners{width:100%}
+  .cashback-card{padding:12px}
+  .cashback-month{flex:1;min-width:0}
+  .cashback-month button{flex:1;padding:7px 6px}
+  .cashback-month button b{font-size:12px;white-space:normal}
+  .cashback-toolbar{gap:6px}
+  .cashback-dialog{padding:14px}
+}
+
+
+.cashback-bank-card .cashback-card-head{padding-bottom:4px;gap:6px}
+.cashback-bank-card .cashback-card-head h3{min-width:0;flex:1}
+.cashback-bank-title,.cashback-text-btn,.cashback-row-delete,.cashback-row-trigger{border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.cashback-bank-title{padding:0;text-align:left;overflow-wrap:anywhere;min-height:44px}
+.cashback-text-btn{min-height:44px;color:var(--blue);font-size:13px;font-weight:600;white-space:nowrap;padding:4px 0}
+.cashback-bank-row{border-top:1px solid var(--border);display:grid;grid-template-columns:minmax(0,1fr) 32px;align-items:center}
+.cashback-row-trigger{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;min-width:0;padding:7px 0;text-align:left;font-size:14px;line-height:1.35}
+.cashback-row-trigger span{min-width:0;overflow-wrap:anywhere}
+.cashback-row-trigger small{display:block;color:var(--muted);font-size:12px}
+.cashback-row-trigger b{flex-shrink:0;font-size:16px;font-variant-numeric:tabular-nums}
+.cashback-row-delete{min-height:44px;width:32px;font-size:21px;color:var(--muted);padding:0;line-height:1;opacity:.82}
+.cashback-row-delete:hover{color:var(--red)}
+.cashback-row-trigger:hover,.cashback-bank-title:hover{color:var(--blue)}
+.cashback-inline-form{border-top:1px solid var(--border);padding:9px 0;display:grid;gap:6px;min-width:0}
+.cashback-inline-form [hidden]{display:none!important}
+.cashback-inline-form .cashback-fields{gap:5px}
+.cashback-inline-form .cashback-fields select{padding-inline:7px;font-size:16px}
+.cashback-inline-form .cashback-fields input{padding-left:6px}
+.cashback-row-save{font-size:20px;padding:0}
+.cashback-inline-extra{display:flex;align-items:start;gap:8px;justify-content:space-between}
+.cashback-inline-extra details{min-width:0;flex:1;font-size:12px;color:var(--muted)}
+.cashback-inline-extra details summary{padding:8px 0;min-height:36px;cursor:pointer}
+.cashback-inline-extra .cashback-text-btn{min-height:32px;font-size:12px}
+.cashback-row-error,.cashback-card-error{font-size:13px;color:var(--red);margin:0}
+.cashback-row-error:empty,.cashback-card-error:empty{display:none}
+.cashback-undo{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--muted);font-size:12px;border-top:1px solid var(--border)}
+@media(max-width:600px){.cashback-bank-row{grid-template-columns:minmax(0,1fr) 40px}.cashback-row-delete{width:40px}}

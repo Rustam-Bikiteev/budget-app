@@ -32,5 +32,6 @@
   "supabase/migrations/007_sprint_closure.sql",
   "supabase/migrations/008_pot_goal_mode.sql",
   "supabase/migrations/009_goal_payment_progress.sql",
-  "supabase/migrations/010_business_conflict_status.sql"
+  "supabase/migrations/010_business_conflict_status.sql",
+  "supabase/migrations/011_cashback.sql"
 ]

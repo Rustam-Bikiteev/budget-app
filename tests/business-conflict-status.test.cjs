@@ -12,8 +12,9 @@ test('010 accepts verified clean and production predecessors, preserves data/ACL
   await db.exec(read('tests/fixtures/budget-auth.sql'));
   await db.exec('CREATE ROLE service_role NOLOGIN');
   const migration='supabase/migrations/010_business_conflict_status.sql';
-  assert.equal(order.at(-1),migration);
-  for(const name of order.slice(0,-1))await db.exec(read(name));
+  const index=order.indexOf(migration);
+  assert.ok(index>=0);
+  for(const name of order.slice(0,index))await db.exec(read(name));
   const A='00000000-0000-0000-0000-000000000010',B='00000000-0000-0000-0000-000000000020';
   const user='00000000-0000-0000-0000-000000000001',foreign='00000000-0000-0000-0000-000000000002';
   await db.query("INSERT INTO households(id,name) VALUES($1,'A'),($2,'B')",[A,B]);

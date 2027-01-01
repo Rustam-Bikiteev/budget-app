@@ -357,3 +357,61 @@ export function createSupabaseAdapter({ client: sb, onError = () => {}, househol
     updateSettings: (expected_revision, patch) => row('update_settings', { expected_revision, ...patch }),
   };
 }
+
+// Cashback is a separate, household-scoped directory; no budget mutations.
+export function createCashbackStore({client,uuid=()=>crypto.randomUUID()}) {
+  let householdId=null,generation=0,baseOwners=[],knownOwners=[],loadedMonth=null,listVersion=0;
+  const cache=new Map(),pending=new Map(),listeners=new Set();
+  const fail=()=>new Error('Контекст изменился. Откройте бюджет заново.');
+  function ownersFrom(categories){
+    const people=categories.filter(c=>!c.default&&!['shared','general'].includes(c.id)&&c.name.toLowerCase()!=='общие');
+    return (people.length?people:categories).map(({id,name})=>({id,name}));
+  }
+  async function rpc(name,args,stamp){
+    if(!householdId||stamp!==generation)throw fail();
+    const result=await client.rpc(name,{p_house:householdId,...args});
+    if(stamp!==generation)throw fail();
+    if(result.error){
+      if(result.error.code==='23505')throw new Error('Этот банк с таким названием карты уже добавлен.');
+      if(result.error.message?.includes('invalid_cashback_month'))throw new Error('Месяц сменился. Откройте кэшбэк заново.');
+      throw new Error(cloudErrorMessage(result.error));
+    }
+    return result.data;
+  }
+  return {
+    get owners(){return [...baseOwners,...knownOwners.filter(o=>!baseOwners.some(b=>b.id===o.id))];},
+    get ready(){return householdId!==null;},
+    subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener);},
+    setContext(id,categories=[]){
+      const owners=ownersFrom(categories);
+      if(id===householdId&&JSON.stringify(owners)===JSON.stringify(baseOwners))return;
+      householdId=id;generation++;baseOwners=owners;knownOwners=[];loadedMonth=null;cache.clear();pending.clear();
+      listeners.forEach(fn=>fn());
+    },
+    async list(month){
+      const stamp=generation,version=++listVersion;
+      const rows=await rpc('budget_cashback_list',{p_month:month},stamp);
+      if(!Array.isArray(rows))throw new Error('Не удалось загрузить кэшбэк.');
+      if(version!==listVersion)return rows;
+      cache.clear();loadedMonth=month;
+      for(const row of rows)cache.set(row.id,row.revision);
+      knownOwners=[...new Map(rows.map(row=>[row.owner,{id:row.owner,name:row.owner_name}])).values()];
+      return rows;
+    },
+    async save(month,card){
+      if(month!==loadedMonth)throw new Error('Откройте месяц заново перед сохранением.');
+      const stamp=generation,key=JSON.stringify([card.owner,card.bank,card.label]),id=card.id??pending.get(key)??uuid();
+      const expected=card.id?cache.get(id):0;
+      if(expected==null)throw new Error('Обновите данные перед сохранением.');
+      if(!card.id)pending.set(key,id);
+      const data=await rpc('budget_cashback_write',{p_month:month,p_id:id,p_expected:expected,p_action:'save',p_card:{owner:card.owner,bank:card.bank,label:card.label,offers:card.offers}},stamp);
+      pending.delete(key);cache.set(id,data.revision);
+      return {...card,id};
+    },
+    async remove(month,id){
+      if(month!==loadedMonth||!cache.has(id))throw new Error('Обновите данные перед удалением.');
+      await rpc('budget_cashback_write',{p_month:month,p_id:id,p_expected:cache.get(id),p_action:'remove',p_card:null},generation);
+      cache.delete(id);
+    }
+  };
+}

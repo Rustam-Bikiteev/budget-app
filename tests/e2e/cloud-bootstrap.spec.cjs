@@ -64,7 +64,7 @@ test('root Auth errors, email confirmation, family creation and mandatory paymen
   const month = { id: 1, household_id: A, revision: 1, income: 0, saved: 0, ...period };
   await page.evaluate(month => cloudTest.replies.push({ name: 'budget_mutate', operation: 'create_month', data: { row: month, month }, tables: { months: [month] } }), month);
   await page.getByRole('button', { name: 'Создать бюджет', exact: true }).click();
-  await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Обязательные платежи', exact: true }).click();
+  await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Траты', exact: true }).click();
   const entry = { id: 2, household_id: A, month_id: 1, revision: 1, type: 'mandatory', category: 'general', name: '', planned: 0, actual: 0, is_reserve: false };
   await page.evaluate(({ entry, month }) => cloudTest.replies.push({ name: 'budget_mutate', operation: 'create_entry', data: { row: entry, month: { ...month, revision: 2 } }, tables: { entries: [entry] } }), { entry, month });
   await page.getByRole('button', { name: '+ Добавить платёж', exact: true }).click();
@@ -347,7 +347,7 @@ test('legacy reserve displays the unspent amount as a regular payment', async ({
   const month = { id: 1, household_id: A, revision: 1, income: 1000, saved: 0, ...initialPeriod(businessDate(new Date()), 'cloud') };
   const entry = { id: 2, household_id: A, month_id: 1, revision: 1, type: 'mandatory', category: 'general', name: 'Старый платёж', planned: 100, actual: 40, is_reserve: true };
   await openCloud(page, { session: { user }, households: [family], details: { [A]: family }, tables: { months: [month], entries: [entry] } });
-  await page.getByRole('button', { name: 'Обязательные платежи', exact: true }).click();
+  await page.getByRole('button', { name: 'Траты', exact: true }).click();
   const row = page.locator('[data-eid="2"]');
   const paid = row.getByRole('checkbox', { name: 'Оплачено: Старый платёж' });
   await expect(paid).not.toBeChecked();
@@ -408,7 +408,7 @@ test('cloud appearance switches locally and the purchase button stays bottom rig
   await page.keyboard.press('Escape');
   await expect(page.locator('#sheet-overlay')).toBeHidden();
   await page.setViewportSize({ width: 320, height: 760 });
-  for (const screen of ['Траты', 'Обязательные платежи', 'Будущие покупки', 'Накопления']) {
+  for (const screen of ['Траты', 'Накопления']) {
     await selectPage(screen);
     await checkPosition();
   }
@@ -641,4 +641,45 @@ test('Paper and Evening load local Cyrillic typography and the same category ico
   await page.getByRole('button',{name:'Накопления',exact:true}).click();
   await expect(page.locator('#pots-total')).toBeVisible();
   await page.screenshot({path:'test-results/paper-savings-mobile.png', animations:'disabled'});
+});
+
+test('production cashback opens empty, saves to selected family and month, and resets on family change',async({page})=>{
+  const family=household(),other=household(B,'Семья Бета');
+  await page.addInitScript(()=>{crypto.randomUUID=()=> '00000000-0000-0000-0000-000000000099';});
+  family.settings.categories=[{id:'me',name:'Рустам',color:'#abcdef'},{id:'wife',name:'Настя',color:'#abcdef'},{id:'shared',name:'Общие',color:'#abcdef'}];
+  await openCloud(page,{session:{user},households:[family],details:{[A]:family,[B]:other}});
+  await expect(page.locator('#app')).toBeVisible();
+  const nav=page.locator('.lilac-bottom-nav');
+  await expect(nav.locator('button')).toHaveCount(4);
+  await nav.getByRole('button',{name:'Кэшбэк',exact:true}).click();
+  await expect(page.getByText('Кэшбэк ещё не заполнен')).toBeVisible();
+  await expect(page.locator('.cashback-owners')).toHaveText('ВсеРустамНастя');
+  await expect(page.locator('.cashback-demo-label')).toHaveCount(0);
+  await expect(page.locator('.cashback-bank-card')).toHaveCount(0);
+  await page.getByRole('button',{name:'+ Банк',exact:true}).click();
+  const dialog=page.locator('.cashback-dialog');
+  await dialog.getByLabel('Банк',{exact:true}).selectOption('Т-Банк');
+  const bank={id:'00000000-0000-0000-0000-000000000099',owner:'me',owner_name:'Рустам',bank:'Т-Банк',label:'',offers:[],revision:1};
+  await page.evaluate(bank=>cloudTest.replies.push({name:'budget_cashback_write',data:{id:bank.id,revision:1}},{name:'budget_cashback_list',data:[bank]}),bank);
+  await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await expect(page.locator('.cashback-inline-form')).toBeVisible();
+  const row=page.locator('.cashback-inline-form');
+  await row.getByLabel('Категория',{exact:true}).selectOption('АЗС');
+  await row.getByLabel('Процент кэшбэка').fill('7');
+  await page.evaluate(bank=>cloudTest.replies.push({name:'budget_cashback_write',data:{id:bank.id,revision:2}},{name:'budget_cashback_list',data:[{...bank,offers:[{category:'АЗС',rate:7,note:''}],revision:2}]}),bank);
+  await row.getByRole('button',{name:'Сохранить категорию'}).click();
+  await expect(page.getByRole('button',{name:'Изменить: АЗС, 7%'})).toBeVisible();
+  await page.getByRole('button',{name:'По категориям',exact:true}).click();
+  await expect(page.locator('.cashback-rate.is-max')).toContainText('7%');
+  const actions=await page.evaluate(()=>cloudTest.fixture.calls.filter(c=>c.rpc==='budget_cashback_write').map(c=>c.args));
+  expect(actions.map(a=>[a.p_house,a.p_expected,a.p_card.owner])).toEqual([[A,0,'me'],[A,1,'me']]);
+  expect(actions[0].p_month).toBe(actions[1].p_month);
+  await page.evaluate(other=>cloudTest.households.push(other),other);
+  await page.locator('#active-household').click();
+  await page.getByRole('button',{name:other.name,exact:true}).click();
+  await expect(page.locator('#active-household')).toHaveText(other.name);
+  await nav.getByRole('button',{name:'Кэшбэк',exact:true}).click();
+  await expect(page.getByText('Кэшбэк ещё не заполнен')).toBeVisible();
+  await expect(page.locator('.cashback-bank-card')).toHaveCount(0);
+  await expect(page.locator('.cashback-owners')).toHaveText('ВсеОбщие');
 });

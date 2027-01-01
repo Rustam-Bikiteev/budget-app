@@ -15,7 +15,7 @@ const tables=['public.households','public.household_members','public.months','pu
   'budget_pots_private.cutovers','budget_pots_private.goals','budget_pots_private.contribution_totals',
   'budget_pots_private.contributions','budget_pots_private.fundings','budget_pots_private.legacy_reserves',
   'budget_pots_private.sprint_plans','budget_pots_private.funding_requests','budget_pots_private.contribution_requests',
-  'budget_pots_private.goal_requests','budget_forecast_private.plans','budget_forecast_private.sprints','budget_forecast_private.receipts'];
+  'budget_pots_private.goal_requests','budget_forecast_private.plans','budget_forecast_private.sprints','budget_forecast_private.receipts','budget_cashback_private.cards'];
 const query=()=>`WITH family AS (SELECT household_id FROM budget_dot_read.binding)
 SELECT jsonb_build_object('format',1,'created_at',statement_timestamp(),'tables',jsonb_build_object(${tables.map(table=>`'${table}',(SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) FROM ${table} t WHERE t.${table==='public.households'?'id':'household_id'}=(SELECT household_id FROM family)${table==='budget_private.requests'?" AND t.operation <> 'invite'":''})`).join(',')})) AS backup;`;
 const magic=Buffer.from('BUDGET1');
@@ -42,6 +42,8 @@ function unseal(bytes,key){
 async function verify(snapshot, inspect){
   assert.equal(snapshot.format,1);
   snapshot=withoutInvites(snapshot);
+  // Older format-1 archives predate the optional cashback directory.
+  if(!Object.hasOwn(snapshot.tables,'budget_cashback_private.cards'))snapshot.tables['budget_cashback_private.cards']=[];
   assert.deepEqual(Object.keys(snapshot.tables).sort(),[...tables].sort());
   assert.equal(snapshot.tables['public.households'].length,1);
   const family=snapshot.tables['public.households'][0].id;

@@ -9,6 +9,7 @@ import { createPots } from './pots-model.mjs';
 import { installPotsView } from './pots-view.mjs?v=12';
 import { createForecastApi, seedForecast } from './forecast-model.mjs';
 import { annualHorizon } from '../shared/forecast.mjs?v=4';
+import { createCashbackDemo } from './cashback-demo.mjs';
 import { installCloseSprintPreview } from './close-sprint-preview.mjs';
 /* In-memory implementation of the existing storage contract. No production API. */
 const initialCategories = [
@@ -246,15 +247,18 @@ configureCore({ storage: api, categories: initialCategories, reload: init, escap
 cloudView.installCloudView();
 let potsView, refreshCloseSprint;
 const closeSprintEnabled=new URLSearchParams(location.search).get('close')==='1'||document.documentElement.hasAttribute('data-portable-close-sprint');
-const lilacHandlers = installLilacView(demoPots ? {
+const cashbackStore=new URLSearchParams(location.search).get('cashback')==='1'||document.documentElement.hasAttribute('data-portable-cashback')?createCashbackDemo():null;
+const lilacHandlers = installLilacView(demoPots ? { cashbackStore,
   renderSavings: () => potsView?.render(), onSummary: () => { potsView?.summary(); refreshCloseSprint?.(); },
-} : {onSummary:()=>refreshCloseSprint?.()});
+} : {cashbackStore,onSummary:()=>refreshCloseSprint?.()});
 if(closeSprintEnabled)refreshCloseSprint=installCloseSprintPreview(initialCategories);
 potsView = demoPots ? installPotsView({ model:demoPots, forecastRequest, state, loadCurrentMonth, loadAll, route:lilacHandlers.lilacRoute, flash }) : null;
 registerInlineHandlers({ ...core.inlineHandlers, ...cloudView.cloudInlineHandlers, ...lilacHandlers, state: core.state, api, refreshData, doLogout, doLogin });
 $('app').classList.remove('hidden');
+if(cashbackStore)document.title='Бюджет · Кэшбэк · Демо';
 init().then(async()=>{
   const screen=new URLSearchParams(location.search).get('screen');
-  if(screen)await demoScreen(screen);
+  if(screen==='cashback'&&cashbackStore)lilacHandlers.lilacRoute('cashback');
+  else if(screen)await demoScreen(screen);
   if (window.parent !== window) window.parent.postMessage({type:'ready'},location.origin);
 }).catch(error=>flash(error.message,true));

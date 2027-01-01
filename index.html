@@ -64,6 +64,7 @@
 <link rel="stylesheet" href="ui/desktop.css?v=4">
 <link rel="stylesheet" href="ui/fonts/fonts.css">
 <link rel="stylesheet" href="ui/ledger.css">
+<link rel="stylesheet" href="ui/cashback.css">
 </head>
 <body>
 
@@ -330,7 +331,7 @@ import * as core from './shared/core.js';
 import { registerInlineHandlers } from './shared/inline-bridge.mjs';
 import * as cloudView from './app.js?v=23';
 import { installLilacView } from './ui/lilac.js?v=32';
-import { createSupabaseAdapter } from './storage/supabase.mjs?v=8';
+import { createSupabaseAdapter, createCashbackStore } from './storage/supabase.mjs?v=8';
 import { installSprintLinks } from './ui/sprint-links.mjs?v=24';
 import { installCloseSprint } from './ui/close-sprint.mjs';
 import { installFamily } from './ui/family.mjs?v=p4';
@@ -338,6 +339,7 @@ const sb = window.supabase.createClient('https://szegeqfiitlonzlpeohx.supabase.c
   auth: { persistSession: true, autoRefreshToken: true },
 });
 const storage = createSupabaseAdapter({ client: sb, onError: error => core.flash(error.message, true) });
+const cashbackStore = createCashbackStore({ client: sb });
 let family;
 async function refreshData() {
   const button = core.$('refresh-btn');
@@ -353,9 +355,9 @@ core.configureCore({ storage, categories: [], reload: core.loadAll, escape: clou
 cloudView.installCloudView();
 const sprintLinks = installSprintLinks({state:core.state,storage,refresh:core.loadAll,flash:core.flash});
 let closeSprint;
-const lilacHandlers = installLilacView({ persistPalette: true,onSummary:()=>{sprintLinks.render();closeSprint?.render();},renderSavingsIfLinked:sprintLinks.renderSavings });
+const lilacHandlers = installLilacView({ persistPalette: true,cashbackStore,onSummary:()=>{sprintLinks.render();closeSprint?.render();},renderSavingsIfLinked:sprintLinks.renderSavings });
 closeSprint=installCloseSprint({storage,refresh:core.loadAll});
-family = installFamily({ client: sb, storage });
+family = installFamily({ client: sb, storage, cashbackStore });
 registerInlineHandlers({ ...core.inlineHandlers, ...cloudView.cloudInlineHandlers, ...lilacHandlers, state: core.state, api: core.api, doLogin, doSignup, doLogout, refreshData });
 family.start();
 </script>

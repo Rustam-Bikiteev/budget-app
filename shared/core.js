@@ -618,8 +618,10 @@ function toggleBacklog() {
 }
 
 function renderBacklogTotal() {
-  $('backlog-total').textContent = state.backlog.length
-    ? fmt(state.backlog.reduce((s, b) => s + b.planned, 0)) : '';
+  const total = $('backlog-total'), count = state.backlog.length;
+  const amount = fmt(state.backlog.reduce((s, b) => s + b.planned, 0));
+  total.textContent = total.dataset?.withCount === 'true'
+    ? `${count} поз. · ${amount}` : count ? amount : '';
 }
 
 function localRenderBacklog() {

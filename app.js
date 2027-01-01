@@ -172,6 +172,7 @@ function cloudRenderMandatoryTotal() {
 
 function cloudRenderMandatory() {
   const rows = catSort(renderMandatoryTotal());
+  if(document.documentElement?.dataset?.unifiedExpenses==='true')sortClosedLast(rows,isPaid);
   $('mandatory-body').innerHTML = rows.map(e => {
     const id = idArg(e.id);
     return `

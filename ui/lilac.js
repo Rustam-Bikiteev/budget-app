@@ -1,6 +1,7 @@
 import { showBacklog, state, configureViewHooks, $, esc, flash, saveMonthAmounts, activeModal, closeConfirm } from '../shared/core.js';
 import { money, bindAmountPad } from './amount-pad.mjs';
 import { calc, initPullToRefresh, installAmountPads, onEscape } from '../app.js?v=23';
+import { installCashback } from './cashback.mjs';
 import { savingsCorrection, plannedTotalsFor, savingsThroughPeriod, periodRange } from '../shared/domain.mjs';
 
 function installAppearance(account, persistPalette){
@@ -28,7 +29,7 @@ function installAppearance(account, persistPalette){
   });
   account.prepend(appearance);
 }
-export function installLilacView({ persistPalette = false, renderSavings, renderSavingsIfLinked, onSummary } = {}) {
+export function installLilacView({ persistPalette = false, renderSavings, renderSavingsIfLinked, onSummary, cashbackStore } = {}) {
 installAmountPads();
 /* Reference-led presentation. Storage, mutations and calculations remain native. */
 const lilacIcons={
@@ -37,6 +38,7 @@ const lilacIcons={
   grid:'<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
   back:'<path d="m14 5-7 7 7 7"/>',
   wallet:'<path d="M20 8V5a2 2 0 0 0-2-2H5a3 3 0 0 0 0 6h16v11H5a3 3 0 0 1-3-3V6m19 7h-6v4h6"/>',
+  cashback:'<path d="M5 19 19 5"/><circle cx="7" cy="7" r="3"/><circle cx="17" cy="17" r="3"/>',
   swap:'<path d="M8 4v16m-4-4 4 4 4-4M16 20V4m-4 4 4-4 4 4"/>',
 };
 const lilacSVG=name=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${lilacIcons[name]||lilacIcons.grid}</svg>`;
@@ -57,6 +59,9 @@ lilacSprintNav.className='lilac-only lilac-sprint-nav';
 lilacSprintNav.innerHTML='<span>Спринт</span>';
 $('cal-popup').prepend(lilacSprintNav);
 const lilacMain=document.querySelector('main');
+const cashback=cashbackStore?installCashback({store:cashbackStore,root:lilacMain}):null;
+const unifiedExpenses=!!cashback;
+if(unifiedExpenses)document.documentElement.dataset.unifiedExpenses='true';
 const lilacSavings = document.createElement('section');
 lilacSavings.className = 'lilac-only lilac-savings-page';
 lilacSavings.innerHTML = `
@@ -89,11 +94,18 @@ const lilacOriginalHeaderActions=document.querySelector('.header-actions');
 const lilacHeaderButtons=[...lilacOriginalHeaderActions.children];
 for(const row of lilacAccount.querySelectorAll('.lilac-account-action'))row.addEventListener('click',event=>{if(!event.target.closest('button'))row.querySelector('button')?.click();});
 const lilacNav=document.createElement('nav');lilacNav.className='lilac-only lilac-bottom-nav';lilacNav.setAttribute('aria-label','Разделы бюджета');
-lilacNav.innerHTML=[['home','home','Главная'],['payments','check','Обязательные платежи','Платежи'],['planned','swap','Траты'],['backlog','grid','Будущие покупки','Покупки'],['savings','wallet','Накопления']].map(([route,icon,title,short=title])=>`<button data-page="${route}" title="${title}" aria-label="${title}" onclick="lilacRoute('${route}')">${lilacSVG(icon)}<span>${short}</span></button>`).join('');
+const navItems=unifiedExpenses?[['home','home','Главная'],['planned','swap','Траты'],['savings','wallet','Накопления'],['cashback','cashback','Кэшбэк']]:[['home','home','Главная'],['payments','check','Обязательные платежи','Платежи'],['planned','swap','Траты'],['backlog','grid','Будущие покупки','Покупки'],['savings','wallet','Накопления']];
+lilacNav.innerHTML=navItems.map(([route,icon,title,short=title])=>`<button data-page="${route}" title="${title}" aria-label="${title}" onclick="lilacRoute('${route}')">${lilacSVG(icon)}<span>${short}</span></button>`).join('');
 $('app').append(lilacNav);
 document.querySelector('#budget-view>.section:nth-child(2)').dataset.lilacPanel='payments';
 document.querySelector('#budget-view>.section:nth-child(4)').dataset.lilacPanel='planned';
 document.querySelector('.backlog-header').closest('.section').dataset.lilacPanel='backlog';
+if(unifiedExpenses){
+  const total=$('backlog-total');
+  total.dataset.withCount='true';
+  document.querySelector('.backlog-toggle').append(total);
+}
+
 const lilacSpendingChart=$('spending-disclosure');
 const lilacBudgetChart=$('budget-disclosure');
 const lilacBudgetHome=lilacBudgetChart.parentElement;
@@ -102,24 +114,33 @@ const lilacSpendingSummary=$('h-spending-title');
 const lilacSpendingTitle=lilacSpendingSummary.textContent;
 
 const scrollPositions = new Map();
-function lilacRoute(page, fromHistory=false){
-  if (!['home','payments','planned','savings','backlog','account'].includes(page)) page='home';
+function lilacRoute(page, fromHistory=false, section=null){
+  if(unifiedExpenses&&['payments','backlog'].includes(page)){
+    section=page;page='planned';
+  }
+  if (!['home','payments','planned','savings','backlog','account',...(cashback?['cashback']:[])].includes(page)) page='home';
   const changed=page!==lilacPage;
   if(changed)scrollPositions.set(lilacPage,window.scrollY);
   if(changed&&!fromHistory&&document.documentElement.dataset.theme==='lilac')history.pushState({...history.state,budgetPage:page},'');
+  if(lilacPage==='cashback'&&page!=='cashback')cashback?.close();
   lilacPage=page;document.documentElement.dataset.lilacPage=page;
-  const titles={home:'Бюджет',payments:'Обязательные платежи',planned:'Траты',savings:'Накопления',backlog:'Будущие покупки',account:'Аккаунт'};
+  if(page==='cashback')cashback?.open();
+  const titles={home:'Бюджет',payments:'Обязательные платежи',planned:'Траты',savings:'Накопления',backlog:'Будущие покупки',account:'Аккаунт',cashback:'Кэшбэк'};
   document.querySelector('.lilac-page-title').textContent=titles[page];
   document.querySelector('.lilac-profile').setAttribute('aria-label',page==='home'?'Аккаунт':'Главная');
   lilacNav.querySelectorAll('button').forEach(button=>{
     const active=button.dataset.page===page;
     button.setAttribute('aria-current',active?'page':'false');
   });
-  if(page==='backlog')showBacklog();
+  if(page==='backlog'||section==='backlog')showBacklog();
   if(page==='savings')lilacRenderSavings();
   if(changed){
     lilacTop.querySelector('.lilac-page-title').focus({preventScroll:true});
     window.scrollTo(0,scrollPositions.get(page)||0);
+  }
+  if(unifiedExpenses&&page==='planned'&&section){
+    const target=document.querySelector('[data-lilac-panel='+section+']');
+    requestAnimationFrame(()=>{if(lilacPage==='planned'&&target?.getClientRects().length)target.scrollIntoView({block:'start'});});
   }
 }
 function lilacBack(){lilacRoute(lilacPage==='home'?'account':'home');}
@@ -204,8 +225,8 @@ function lilacRender(){
 }
 function lilacRenderPlan(k,{totPlan,totActual,totRem}){
   const rows=[
-    {title:'Обязательные платежи',total:k.mand,done:k.mandPaid,left:k.mand-k.mandPaid,doneLabel:'Оплачено',color:'var(--viz-mandatory)'},
-    {title:'Запланировано',opensExpenses:true,total:totPlan,done:totActual,left:totRem,doneLabel:'Потрачено',color:'var(--viz-actual)'},
+    {title:'Обязательные платежи',opensExpenses:unifiedExpenses,section:'payments',total:k.mand,done:k.mandPaid,left:k.mand-k.mandPaid,doneLabel:'Оплачено',color:'var(--viz-mandatory)'},
+    {title:'Запланировано',opensExpenses:true,section:'planned',total:totPlan,done:totActual,left:totRem,doneLabel:'Потрачено',color:'var(--viz-actual)'},
   ].map(row=>{
     const fill=row.total>0?Math.min(100,Math.max(0,lilacPercent(row.done,row.total))):row.done>0?100:0;
     const bar=`<span class="lilac-plan-track" aria-hidden="true"><i style="width:${fill}%;background:${row.color}"></i></span>`;
@@ -213,7 +234,7 @@ function lilacRenderPlan(k,{totPlan,totActual,totRem}){
   });
   $('lilac-plan-tiles').innerHTML=rows.map(row=>{
     const tag=row.opensExpenses?'button':'div';
-    const action=row.opensExpenses?` type="button" onclick="lilacRoute('planned')"`:'';
+    const action=row.opensExpenses?(unifiedExpenses?` type="button" onclick="lilacRoute('planned',false,'${row.section}')"`:` type="button" onclick="lilacRoute('planned')"`):'';
     return `<${tag} class="lilac-plan-tile"${action}><span class="lilac-plan-total"><strong>${row.title}</strong><b>${money(row.total)}</b></span>${row.bar}<span class="lilac-plan-values"><span>${row.doneLabel} <b>${money(row.done)}</b></span><span>${row.leftLabel} <b>${row.leftValue}</b></span></span></${tag}>`;
   }).join('');
 }

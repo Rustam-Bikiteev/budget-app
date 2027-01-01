@@ -18,6 +18,7 @@ test('private backup round-trips an isolated family and rejects tampering',async
   await db.query("INSERT INTO public.household_members VALUES($1,$2,'owner')",[family,user]);
   await db.query("INSERT INTO public.months(household_id,year,month,half,income) VALUES($1,2027,1,1,500),($2,2027,1,1,999)",[family,other]);
   await db.query("INSERT INTO public.entries(household_id,month_id,type,category,name,planned,actual) SELECT household_id,id,'planned','general','Test',100,20 FROM public.months");
+  await db.query("INSERT INTO budget_cashback_private.cards(household_id,id,owner,owner_name,bank,label,months) VALUES($1,$2,'general','Общие','Bank','','{}'),($3,$4,'general','Общие','Other','','{}')",[family,randomUUID(),other,randomUUID()]);
   await db.query('INSERT INTO budget_dot_read.binding(household_id) VALUES($1)',[family]);
   await db.query("INSERT INTO budget_pots_private.cutovers(household_id,cutoff) VALUES($1,'2026-12-10')",[family]);
   await db.query("INSERT INTO budget_pots_private.goals(household_id,id,title,balance,target,goal_mode) VALUES($1,1,'Pot',44,200,'balance'),($1,2,'Pay',55,200,'payments')",[family]);
@@ -41,6 +42,7 @@ test('private backup round-trips an isolated family and rejects tampering',async
   await db.exec('RESET ROLE');
   const snapshot=(await db.query(query())).rows[0].backup;
   assert.equal(snapshot.tables['public.months'].length,1);
+  assert.equal(snapshot.tables['budget_cashback_private.cards'].length,1);
   assert.equal(snapshot.tables['budget_pots_private.goals'][0].balance,44);
   assert.equal(snapshot.tables['budget_pots_private.goals'][0].goal_mode,'balance');
   assert.equal(snapshot.tables['budget_pots_private.goals'][1].goal_mode,'payments');
@@ -81,4 +83,5 @@ test('private backup round-trips an isolated family and rejects tampering',async
     await restored.exec('RESET ROLE');
   });
   assert.equal(counts['public.entries'],1);
+  assert.equal(counts['budget_cashback_private.cards'],1);
 });
