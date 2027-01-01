@@ -100,10 +100,29 @@ $('app').append(lilacNav);
 document.querySelector('#budget-view>.section:nth-child(2)').dataset.lilacPanel='payments';
 document.querySelector('#budget-view>.section:nth-child(4)').dataset.lilacPanel='planned';
 document.querySelector('.backlog-header').closest('.section').dataset.lilacPanel='backlog';
+let showPayments=()=>{};
 if(unifiedExpenses){
   const total=$('backlog-total');
   total.dataset.withCount='true';
   document.querySelector('.backlog-toggle').append(total);
+  const panel=document.querySelector('[data-lilac-panel=payments]');
+  const header=panel.querySelector('.section-header'), heading=header.querySelector('h2');
+  const content=document.createElement('div');content.id='mandatory-content';content.classList.add('hidden');
+  for(const child of [...panel.children])if(child!==header)content.append(child);
+  panel.append(content);
+  header.classList.add('payments-header');
+  const button=document.createElement('button');button.type='button';button.className='payments-toggle';
+  button.setAttribute('aria-label','Обязательные платежи');button.setAttribute('aria-controls',content.id);button.setAttribute('aria-describedby','mandatory-total');
+  button.innerHTML='<span class="backlog-arrow" aria-hidden="true">▸</span><span>Обязательные платежи</span>';
+  heading.replaceChildren(button);button.append($('mandatory-total'));
+  const setOpen=open=>{
+    content.classList.toggle('hidden',!open);
+    button.setAttribute('aria-expanded',String(open));
+    button.firstElementChild.textContent=open?'▾':'▸';
+  };
+  button.addEventListener('click',()=>setOpen(content.classList.contains('hidden')));
+  showPayments=()=>setOpen(true);
+  setOpen(false);
 }
 
 const lilacSpendingChart=$('spending-disclosure');
@@ -133,6 +152,7 @@ function lilacRoute(page, fromHistory=false, section=null){
     button.setAttribute('aria-current',active?'page':'false');
   });
   if(page==='backlog'||section==='backlog')showBacklog();
+  if(section==='payments')showPayments();
   if(page==='savings')lilacRenderSavings();
   if(changed){
     lilacTop.querySelector('.lilac-page-title').focus({preventScroll:true});

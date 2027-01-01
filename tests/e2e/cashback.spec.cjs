@@ -12,8 +12,18 @@ for(const [width,theme] of [[320,'ember'],[390,'lilac'],[1440,'ember']]){
     const before=await page.locator('#lilac-analytics-free').textContent();
     await page.screenshot({path:info.outputPath('home.png')});
     await nav.getByRole('button',{name:'Траты',exact:true}).click();
-    await expect(page.getByRole('heading',{name:'Обязательные платежи',exact:true})).toBeVisible();
+    const payments=page.getByRole('button',{name:'Обязательные платежи',exact:true});
+    await expect(payments).toBeVisible();
+    await expect(payments).toHaveAttribute('aria-expanded','false');
+    await expect(page.locator('#mandatory-total')).toContainText('впереди');
+    await expect(page.locator('#mandatory-content')).toBeHidden();
     await expect(page.getByRole('heading',{name:'Траты спринта',exact:true})).toBeVisible();
+    await payments.click();
+    await expect(page.locator('#mandatory-body .row')).not.toHaveCount(0);
+    await expect(page.locator('#mandatory-content')).toBeVisible();
+    await expect(page.getByRole('button',{name:'+ Добавить платёж',exact:true})).toBeVisible();
+    await payments.click();
+    await expect(page.locator('#mandatory-content')).toBeHidden();
     await expect(page.locator('.backlog-toggle')).toHaveAttribute('aria-expanded','false');
     await expect(page.locator('#backlog-total')).toContainText('3 поз.');
     await expect(page.locator('#backlog-content')).toBeHidden();
@@ -24,6 +34,9 @@ for(const [width,theme] of [[320,'ember'],[390,'lilac'],[1440,'ember']]){
     await expect(page.locator('#backlog-content')).toBeHidden();
     await nav.getByRole('button',{name:'Главная',exact:true}).click();
     await expect(page.locator('#lilac-analytics-free')).toHaveText(before);
+    await page.locator('#lilac-plan-tiles button').filter({hasText:'Обязательные платежи'}).click();
+    await expect(payments).toHaveAttribute('aria-expanded','true');
+    await expect(page.locator('#mandatory-content')).toBeVisible();
 
     await page.getByRole('button',{name:'Кэшбэк',exact:true}).click();
     await expect(page.locator('.lilac-page-title')).toHaveText('Кэшбэк');

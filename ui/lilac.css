@@ -353,32 +353,36 @@
 [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel]{
   scroll-margin-top:12px
 }
-[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel=payments]{margin-bottom:26px}
+[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel=payments]{margin-bottom:14px}
 [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel] .section-header h2{
   display:block;font:500 21px/1.2 Literata,Georgia,serif;color:var(--text);margin:0
 }
-[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel=backlog]{
-  margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:var(--card-radius);background:var(--surface)
+[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel=backlog],
+[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel=payments]{
+  padding:12px;border:1px solid var(--border);border-radius:var(--card-radius);background:var(--surface)
 }
-[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] .backlog-header{padding:0}
-[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] .backlog-header h2{width:100%}
-[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] .backlog-toggle{
+[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel=backlog]{margin-top:12px}
+[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] :is(.backlog-header,.payments-header){padding:0}
+[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] :is(.backlog-header,.payments-header) h2{width:100%}
+[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] :is(.backlog-toggle,.payments-toggle){
   display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;min-height:44px;width:100%;text-align:left;
+  border:0;background:transparent;color:inherit;cursor:pointer;padding:0;
   font:500 17px/1.2 "Golos Text",sans-serif
 }
-[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] .backlog-toggle #backlog-total{
+[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] :is(.backlog-toggle #backlog-total,.payments-toggle #mandatory-total){
   font:500 13px/1.35 "Golos Text",sans-serif;text-align:right;white-space:normal
 }
-[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] #backlog-content:not(.hidden){padding-top:12px}
+[data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] :is(#backlog-content,#mandatory-content):not(.hidden){padding-top:12px}
 @media(min-width:1100px) and (hover:hover) and (pointer:fine){
   [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel] .section-header h2{font-size:26px}
-  [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel=backlog]{padding:16px 20px}
-  [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] .backlog-toggle{font-size:19px}
+  [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] :is([data-lilac-panel=backlog],[data-lilac-panel=payments]){padding:16px 20px}
+  [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] :is(.backlog-toggle,.payments-toggle){font-size:19px}
 }
 @media(max-width:600px){
   [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel]:not([data-lilac-panel=backlog]) .section-header h2{flex-basis:100%}
-  [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] .backlog-toggle{font-size:14px}
-  [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] .backlog-toggle #backlog-total{font-size:12px}
+  [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] :is(.backlog-toggle,.payments-toggle){font-size:14px}
+  [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] :is(.backlog-toggle #backlog-total,.payments-toggle #mandatory-total){font-size:12px}
+  [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] .payments-toggle #mandatory-total{max-width:116px}
 }
 /* Payments are now above the most-used section; keep their mobile rows dense. */
 @media(max-width:600px){
@@ -387,5 +391,5 @@
     grid-template-columns:28px 20px minmax(0,1fr) clamp(60px,19%,82px) 32px;min-height:48px;padding:2px 6px;gap:2px
   }
   [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel=payments] .r-mand .ci{min-width:0;text-overflow:ellipsis}
-  [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel=payments]{margin-bottom:20px}
+  [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel=payments]{margin-bottom:12px}
 }

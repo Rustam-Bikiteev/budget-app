@@ -67,6 +67,7 @@ test('root Auth errors, email confirmation, family creation and mandatory paymen
   await page.locator('.lilac-bottom-nav').getByRole('button', { name: 'Траты', exact: true }).click();
   const entry = { id: 2, household_id: A, month_id: 1, revision: 1, type: 'mandatory', category: 'general', name: '', planned: 0, actual: 0, is_reserve: false };
   await page.evaluate(({ entry, month }) => cloudTest.replies.push({ name: 'budget_mutate', operation: 'create_entry', data: { row: entry, month: { ...month, revision: 2 } }, tables: { entries: [entry] } }), { entry, month });
+  await page.getByRole('button',{name:'Обязательные платежи',exact:true}).click();
   await page.getByRole('button', { name: '+ Добавить платёж', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: 'Оплачено: Без названия', exact: true })).toBeEnabled();
   await expect(page.getByRole('checkbox', { name: /Резерв/ })).toHaveCount(0);
@@ -348,6 +349,10 @@ test('legacy reserve displays the unspent amount as a regular payment', async ({
   const entry = { id: 2, household_id: A, month_id: 1, revision: 1, type: 'mandatory', category: 'general', name: 'Старый платёж', planned: 100, actual: 40, is_reserve: true };
   await openCloud(page, { session: { user }, households: [family], details: { [A]: family }, tables: { months: [month], entries: [entry] } });
   await page.getByRole('button', { name: 'Траты', exact: true }).click();
+  const payments=page.getByRole('button',{name:'Обязательные платежи',exact:true});
+  await expect(payments).toHaveAttribute('aria-expanded','false');
+  await expect(page.locator('#mandatory-content')).toBeHidden();
+  await payments.click();
   const row = page.locator('[data-eid="2"]');
   const paid = row.getByRole('checkbox', { name: 'Оплачено: Старый платёж' });
   await expect(paid).not.toBeChecked();

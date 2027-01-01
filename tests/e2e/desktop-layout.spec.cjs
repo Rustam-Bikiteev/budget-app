@@ -56,7 +56,8 @@ for(const theme of ['ember','light']){
   await expect(page.locator('#pad-overlay')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#pad-overlay')).toBeHidden();
-  await nav.locator('[data-page=planned]').click();
+  await expect(page.locator('#mandatory-content')).toBeHidden();
+  await page.getByRole('button',{name:'Обязательные платежи',exact:true}).click();
   await expect(page.getByRole('textbox',{name:'Название: Ипотека',exact:true})).toHaveValue('Ипотека');
   await noOverflow(page);
   await page.locator('.backlog-toggle').click();

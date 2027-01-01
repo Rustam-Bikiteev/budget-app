@@ -34,7 +34,7 @@
 | Главная, графики, проценты | `app.js`, `ui/lilac.js` | `budgetBreakdown`, `renderBudgetChart`, `chartShare`, `cloudRenderSpendingSummary`, `lilacRenderPlan` |
 | Предложение при нехватке на оплату | `shared/forecast.mjs`, `ui/forecast-view.mjs` | `paymentProposal`, `forecast`, `.forecast-alert` |
 | Траты, план/факт, CRUD, порядок строк и ширина сумм | `shared/core.js`, `app.js`, `ui/entry-writes.mjs`, `ui/lilac.css` | `createBlankEntry`, `renderPlanned`, `sortClosedLast`, `saveEntry`, `writeEntryPatch`, `addEntry`, `deleteEntry`, `patchPlannedRow`, `expenseCategoryIcon`; `.r-plan` |
-| Платежи, оплачено, резерв | `shared/domain.mjs`, `app.js`, `shared/core.js`; `storage/` | `normalizeEntry`, `isReserve`, `isPaid`, `paymentPlan`, `setPaid` |
+| Платежи, оплачено, резерв, раскрытие | `shared/domain.mjs`, `app.js`, `shared/core.js`, `ui/lilac.js`, `ui/lilac.css`; `storage/` | `normalizeEntry`, `isReserve`, `isPaid`, `paymentPlan`, `setPaid`, `cloudRenderMandatoryTotal`, `showPayments`, `#mandatory-content`; `e2e/cashback.spec.cjs`, `e2e/cloud-bootstrap.spec.cjs` |
 | Расход вне плана, источники, перерасход | `app.js`, `index.html` | `openQuick`, `saveQuick`, `savePurchase`, `quickSources`, `openCover`, `coverFrom` |
 | Суммы, клавиатура, калькулятор | `ui/amount-pad.mjs`, `app.js`, `ui/base.css`, `ui/lilac.js`, `index.html` | `parseSum`, `installAmountPads`, `bindAmountPad`, `openPad`, `renderPad`, `padKey`, `padDone`; touch/фокус: `tests/e2e/budget.spec.cjs` |
 | Бэклог, перенос | `shared/core.js`, `app.js`; `api` режима | `entryToBacklog`, `moveBacklogEntry`, `renderBacklog`, `saveBacklogEntry`, `backlogToEntry` (API) |
