@@ -316,8 +316,7 @@ test('conflict refresh preserves edited fields; quick and cover use one atomic R
   expect(edits[0].request_id).not.toBe(edits[1].request_id);
   expect(edits[1].payload).toEqual({ id: 2, expected_revision: 2, name: 'Мой черновик', planned: 90, actual: 120 });
   await page.getByRole('button', { name: 'Добавить трату', exact: true }).click();
-  await page.locator('#q-mode-new').click();
-  await page.locator('#q-offplan').check(); await page.locator('#q-source').selectOption('saved');
+  await page.locator('#q-mode-outside').click(); await page.locator('#q-source').selectOption('saved');
   await page.locator('#q-name').fill('Лекарства');
   await page.locator('#q-sum').click();
   await page.keyboard.type('20');
@@ -523,10 +522,12 @@ test('closing a sprint updates current balances without changing salary or repla
   await expect(page.locator('#app')).toBeVisible();
   const panel=page.locator('.close-sprint-preview');
   await expect(panel).toBeVisible();
-  await panel.locator('summary').click();
+  await panel.locator(':scope>summary').click();
+  await panel.getByRole('button',{name:/В следующий спринт/}).click();
+  await panel.locator('#close-destination').selectOption('next');
   await panel.locator('#close-actual').click();
   await page.keyboard.type('1000');await page.locator('#pad-ok').click();
-  await panel.locator('[data-payment="10"]').selectOption('move');
+  await panel.locator('#close-bulk').selectOption('move');
   await expect(panel.locator('[data-gap]')).toHaveText(/1\s300 ₽/);
   await panel.getByRole('button',{name:'Закрыть спринт'}).click();
   await expect(panel).toBeHidden();
@@ -561,8 +562,10 @@ test('January closeout reconciles December early salary separately from January 
   await expect(page.locator('#app')).toBeVisible();
   const panel=page.locator('.close-sprint-preview');
   await expect(panel).toBeVisible();
-  await expect(panel.locator('summary')).toContainText(/2\s300 ₽/);
-  await panel.locator('summary').click();
+  await expect(panel.locator(':scope>summary')).toContainText(/2\s300 ₽/);
+  await panel.locator(':scope>summary').click();
+  await panel.getByRole('button',{name:/В следующий спринт/}).click();
+  await panel.locator('#close-destination').selectOption('next');
   await panel.locator('#close-actual').click();
   await page.keyboard.type('1000');await page.locator('#pad-ok').click();
   await expect(panel.locator('[data-gap]')).toHaveText(/1\s300 ₽/);

@@ -166,6 +166,8 @@ grep -q "PT409:.*revision_conflict" "$work/pt409-stale"
 test "$(sql -c 'SELECT count(*) FROM budget_private.requests')" = 1
 echo 'Production-like conflict migration returns PT409 without writing a stale request'
 
+sql -f supabase/migrations/012_close_sprint_plan.sql
+
 # A fresh family, two concurrent distinct close requests against the same revisions.
 # The transfer and receipt commit exactly once; the losing requester must reread.
 sql <<'SQL'
@@ -180,7 +182,8 @@ SELECT '00000000-0000-0000-0000-000000000030',extract(year FROM v),extract(month
   CASE WHEN v=prior THEN 100 ELSE 500 END
 FROM p CROSS JOIN LATERAL (VALUES(prior),(s)) d(v);
 SQL
-closure_payload=$(sql -c "WITH m AS (SELECT id, row_number() OVER(ORDER BY year,month,half) n FROM months WHERE household_id='00000000-0000-0000-0000-000000000030') SELECT jsonb_build_object('previous_id',max(id) FILTER(WHERE n=1),'next_id',max(id) FILTER(WHERE n=2),'previous_revision',1,'next_revision',1,'remaining',100,'category','general','destination','next','confirmed_transfer',false,'payments','{}'::jsonb,'pots','{}'::jsonb) FROM m")
+sql -c "INSERT INTO public.entries(household_id,month_id,type,category,name,planned,actual) SELECT household_id,id,'planned','general','Food',40,50 FROM months WHERE household_id='00000000-0000-0000-0000-000000000030' ORDER BY year DESC,month DESC,half DESC LIMIT 1"
+closure_payload=$(sql -c "WITH m AS (SELECT id, row_number() OVER(ORDER BY year,month,half) n FROM months WHERE household_id='00000000-0000-0000-0000-000000000030') SELECT jsonb_build_object('previous_id',max(id) FILTER(WHERE n=1),'next_id',max(id) FILTER(WHERE n=2),'previous_revision',1,'next_revision',1,'remaining',100,'category','general','destination',('next-entry-'||(SELECT id FROM entries WHERE household_id='00000000-0000-0000-0000-000000000030' AND name='Food')||'-1'),'confirmed_transfer',false,'payments','{}'::jsonb,'pots','{}'::jsonb) FROM m")
 close_sprint() {
   sql <<SQL
 SET ROLE authenticated;
@@ -210,4 +213,5 @@ test "$(cat "$work/closure-a" "$work/closure-b")" = 100
 grep -q "PT409:.*revision_conflict" "$work/closure-a-error" "$work/closure-b-error"
 test "$(sql -c "SELECT sum(carry_in)||'|'||sum(carry_out)||'|'||count(closed_at) FROM months WHERE household_id='00000000-0000-0000-0000-000000000030'")" = '100|100|1'
 test "$(sql -c "SELECT count(*) FROM budget_private.requests WHERE operation='close_sprint'")" = 1
-echo 'Concurrent sprint closure: transfer committed exactly once'
+test "$(sql -c "SELECT planned||'|'||actual FROM entries WHERE household_id='00000000-0000-0000-0000-000000000030' AND name='Food'")" = '150|50'
+echo 'Concurrent sprint closure: transfer and plan allocation committed exactly once'

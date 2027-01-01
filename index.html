@@ -133,7 +133,8 @@
     <h3 id="quick-title" tabindex="-1">Новая трата</h3>
     <div class="quick-modes" role="group" aria-label="Что записать">
       <button type="button" class="cat-tab" id="q-mode-purchase" onclick="setQuickMode(true)">Записать покупку</button>
-      <button type="button" class="cat-tab" id="q-mode-new" onclick="setQuickMode(false)">Новая строка</button>
+      <button type="button" class="cat-tab" id="q-mode-new" onclick="setQuickMode(false, false)">Новая строка</button>
+      <button type="button" class="cat-tab" id="q-mode-outside" onclick="setQuickMode(false, true)">Вне плана</button>
     </div>
     <div id="q-purchase-fields" class="quick-purchase hidden">
       <label for="q-entry">Трата из плана</label>
@@ -267,7 +268,7 @@
     <!-- Сводка трат -->
     <div class="section hero">
       <details class="budget-disclosure" id="spending-disclosure">
-        <summary><span><span id="h-spending-title">Выделено на траты</span> · <span id="h-spending-scope">Все категории</span></span></summary>
+        <summary><span><span id="h-spending-title">Выделено на траты</span> · <span id="h-spending-scope">Все категории</span></span><span id="h-spending-compact"></span></summary>
         <div class="budget-chart">
           <div class="budget-donut">
             <div class="budget-ring" id="h-spending-ring" role="img" aria-label="Запланированные траты"></div>

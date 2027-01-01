@@ -65,7 +65,6 @@ for(const theme of ['ember','light']){
   await noOverflow(page);
   await nav.locator('[data-page=savings]').click();
   await expect(page.locator('#linked-savings')).toBeVisible();
-  await page.locator('.forecast-goal-disclosure>summary').click();
   await expect(page.locator('.linked-contribution-progress')).toBeVisible();
   await expect(page.getByRole('button',{name:'Изменить взносы'})).toBeVisible();
   await expect(page.locator('.linked-contribution-progress')).toContainText('Есть невыполненные взносы');
@@ -78,7 +77,7 @@ for(const theme of ['ember','light']){
   expect(second.y).toBeCloseTo(first.y,0);
   await noOverflow(page);
   await page.screenshot({path:`test-results/desktop-${theme}-savings.png`});
-  await page.locator('.forecast-goal-disclosure>summary').click();
+  await page.locator('[data-savings-view=plan]').click();
   await expect(page.locator('.forecast-periods')).toBeVisible();
   await expect(page.locator('.forecast-periods')).toHaveCSS('display','grid');
   const periods=page.locator('.forecast-periods details');

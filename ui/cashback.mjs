@@ -70,13 +70,15 @@ export function installCashback({store,root}) {
     const filtered=visibleCards();
     const groups=groupCashback(filtered);
     const filled=filtered.filter(card=>card.offers.length).length;
-    $('#cb-add').hidden=view!=='bank';
+    const categorySearch=view==='bank'&&!!query.trim()&&groups.some(group=>match(group.category))&&!filtered.some(card=>match(displayBank(card))||match(name(card.owner)));
+    const compare=view==='category'||categorySearch;
+    $('#cb-add').hidden=compare;
     $('#cb-add').disabled=!loaded||!store.owners.length;
-    $('#cb-caption').textContent=view==='category'?'Все предложения · максимальная ставка выделена цветом'
-      :`Заполнено: ${filled} из ${filtered.length} банков${filled===0&&filtered.length?' · Внесите категории на этот месяц':''}`;
-    list.classList.toggle('is-bank',view==='bank');
-    if(view==='category'){
-      const matched=groups.map(group=>({...group,offers:match(group.category)?group.offers:group.offers.filter(o=>match(displayBank(o))||match(name(o.owner)))})).filter(group=>group.offers.length);
+    $('#cb-caption').textContent=compare?(categorySearch?'Лучшие ставки сверху':'Лучшие ставки выделены')
+      :`Заполнено: ${filled} из ${filtered.length} банков`;
+    list.classList.toggle('is-bank',!compare);
+    if(compare){
+      const matched=(categorySearch?groups.filter(group=>match(group.category)):groups).map(group=>({...group,offers:match(group.category)?group.offers:group.offers.filter(o=>match(displayBank(o))||match(name(o.owner)))})).filter(group=>group.offers.length);
       list.innerHTML=matched.map(group=>`<article class="cashback-card"><div class="cashback-card-head"><h2>${esc(group.category)}</h2></div>${group.offers.map(offer=>rateRow(offer,offer.rate===group.best)).join('')}</article>`).join('');
     }else{
       list.innerHTML=store.owners.filter(o=>owner==='all'||o.id===owner).map(o=>{

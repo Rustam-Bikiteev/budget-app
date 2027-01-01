@@ -126,7 +126,7 @@ if (demoPots) {
 }
 let forecastRequest;
 if (demoPots) {
-  const annualMode=new URLSearchParams(location.search).get('annual');
+  const annualMode=new URLSearchParams(location.search).get('annual')??(document.documentElement.hasAttribute('data-portable-annual')?'1':null);
   const annual=annualMode==='1'||annualMode==='partial';
   const seed = seedForecast(demoPeriod,demoPots.list(),annual&&annualMode!=='partial'?annualHorizon(demoPeriod):6);
   const monthFor = s=>demoMonths.find(p=>p.year===s.year&&p.month===s.month&&p.half===s.half);

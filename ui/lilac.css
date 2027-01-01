@@ -86,7 +86,7 @@
 [data-theme=lilac] #planned-body .is-fully-spent .row :is(.ci,.rem,.mini-btn,.expense-name-display){color:var(--closed-ink)}
 [data-theme=lilac] #planned-body .is-fully-spent .row :is([data-f=planned],[data-f=actual]){background:#ededf0}
 [data-theme=lilac] [data-lilac-panel=planned]{
-  --expense-columns:24px minmax(0,1fr) repeat(2,var(--expense-number,72px)) var(--expense-remaining,86px) 44px;
+  --expense-columns:24px minmax(0,1fr) repeat(2,var(--expense-number,72px)) var(--expense-remaining,86px) var(--expense-action-width,44px);
 }
 [data-theme=lilac] .row.r-plan{
   grid-template-columns:var(--expense-columns);
@@ -392,4 +392,52 @@
   }
   [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel=payments] .r-mand .ci{min-width:0;text-overflow:ellipsis}
   [data-theme=lilac][data-unified-expenses=true][data-lilac-page=planned] [data-lilac-panel=payments]{margin-bottom:12px}
+}
+
+/* Compact spending overview and direct row actions. */
+#h-spending-compact{display:none}
+[data-unified-expenses=true][data-theme=lilac] #spending-disclosure:not([open]) #h-spending-compact{display:inline;color:var(--muted);font-size:var(--text-caption)}
+[data-unified-expenses=true][data-theme=lilac] #spending-disclosure:not([open]) #h-spending-compact .neg{color:var(--red)}
+[data-unified-expenses=true][data-theme=lilac] #spending-disclosure:not([open]){flex-basis:100%}
+[data-unified-expenses=true][data-theme=lilac] #spending-disclosure:not([open]) summary{flex-wrap:wrap;justify-content:space-between}
+[data-unified-expenses=true][data-theme=lilac] [data-lilac-panel=planned] .add-row.split{margin:0 0 8px;padding:0}
+
+#q-mode-outside{display:none}
+[data-unified-expenses=true] #q-mode-outside{display:block}
+[data-unified-expenses=true] .sheet label.quick-offplan{display:none}
+[data-unified-expenses=true] .sheet .quick-modes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr);gap:4px}
+[data-unified-expenses=true] .sheet .quick-modes .cat-tab{min-width:0;padding-inline:3px;font-size:12px}
+@media(max-width:360px){[data-unified-expenses=true] .sheet .quick-modes .cat-tab{font-size:11px}}
+[data-unified-expenses=true][data-theme=lilac] [data-lilac-panel=planned] .add-row.split{flex-direction:row;gap:8px}
+[data-unified-expenses=true][data-theme=lilac] [data-lilac-panel=planned] .add-row.split .add-btn{flex:none;min-width:0;min-height:44px;padding-inline:18px}
+
+[data-unified-expenses=true][data-theme=lilac] .expense-actions-icons{display:grid;grid-template-columns:1fr;align-items:center}
+[data-unified-expenses=true][data-theme=lilac] .expense-actions-icons .mini-btn{display:grid;place-items:center;min-height:32px;height:32px;width:100%;padding:0;border-radius:8px;color:var(--muted)}
+[data-unified-expenses=true][data-theme=lilac] .expense-actions-icons .mini-btn.del{color:var(--red)}
+[data-unified-expenses=true][data-theme=lilac] .expense-actions-icons .mini-btn svg{width:17px;height:17px}
+[data-unified-expenses=true][data-theme=lilac] .row.r-plan>.rem{display:grid;place-items:center;align-self:stretch;border-radius:6px;min-height:44px}
+[data-unified-expenses=true][data-theme=lilac] .row.r-plan>.rem.pos{background:var(--green-light);color:var(--green);opacity:1}
+[data-unified-expenses=true][data-theme=lilac] .row.r-plan>.rem.neg{background:var(--red-light);color:var(--red)}
+[data-unified-expenses=true][data-theme=lilac] .row.r-plan>.rem.zero{color:var(--muted)}
+@media (min-width:375px){
+  [data-unified-expenses=true][data-theme=lilac] [data-lilac-panel=planned]{--expense-action-width:64px}
+  [data-unified-expenses=true][data-theme=lilac] .expense-actions-icons{grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-unified-expenses=true][data-theme=lilac] .expense-actions-icons .mini-btn{min-height:44px;height:44px}
+}
+@media (min-width:1100px) and (hover:hover) and (pointer:fine){
+  html[data-theme=lilac][data-unified-expenses=true][data-lilac-page] [data-lilac-panel=planned]{--expense-columns:32px minmax(0,1fr) repeat(2,minmax(104px,15%)) minmax(130px,17%) 88px}
+  [data-unified-expenses=true][data-theme=lilac] .expense-actions-icons{grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-unified-expenses=true][data-theme=lilac] .expense-actions-icons .mini-btn{min-height:44px;height:44px}
+  [data-unified-expenses=true][data-theme=lilac] .expense-actions-icons .mini-btn svg{width:19px;height:19px}
+}
+
+/* Align labels, amounts and progress independently of the card's secondary content. */
+[data-theme=lilac] .lilac-plan-tiles>.lilac-plan-tile{align-content:start;align-items:start}
+@supports (grid-template-rows: subgrid){
+ [data-theme=lilac] .lilac-plan-tiles>.lilac-plan-tile{grid-row:span 4;grid-template-rows:subgrid;align-content:normal}
+ [data-theme=lilac] .lilac-plan-tiles .lilac-plan-total{display:contents}
+ [data-theme=lilac] .lilac-plan-tiles .lilac-plan-total>strong{grid-row:1}
+ [data-theme=lilac] .lilac-plan-tiles .lilac-plan-total>b{grid-row:2}
+ [data-theme=lilac] .lilac-plan-tiles .lilac-plan-track{grid-row:3}
+ [data-theme=lilac] .lilac-plan-tiles .lilac-plan-values{grid-row:4}
 }

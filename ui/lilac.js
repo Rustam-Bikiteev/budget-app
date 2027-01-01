@@ -123,6 +123,13 @@ if(unifiedExpenses){
   button.addEventListener('click',()=>setOpen(content.classList.contains('hidden')));
   showPayments=()=>setOpen(true);
   setOpen(false);
+  $('q-mode-purchase').textContent='По плану';
+  $('q-mode-new').textContent='Запланировать';
+  $('q-mode-outside').dataset.enabled='true';
+  const planned=document.querySelector('[data-lilac-panel=planned]');
+  const actions=planned.querySelector('.add-row.split');
+  actions.querySelector('.add-btn:not(.quick)').remove();
+  planned.querySelector('#cat-tabs').before(actions);
 }
 
 const lilacSpendingChart=$('spending-disclosure');
@@ -176,6 +183,7 @@ function lilacTheme(theme){
     lilacBudgetChart.open=true;
     document.querySelector('[data-lilac-panel=planned] .section-header').append(lilacSpendingChart);
     lilacSpendingSummary.textContent='Сводка';
+    if(unifiedExpenses)lilacSpendingChart.open=false;
     for(const button of lilacHeaderButtons)lilacAccount.querySelector(`[data-account-action="${button.classList.contains('refresh-btn')?'refresh':'logout'}"]`).append(button);
   }else{
     lilacMonthNav.append(lilacSprintButtons[0],lilacCalendar,lilacSprintButtons[1]);

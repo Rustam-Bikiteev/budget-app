@@ -42,7 +42,7 @@ function proportional(total,weights){
   for(let i=0;i<missing;i++)parts[order[i][1]]++;
   return parts;
 }
-function compareGoals(plan,proposed,goals,year){
+export function compareGoals(plan,proposed,goals,year){
   const first=plan[0].start,last=plan.at(-1).end,yearEnd=year+'-12-31';
   const limit=yearEnd<last?yearEnd:last;
   const hasPayments=new Set([...plan,...proposed].flatMap(s=>paymentsFor(s).map(p=>p.id)));
@@ -54,7 +54,7 @@ function compareGoals(plan,proposed,goals,year){
   });
   const cuts=new Map(rows.map(r=>[r.goal.id,r.cutoff]));
   const projected=goals.map(g=>({...g,due:cuts.get(g.id)??g.due}));
-  const beforeResult=forecast(plan,projected),afterResult=forecast(proposed,projected);
+  const beforeResult=forecast(plan,projected),afterResult=plan===proposed?beforeResult:forecast(proposed,projected);
   function index(result){
     const byId=new Map(result.goals.map(g=>[g.id,{goal:g,payments:[]} ]));
     for(const row of result.rows)for(const p of row.paymentResults)byId.get(p.id).payments.push(p);

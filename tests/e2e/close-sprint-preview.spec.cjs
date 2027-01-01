@@ -8,15 +8,17 @@ test('close sprint preview opens and reconciles without writing to the ledger',a
   await expect(page.locator('#lilac-analytics-free')).not.toBeEmpty();
   const before=await page.evaluate(()=>JSON.stringify({entries:state.entries, income:state.income,saved:state.saved}));
   await page.screenshot({path:info.outputPath('01-collapsed.png')});
-  await panel.locator('summary').click();
+  await panel.locator(':scope>summary').click();
   await expect(panel.getByRole('button',{name:'Закрыть спринт'})).toBeDisabled();
-  await panel.locator('#close-actual').click();
-  await page.keyboard.type('0');await page.locator('#pad-ok').click();
+  await expect(page.locator('.close-sprint-flag')).toBeVisible();
+  await panel.getByRole('button',{name:/Закрыть в ноль/}).click();
+  await expect(panel.locator('#close-actual')).toHaveValue('0');
+  await expect(panel.getByRole('button',{name:'Закрыть спринт'})).toBeDisabled();
+  await panel.locator('#close-bulk').selectOption('move');
   await expect(panel.locator('[data-gap]')).toHaveText(/2\s300 ₽/);
-  await panel.locator('[data-payment="1"]').selectOption('move');
-  await panel.locator('[data-pot="2"]').selectOption('move');
   await expect(panel.getByRole('button',{name:'Закрыть спринт'})).toBeEnabled();
   await page.screenshot({path:info.outputPath('02-expanded.png')});
+  await panel.getByRole('button',{name:/В кубышку/}).click();
   await panel.locator('#close-actual').click();
   await page.keyboard.type('1000');await page.locator('#pad-ok').click();
   await expect(panel.locator('[data-gap]')).toHaveText(/1\s300 ₽/);
@@ -28,6 +30,7 @@ test('close sprint preview opens and reconciles without writing to the ledger',a
   await page.screenshot({path:info.outputPath('03-transfer.png')});
   await panel.getByRole('button',{name:'Закрыть спринт'}).click();
   await expect(panel).toBeHidden();
+  await expect(page.locator('.close-sprint-flag')).toBeHidden();
   await expect(page.locator('#sync-dot')).toContainText('Спринт закрыт');
   expect(await page.evaluate(()=>JSON.stringify({entries:state.entries, income:state.income,saved:state.saved}))).toBe(before);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -48,6 +51,24 @@ test('desktop close sprint preview uses full width and fits',async({page},info)=
   expect(hero.y).toBeGreaterThan(card.y+card.height);
   expect(hero.y).toBeLessThan(270);
   await page.screenshot({path:info.outputPath('04-desktop.png')});
-  await panel.locator('summary').click();
+  await panel.locator(':scope>summary').click();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+});
+
+test('plan scenario previews exactly the remaining cash added to the chosen article',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-27T12:00:00Z'));
+  await page.goto('/design/preview.html?theme=ember&pots=1&cashback=1&close=1');
+  const panel=page.locator('.close-sprint-preview');
+  await panel.locator(':scope>summary').click();
+  await panel.getByRole('button',{name:/В следующий спринт/}).click();
+  await panel.locator('#close-bulk').selectOption('paid');
+  await expect(panel.locator('[data-book]')).toHaveText(/1\s000 ₽/);
+  await panel.locator('.close-sprint-whole').click();
+  await panel.locator('#close-destination').selectOption('next-entry-21-1');
+  await expect(panel.locator('[data-gap]')).toHaveText('0 ₽');
+  await expect(panel.locator('.close-sprint-outcome')).toContainText(/18\s000 ₽ → 19\s000 ₽/);
+  await expect(panel.locator('#close-transferred')).toBeHidden();
+  await expect(panel.locator('.close-sprint-submit')).toBeEnabled();
+  await panel.getByRole('button',{name:/Закрыть в ноль/}).click();
+  await expect(panel.locator('[data-gap]')).toHaveText(/1\s000 ₽/);
 });

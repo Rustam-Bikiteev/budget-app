@@ -30,13 +30,13 @@ test('forecast-only future sprint and funding of an existing expense, no second 
   await expect(savedLink.locator('b')).toHaveCSS('font-size',await balance.evaluate(el=>getComputedStyle(el).fontSize));
   await expect(savedLink.locator('b')).toHaveCSS('font-weight',await balance.evaluate(el=>getComputedStyle(el).fontWeight));
   await savedLink.click();
-  await page.locator('.forecast-goal-disclosure>summary').click();
+  await expect(page.locator('.forecast-goal-disclosure')).toHaveAttribute('open','');
   await expect(page.getByText('Всего накоплено',{exact:true})).toHaveCount(2);
   await expect(page.locator('.lilac-asset.lilac-savings')).toBeHidden();
   await expect(page.locator('#linked-savings')).toContainText('Всего накоплено');
   await expect(page.locator('.linked-sprint-status')).toHaveCount(0);
   const currentSummary=page.locator('#linked-savings .forecast-summary-current');
-  await expect(currentSummary.locator('.forecast-metric span')).toHaveText(['Доход спринта','Обязательные','На жизнь','Взносы','Свободно']);
+  await expect(currentSummary.locator('.forecast-metric span')).toHaveText(['Доход','Платежи','На жизнь','Взносы','Свободно']);
   await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['10 000 ₽','0 ₽','3 000 ₽','0 ₽','7 000 ₽']);
 
   await expect(page.locator('.linked-pot-sprint')).toHaveCount(0);
@@ -228,7 +228,7 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await page.goto('/');
     if(theme==='ember')await expect(page.locator('html')).toHaveAttribute('data-palette','ember');
     await page.locator('.lilac-bottom-nav [data-page=savings]').click();
-    await page.locator('.forecast-goal-disclosure>summary').click();
+    await expect(page.locator('.forecast-goal-disclosure')).toHaveAttribute('open','');
     const card=page.locator('.linked-contribution-progress');
     const sprintDate=page.locator('.linked-sprint-date');
     const cushion=page.getByRole('button',{name:'Открыть кубышку: Подушка',exact:true});
@@ -240,7 +240,7 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await expect.poll(normalizedDate).toBe(('Спринт: '+title).replace(/\s+/g,' '));
     await expect(page.locator('.linked-sprint-status')).toHaveCount(0);
     const currentSummary=page.locator('#linked-savings .forecast-summary-current');
-    await expect(currentSummary.locator('.forecast-metric span')).toHaveText(['Доход спринта','Обязательные','На жизнь','Взносы','Свободно']);
+    await expect(currentSummary.locator('.forecast-metric span')).toHaveText(['Доход','Платежи','На жизнь','Взносы','Свободно']);
     await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['10 000 ₽','0 ₽','0 ₽','3 500 ₽','6 500 ₽']);
     if(width===1440){
       for(const desktopWidth of [1440,1100]){
@@ -248,8 +248,9 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
         const tools=await page.locator('.linked-pot-tools').boundingBox();
         const header=await currentSummary.boundingBox();
         const dateBox=await sprintDate.boundingBox();
-        expect(header.x).toBeGreaterThanOrEqual(tools.x+tools.width);
-        expect(header.y).toBeLessThan(tools.y+tools.height);
+        expect(header.x).toBeCloseTo(tools.x,0);
+        expect(header.y).toBeGreaterThanOrEqual(tools.y+tools.height);
+        await expect(currentSummary.locator('.forecast-metric').first()).toHaveCSS('text-align','left');
         expect(dateBox.y+dateBox.height).toBeLessThanOrEqual(tools.y+1);
         expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(desktopWidth);
       }
@@ -389,7 +390,8 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
       await expect(overview.locator('summary')).toHaveText('План спринта');
       await expect(overview.locator('dd')).toHaveText(['15 000 ₽','5 000 ₽','6 000 ₽','4 000 ₽']);
       await page.locator('.lilac-bottom-nav [data-page=savings]').click();
-      await expect(currentSummary.locator('.forecast-metric b')).toHaveText(['15 000 ₽','5 000 ₽','6 000 ₽','4 000 ₽','0 ₽']);
+      await expect(currentSummary).toHaveCount(0);
+      await expect(page.getByRole('button',{name:'Текущий спринт',exact:true})).toBeVisible();
     }
   });
 }
@@ -420,12 +422,12 @@ test('future sprint summary and savings rows are plan-only; current pot balance 
   await expect(forecast).not.toContainText(/77\s000/);
   await page.locator('.lilac-bottom-nav [data-page=savings]').click();
   const disclosure=page.locator('.forecast-goal-disclosure');
-  await disclosure.locator('summary').first().click();
-  await expect(disclosure).toContainText('Остатки ниже — факт');
+  await expect(disclosure).toHaveAttribute('open','');
+  await expect(disclosure).toContainText('Остатки — факт');
   const currentBalance=disclosure.getByRole('button',{name:'Открыть кубышку: Цель'});
   await expect(currentBalance).toContainText(/4\s500/);
-  await expect(currentBalance).toContainText(/План спринта:\s*1\s500/);
-  await expect(disclosure.locator('.forecast-summary-current')).toContainText(/25\s000/);
+  await expect(currentBalance).not.toContainText('План спринта');
+  await expect(disclosure.locator('.forecast-summary-current')).toHaveCount(0);
   await expect(disclosure.locator('.linked-contribution-progress')).toHaveCount(0);
   await expect(disclosure.getByRole('button',{name:'Изменить взносы'})).toHaveCount(0);
   await expect(disclosure.locator('.linked-pot-action')).toHaveCount(0);

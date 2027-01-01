@@ -1,9 +1,10 @@
 #linked-sprint-plan{margin:0 0 12px;padding:12px 14px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text)}
 html[data-lilac-page]:not([data-lilac-page=home]) #linked-sprint-plan{display:none}
 #linked-sprint-plan summary{cursor:pointer;font-weight:600}
-#linked-sprint-plan dl{display:grid;gap:8px;margin:12px 0 0}
-#linked-sprint-plan dl div{display:flex;justify-content:space-between;gap:8px}
-#linked-sprint-plan dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+#linked-sprint-plan dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr));gap:7px;margin:10px 0 0}
+#linked-sprint-plan dl div{display:grid;gap:5px;align-content:space-between;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:9px;min-width:0}
+#linked-sprint-plan dt{font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}
+#linked-sprint-plan dd{margin:0;font-size:1.15rem;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #linked-pot-funding{margin:10px 0}
 #linked-pot-funding .add-btn{width:100%}
 #linked-funding-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(510px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text)}
@@ -21,9 +22,15 @@ html[data-lilac-page]:not([data-lilac-page=home]) #linked-sprint-plan{display:no
 .linked-pots-total strong,.linked-pots-balance{font-size:clamp(23px,6vw,32px)}
 .linked-pots-list{display:grid;gap:8px}
 .linked-pot{display:grid;gap:7px;width:100%;min-width:0;text-align:left;align-content:start}
-.linked-pot>span{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-.linked-pot>span>strong{min-width:0;overflow-wrap:anywhere}
-.linked-pot>span>b{flex:none;font-variant-numeric:tabular-nums}
+.linked-pot .pots-card-head{display:grid;gap:4px;justify-content:stretch;align-items:start}
+.linked-pot .pots-card-head>strong{font-size:.9rem;font-weight:550;color:var(--muted);min-width:0;overflow-wrap:anywhere}
+.linked-pot .pots-card-head>b{font-size:clamp(1.35rem,2.1vw,1.75rem);font-weight:650;line-height:1.2;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.linked-goal-remaining{display:grid;gap:6px;min-width:0}
+.linked-goal-remaining[hidden]{display:none}
+.linked-goal-values{display:flex;gap:10px;justify-content:space-between;align-items:start;flex-wrap:wrap;font-size:.76rem}
+.linked-goal-values>span{display:grid;gap:2px;min-width:0}
+.linked-goal-values b{font-size:1rem;color:var(--text);font-weight:650;overflow-wrap:anywhere}
+.linked-goal-remaining .replan-goal-meter{margin:0;height:7px}
 .linked-pot progress,.linked-contribution-progress progress{width:100%;height:6px;accent-color:var(--viz-saved)}
 .budget-field:has(.linked-savings-link:not([hidden])){position:relative}
 .linked-savings-link{width:100%;margin:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;min-height:44px;text-align:left;cursor:pointer}
@@ -38,15 +45,16 @@ html[data-lilac-page]:not([data-lilac-page=home]) #linked-sprint-plan{display:no
 .linked-sprint-date{flex:none;color:var(--muted);font-size:.75rem;font-weight:400;white-space:nowrap;margin-inline-start:4px}
 .linked-date-full{display:none}
 .linked-current-head .forecast-summary-current{column-gap:6px}
-.linked-current-head .forecast-summary-current .forecast-metric{grid-column:auto;text-align:left;padding-inline:0}
 #linked-funding-dialog input:not([type=hidden]){width:100%;min-height:44px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;padding-inline:8px;font:inherit}
 
-.linked-contribution-progress{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:4px 0 10px;padding:8px 0 10px;border-bottom:1px solid var(--border)}
+.linked-contribution-progress{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:8px 0 12px;padding:12px;border:1px solid var(--border);border-radius:13px;background:var(--amber-light)}
 .linked-contribution-body{display:grid;gap:6px;flex:1 1 116px;min-width:0;font-variant-numeric:tabular-nums}
-.linked-contribution-body>strong{font-size:.94rem}
+.linked-contribution-body>strong{font-size:1.15rem}
 .linked-contribution-progress>button{flex:none;min-height:44px;padding-inline:12px;font-size:.875rem}
-.linked-pot-meta{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 8px;min-width:0;font-size:.875rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.linked-pot-meta{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 8px;min-width:0;font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums}
 .linked-pot-meta>span{min-width:0;overflow-wrap:anywhere}
+.linked-pot-caption{flex-basis:100%}
+.linked-pot-sprint{font-weight:500}
 .linked-pot-meta .linked-pot-action{margin-inline-start:auto;color:var(--text);font-weight:600;white-space:nowrap}
 
 .linked-pot-section{display:grid;gap:8px;border-top:1px solid var(--border);padding-top:12px}
@@ -58,6 +66,23 @@ html[data-lilac-page]:not([data-lilac-page=home]) #linked-sprint-plan{display:no
 .linked-pot-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:-16px;z-index:1;background:var(--surface)}
 .linked-pot-dialog-head button{font-size:24px;min-width:44px;min-height:44px}
 .linked-pot-section:not([open])>summary{line-height:1.55;min-height:32px}
-@media(max-width:360px){
-  .linked-current-head .forecast-summary-current{grid-template-columns:minmax(0,1.15fr) minmax(0,1.05fr) minmax(0,.8fr)}
+@media(max-width:360px){.forecast-summary-current .forecast-metric{padding:7px 5px}}
+
+@media(max-width:480px){
+ .linked-contribution-progress{flex-direction:column;align-items:stretch;gap:6px}
+ .linked-contribution-body{flex:auto}
+ .linked-contribution-progress>button{align-self:flex-end}
+}
+
+/* Current pots: the native bar and the paid/saved bar occupy the same row. */
+@supports (grid-template-rows: subgrid){
+ @media(min-width:1100px) and (hover:hover) and (pointer:fine){
+  .linked-pots-list>.linked-pot{grid-row:span 5;grid-template-rows:subgrid;align-content:normal;align-items:start}
+  .linked-pots-list .pots-card-head,.linked-pots-list .linked-goal-remaining:not([hidden]){display:contents}
+  .linked-pots-list .pots-card-head>strong{grid-row:1}
+  .linked-pots-list .pots-card-head>b{grid-row:2}
+  .linked-pots-list .linked-pot>progress,.linked-pots-list .linked-goal-remaining>.replan-goal-meter{grid-row:3;height:7px;margin:0}
+  .linked-pots-list .linked-goal-remaining>:not(.replan-goal-meter){grid-row:4}
+  .linked-pots-list .linked-pot-meta{grid-row:5}
+ }
 }

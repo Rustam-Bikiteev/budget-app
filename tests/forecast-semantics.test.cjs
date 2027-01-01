@@ -21,3 +21,24 @@ test('future sprint summary uses the published plan, not previously entered curr
   assert.doesNotMatch(currentSprintSummary(state,15000,projection),/165\s000/);
   assert.match(currentSprintSummary(state,15000,null),/ещё не запланирован/);
 });
+
+test('current goal tile uses confirmed payments and balance, never a forecast payment',async()=>{
+  global.document={addEventListener(){}};
+  const {renderActualPotGoals,contributionTile,sprintSummary}=await import('../ui/forecast-view.mjs');
+  delete global.document;
+  const el={dataset:{actualGoal:'2'},hidden:true,innerHTML:''};
+  const host={querySelectorAll:()=>[el]};
+  const goal={id:2,title:'Зубы',target:100000,mode:'payments',progress:{after:{paid:20000,balance:30000,remaining:50000}}};
+  renderActualPotGoals(host,[goal]);
+  assert.equal(el.hidden,false);
+  assert.match(el.innerHTML,/width:20%/);
+  assert.match(el.innerHTML,/width:30%/);
+  assert.match(el.innerHTML,/Ещё накопить<b>50\s000 ₽/);
+  goal.progress.after={paid:null,balance:30000,remaining:null};
+  renderActualPotGoals(host,[goal]);
+  assert.equal(el.innerHTML,'<small>Факт оплат недоступен</small>');
+  assert.match(contributionTile(30000,30000,false,true),/Есть невыполненные взносы/);
+  assert.doesNotMatch(contributionTile(30000,30000,false,true),/pots-status done/);
+  assert.match(sprintSummary({income:10,mandatory:5,living:4,planned:2}),/is-deficit/);
+  assert.doesNotMatch(sprintSummary({income:10,mandatory:5,living:4,planned:1}),/is-surplus/);
+});

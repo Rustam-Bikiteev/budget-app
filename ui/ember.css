@@ -144,10 +144,10 @@ html[data-theme=lilac][data-palette=ember]{
 [data-theme=lilac][data-palette=ember] .lilac-plan-tile.linked-pot{
   background:var(--ember-raised);border-color:#66503d;border-radius:13px;box-shadow:inset 0 1px #ffffff0a
 }
-[data-theme=lilac][data-palette=ember] .linked-pot>span>b{font-size:1.12rem;font-weight:650;letter-spacing:-.3px}
+[data-theme=lilac][data-palette=ember] .linked-pot .pots-card-head>b{letter-spacing:-.3px}
 [data-theme=lilac][data-palette=ember] .lilac-plan-tile.linked-pot:has(progress){background:linear-gradient(120deg,#3a2d21,#30271e)}
 [data-theme=lilac][data-palette=ember] .linked-pot-meta .linked-pot-action{color:#e7b994}
-[data-theme=lilac][data-palette=ember] .linked-contribution-body>strong{color:var(--text);font-weight:650;font-size:1rem}
+[data-theme=lilac][data-palette=ember] .linked-contribution-body>strong{color:var(--text);font-weight:650}
 [data-theme=lilac][data-palette=ember] .linked-contribution-progress .confirm-cancel{border:1px solid #997153;color:#f0c4a0;border-radius:11px}
 [data-theme=lilac][data-palette=ember] :is(.linked-pot,.linked-contribution-progress) progress{
   appearance:none;border:0;border-radius:8px;overflow:hidden;background:var(--border);color:var(--viz-saved);height:6px

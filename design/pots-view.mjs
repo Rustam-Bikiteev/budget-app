@@ -1,5 +1,5 @@
 import { amountField as currency, prepareAmounts, goalCaption, goalFields, bindGoalClear } from '../ui/amount-fields.mjs?v=4';
-import { installForecastView, currentSprintSummary } from '../ui/forecast-view.mjs?v=17';
+import { installForecastView, currentSprintSummary, installSavingsTabs, renderActualPotGoals, contributionTile } from '../ui/forecast-view.mjs?v=17';
 
 const fmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits:2 });
 const rup = value => fmt.format(value) + ' ₽';
@@ -26,35 +26,43 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
   const opened = new Map();
   const current=document.createElement('div'), forecastPanel=document.createElement('section');
   current.id='demo-current-pots';forecastPanel.id='linked-forecast';panel.replaceChildren(current,forecastPanel);
-  const forecast=installForecastView({panel:forecastPanel,request:forecastRequest,afterApply:loadAll,flash});
+  const tabsEnabled=new URLSearchParams(location.search).get('cashback')==='1'||document.documentElement.hasAttribute('data-portable-cashback');
+  const tabs=tabsEnabled?installSavingsTabs(panel,current,forecastPanel):null;
+  let actualGoals=[];
+  const updateActualGoals=()=>renderActualPotGoals(current,actualGoals);
+  const forecast=installForecastView({panel:forecastPanel,request:forecastRequest,afterApply:loadAll,flash,goalCursor:tabsEnabled,onGoalProgress:goals=>{actualGoals=goals;updateActualGoals();}});
 
-  function card(p) {
+  function card(p, allocation) {
     const progress = p.target&&p.goal_mode!=='payments' ? Math.min(100, 100*p.balance/p.target) : null;
     const caption=goalCaption(p);
-    return `<button class="pots-card" type="button" data-goal="${p.id}" aria-label="Открыть кубышку: ${enc(p.title)}">
+    return `<button class="pots-card${tabsEnabled?' linked-pot lilac-plan-tile':''}" type="button" data-goal="${p.id}" aria-label="Открыть кубышку: ${enc(p.title)}">
       <span class="pots-card-head"><strong>${enc(p.title)}</strong><b>${rup(p.balance)}</b></span>
       ${progress !== null ? `<progress value="${progress}" max="100" aria-label="Прогресс: ${enc(p.title)}"></progress>` : ''}
-      ${caption?`<span class="pots-card-meta">${enc(caption)}</span>`:''}
+      ${tabsEnabled&&p.target?`<span class="linked-goal-remaining forecast-meta" data-actual-goal="${p.id}" hidden></span>`:''}
+      ${tabsEnabled?`<small class="forecast-meta linked-pot-meta">${caption?`<span class="linked-pot-caption">${enc(caption)}</span>`:''}${allocation&&(allocation.plan||allocation.actual)?`<span class="linked-pot-sprint">Спринт: ${rup(allocation.actual).replace(/\s*₽$/u,'')} / ${rup(allocation.plan)} ${status(allocation)}</span>`:''}<span class="linked-pot-action">${allocation?.plan>allocation?.actual||!allocation?.actual?'Внести':'Изменить'} ›</span></small>`:caption?`<span class="pots-card-meta">${enc(caption)}</span>`:''}
     </button>`;
   }
   function render() {
-    const currentOpen=current.querySelector('.forecast-goal-disclosure')?.open;
+    const currentOpen=current.querySelector('.forecast-goal-disclosure')?.open??!!tabs;
     const goals=model.list(), now=model.summary(state.monthId), mid=state.monthId, allocations=model.allocations(mid);
     current.innerHTML=`
-      <div class="lilac-asset pots-total"><span>Всего накоплено</span><strong id="pots-total">${rup(goals.reduce((sum,p)=>sum+p.balance,0))}</strong>
+      <div class="${tabsEnabled?'linked-pots-total':'lilac-asset pots-total'}"><span>Всего накоплено</span><strong id="pots-total">${rup(goals.reduce((sum,p)=>sum+p.balance,0))}</strong>
       </div><details class="forecast-goal-disclosure" ${currentOpen?'open':''}><summary>Кубышки сейчас</summary>
-      <div class="pots-heading"><h2>Кубышки</h2><button type="button" class="pots-quiet" data-action="add">+ Кубышка</button></div>
-      ${mid?currentSprintSummary(state,now.plan,{plannedIncome:state.allMonths.find(p=>p.id===mid)?.forecastIncome}):''}
-      <div class="pots-list">${goals.map(card).join('')}</div>
-      <details class="pots-sprint" ${opened.get(mid)?'open':''}>
+      <div class="${tabsEnabled?'linked-current-head':'pots-heading'}"><div class="linked-pot-tools">${tabsEnabled?'':'<h2>Кубышки</h2>'}<button type="button" class="pots-quiet" data-action="add">+ Кубышка</button></div>
+      ${tabsEnabled&&mid?currentSprintSummary(state,now.plan,{plannedIncome:state.allMonths.find(p=>p.id===mid)?.forecastIncome}):''}</div>
+      ${!tabsEnabled&&mid?currentSprintSummary(state,now.plan,{plannedIncome:state.allMonths.find(p=>p.id===mid)?.forecastIncome}):''}
+      ${tabsEnabled&&mid?contributionTile(now.actual,now.plan,now.plan>0&&allocations.every(a=>!a.plan||a.actual>=a.plan),true,'data-action="allocate"'):''}
+      <div class="${tabsEnabled?'linked-pots-list':'pots-list'}">${goals.map(p=>card(p,allocations.find(a=>a.id===p.id))).join('')}</div>
+      ${tabsEnabled?'':`<details class="pots-sprint" ${opened.get(mid)?'open':''}>
         <summary><span>Взносы в спринте</span><small>${mid ? `${rup(now.actual)} из ${rup(now.plan)}` : 'Спринт не создан'}</small></summary>
         ${mid? `<div class="pots-sprint-inner"><table aria-label="Взносы в спринте"><thead><tr><th>Кубышка</th><th>План</th><th>Факт</th></tr></thead>
         <tbody>${allocations.map(x=>`<tr><th scope="row"><button type="button" class="pots-quiet pots-row-name" data-goal="${x.id}">${enc(x.title)}</button></th><td>${x.plan?rup(x.plan):'—'}</td><td><button type="button" data-goal="${x.id}" aria-label="Внести: ${enc(x.title)}" class="pots-quiet pots-row-fact">${x.actual?rup(x.actual):'<span aria-hidden="true">＋</span>'} ${status(x)}</button></td></tr>`).join('')}</tbody></table>
         <button type="button" data-action="allocate" class="pots-quiet">Изменить план</button></div>` : '<p class="pots-muted">Нет спринта</p>'}
-      </details></details>`;
-    current.querySelector('.pots-sprint').addEventListener('toggle', e => {
+      </details>`}</details>`;
+    current.querySelector('.pots-sprint')?.addEventListener('toggle', e => {
       if (e.currentTarget.isConnected) opened.set(mid,e.currentTarget.open);
     });
+    updateActualGoals();
     void forecast.open();
   }
   function summary() {
@@ -73,10 +81,14 @@ export function installPotsView({model,forecastRequest,state,loadCurrentMonth,lo
     group?.querySelector('#pots-home')?.remove();
     if (group && mid) {
       const tile = document.createElement('button');
-      tile.type='button';tile.className='pots-home';tile.id='pots-home';
-      tile.innerHTML=`<span>Отложено</span><b>${rup(total.actual)}</b>`;
+      tile.type='button';tile.className=tabsEnabled?'linked-savings-link':'pots-home';tile.id='pots-home';
+      tile.innerHTML=tabsEnabled?`<b>${rup(total.actual)}</b>`:`<span>Отложено</span><b>${rup(total.actual)}</b>`;
+      tile.setAttribute('aria-label','Отложено: '+rup(total.actual)+'. Открыть накопления');
       tile.addEventListener('click',()=>route('savings'));
-      group.append(tile);
+      if(tabsEnabled){
+        const input=document.getElementById('saved-inp');input.hidden=true;
+        input.closest('.budget-field').querySelector('label').removeAttribute('for');input.after(tile);
+      }else group.append(tile);
     }
   }
 

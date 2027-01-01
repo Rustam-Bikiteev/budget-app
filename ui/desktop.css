@@ -113,24 +113,23 @@
   }
   html[data-theme=lilac][data-lilac-page] .linked-pots-total { margin: 0; }
   html[data-theme=lilac][data-lilac-page] .linked-current-head {
-    grid-column: 1/-1; display: grid; grid-template-columns: auto minmax(0,1fr);
-    gap: 12px 20px; align-items: center;
+    grid-column: 1/-1; display: grid; grid-template-columns: minmax(0,1fr);
+    gap: 8px; align-items: center;
   }
   html[data-theme=lilac][data-lilac-page] .linked-current-head .linked-pot-tools { grid-area: 1/1; margin: 0; }
   html[data-theme=lilac][data-lilac-page] .linked-current-head .forecast-summary-current {
-    grid-area: 1/2; padding: 0; border: 0;
-    grid-template-columns: minmax(0,1.2fr) minmax(0,1.1fr) minmax(0,1fr) repeat(2,minmax(0,.85fr));
+    grid-area: 2/1; padding: 0;
+    grid-template-columns: repeat(5,minmax(0,1fr));
   }
   html[data-theme=lilac][data-lilac-page] .linked-pots-total strong { font-size: 42px; }
   html[data-theme=lilac][data-lilac-page] .linked-sprint-date { font-size: 15px; }
   html[data-theme=lilac][data-lilac-page] .linked-date-short { display: none; }
   html[data-theme=lilac][data-lilac-page] .linked-date-full { display: inline; }
-  html[data-theme=lilac][data-lilac-page] .linked-current-head .forecast-summary-current .forecast-metric { text-align: right; }
   html[data-theme=lilac][data-lilac-page] .forecast-summary-current { grid-column: 1/-1; grid-template-columns: repeat(5,minmax(0,1fr)); margin: 0; }
   html[data-theme=lilac][data-lilac-page] .forecast-summary-current .forecast-metric { grid-column: auto; }
   html[data-theme=lilac][data-lilac-page] .linked-pots-list { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
   html[data-theme=lilac][data-lilac-page] .linked-pot { padding: 16px 18px; }
-  html[data-theme=lilac][data-lilac-page] .linked-contribution-progress { margin: 0; border-top: 1px solid var(--border); }
+  html[data-theme=lilac][data-lilac-page] .linked-contribution-progress { margin: 0 0 8px; }
   html[data-theme=lilac][data-lilac-page] #linked-forecast:not([hidden]) {
     display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px 20px; align-items: start;
   }
