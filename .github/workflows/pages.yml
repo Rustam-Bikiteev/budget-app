@@ -13,18 +13,33 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      node_passed: ${{ steps.tests.outputs.node_passed }}
+      browser_passed: ${{ steps.tests.outputs.browser_passed }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24.14.1
           cache: npm
+      - name: Verify documentation links and indexed paths
+        run: npm run check:docs
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
         timeout-minutes: 8
       - name: Verify upgrade and concurrent reads and writes
         run: PATH="$(pg_config --bindir):$PATH" bash tests/postgres.sh
-      - run: npm run check
+      - name: Run Node and browser tests
+        id: tests
+        shell: bash
+        env:
+          NO_COLOR: '1'
+        run: |
+          set -o pipefail
+          npm run check | tee "$RUNNER_TEMP/budget-check.log"
+          node_passed=$(sed -nE 's/^(ℹ|#) pass ([0-9]+)$/\2/p' "$RUNNER_TEMP/budget-check.log" | tail -1)
+          browser_passed=$(sed -nE 's/^[[:space:]]*([0-9]+) passed( .*)?$/\1/p' "$RUNNER_TEMP/budget-check.log" | tail -1)
+          printf 'node_passed=%s\nbrowser_passed=%s\n' "${node_passed:-не распознано}" "${browser_passed:-не распознано}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
@@ -65,3 +80,22 @@ jobs:
       - name: Deploy checked artifact
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+
+      - name: Release summary
+        env:
+          NODE_PASSED: ${{ needs.checks.outputs.node_passed }}
+          BROWSER_PASSED: ${{ needs.checks.outputs.browser_passed }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          {
+            echo '## Budget: успешный выпуск'
+            printf '\n- SHA: `%s`\n' "$GITHUB_SHA"
+            printf -- '- Дата (UTC): %s\n' "$(date -u +'%Y-%m-%d %H:%M:%S')"
+            echo '- Документация: ссылки и пути проверены'
+            printf -- '- Node/SQL: пройдено тестов — %s\n' "$NODE_PASSED"
+            printf -- '- Chromium: пройдено тестов — %s\n' "$BROWSER_PASSED"
+            echo '- PostgreSQL upgrade/concurrency: успешно'
+            echo '- Package и deploy: успешно'
+            printf -- '- Pages: %s\n' "$PAGE_URL"
+            echo '- Production БД/Edge и физические устройства: отдельные проверки, не часть этого CI'
+          } >> "$GITHUB_STEP_SUMMARY"

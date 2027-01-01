@@ -231,9 +231,15 @@ Playwright поднимает свой на том же порту.
 ```powershell
 npm ci
 npx playwright install chromium
+npm run check:docs
 npm run check
 npm run package:pages
 ```
+
+`npm run check:docs` проверяет внутренние ссылки и заголовки актуальных
+Markdown-документов, а также явные пути файлов в индексе; проверка входит
+и в `npm test`. Исторические AUDIT и внешние URL не проверяются.
+Содержание документов сверяется с diff кода до выпуска.
 
 `npm test` запускает регрессии, включая исполняемые SQL/RLS-тесты
 в PGlite. `npm run test:e2e` проверяет оба режима в браузере. Браузерные тесты
@@ -282,6 +288,8 @@ npm run package:pages
    Применяйте только недостающие шаги
    после проверки предшественника, затем совместимые Edge и Pages.
    Подробнее: [порядок обновления 007–010](docs/RELEASE_REVIEW.md#релизы-007010).
+   `011_cashback.sql` добавляет изолированный справочник кэшбэка;
+   [порядок выпуска 011](docs/RELEASE_REVIEW.md#релиз-011).
    Для legacy используйте [процедуру переноса](docs/ARCHITECTURE.md#миграция-старой-семьи).
    Проверьте конфигурацию Supabase Auth и URL/публичный ключ в `index.html`.
 2. Выполните [чек-лист релиза](docs/RELEASE_REVIEW.md#чек-лист-выпуска)
@@ -292,7 +300,8 @@ npm run package:pages
    `checks → package → deploy`. PR и push в `codex/budget-release`,
    `codex/budget-savings-forecast` или `codex/budget-architecture-20261226` запускают проверки без публикации.
    Артефакт `_site/` создаёт `npm run package:pages` по allowlist.
-4. После выпуска сверить реальные файлы Pages и read-only снимок/прогноз
+4. В Summary успешного GitHub Actions deploy автоматически появляются SHA, дата,
+   результаты проверок и URL Pages. После выпуска сверить реальные файлы Pages и read-only снимок/прогноз
    через разрешённый API; демо не является проверкой production.
 
 ## Восстановление
