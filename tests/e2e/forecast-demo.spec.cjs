@@ -29,13 +29,21 @@ for(const [theme,width] of [['ember',320],['lilac',390],['ember',1440]]) {
     await expect(predicted).toHaveText(/82\s000/);
     const edges=await last.evaluate(card=>{
       const right=el=>el.getBoundingClientRect().right;
-      const amounts=[...card.querySelectorAll('.forecast-metric b')].map(right);
+      const amounts=[...card.querySelectorAll('.forecast-metric b')].map(el=>{const {left,right,top,bottom}=el.getBoundingClientRect();return {left,right,top,bottom};});
       const balances=[...card.querySelectorAll('[data-balance]')].map(right);
       const moves=[...card.querySelectorAll('[data-movements] button')].map(right);
       return {amounts,balances,moves};
     });
-    expect(Math.abs(edges.amounts[1]-edges.amounts[3])).toBeLessThan(1);
-    expect(Math.abs(edges.amounts[2]-edges.amounts[4])).toBeLessThan(1);
+    // Metric tiles have two responsive rows: narrow screens put income/free
+    // first; wide screens put income/payments/living first. Keep each row's
+    // amounts aligned and non-overlapping instead of testing the old right-aligned table.
+    const metricRows=width<=480?[[0,4],[1,2,3]]:[[0,1,2],[3,4]];
+    for(const indices of metricRows){
+      const row=indices.map(i=>edges.amounts[i]);
+      expect(row.every(a=>Math.abs(a.bottom-row[0].bottom)<1)).toBe(true);
+      expect(row.every((a,i)=>i===0||a.left>=row[i-1].right)).toBe(true);
+    }
+    expect(edges.amounts[metricRows[1][0]].top).toBeGreaterThan(edges.amounts[metricRows[0][0]].bottom);
     expect(edges.balances.every(v=>Math.abs(v-edges.balances[0])<1)).toBe(true);
     expect(edges.moves.every(v=>Math.abs(v-edges.moves[0])<1)).toBe(true);
 

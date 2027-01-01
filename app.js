@@ -59,12 +59,17 @@ export function expenseCategoryIcon(category) {
 
 function rowActions(id, backlog, name, disabled = '') {
   const label = esc(name || 'Без названия');
+  const icons = !backlog && document.documentElement?.dataset?.unifiedExpenses === 'true';
+  const icon = path => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+  const move = icon('<path d="M4 12v7h16v-7M12 3v11m-4-4 4 4 4-4"/>');
+  const trash = icon('<path d="M4 7h16M9 7V4h6v3m2 0-1 14H8L7 7m3 4v6m4-6v6"/>');
   const buttons = `<button type="button" class="mini-btn back" aria-label="${backlog ? 'В спринт' : 'В будущие покупки'}: ${label}" title="${backlog ? 'В спринт' : 'В будущие покупки'}"
-      onclick="runSaveAction(() => ${backlog ? 'moveBacklogEntry' : 'entryToBacklog'}(${id}))" ${disabled}>${backlog ? '↑' : 'В будущие покупки'}</button>
+      onclick="runSaveAction(() => ${backlog ? 'moveBacklogEntry' : 'entryToBacklog'}(${id}))" ${disabled}>${backlog ? '↑' : icons ? move : 'В будущие покупки'}</button>
     <button type="button" class="mini-btn del" aria-label="Удалить: ${label}" title="Удалить"
-      onclick="${backlog ? 'deleteBacklogEntry' : 'deleteEntry'}(${id})">${backlog ? '×' : 'Удалить'}</button>`;
-  return backlog ? buttons : `<details class="expense-actions" name="expense-actions"><summary role="button" aria-label="Действия: ${label}">⋯</summary>
-    <div class="expense-actions-menu">${buttons}</div></details>`;
+      onclick="${backlog ? 'deleteBacklogEntry' : 'deleteEntry'}(${id})">${backlog ? '×' : icons ? trash : 'Удалить'}</button>`;
+  return backlog ? buttons : icons ? `<div class="expense-actions expense-actions-icons" role="group" aria-label="Действия: ${label}">${buttons}</div>`
+    : `<details class="expense-actions" name="expense-actions"><summary role="button" aria-label="Действия: ${label}">⋯</summary>
+      <div class="expense-actions-menu">${buttons}</div></details>`;
 }
 
 function followCategoryRow(kind, id) {
@@ -118,6 +123,10 @@ function cloudRenderSpendingSummary() {
   const scope = catById(state.catFilter)?.name ?? 'Все категории';
   $('h-spending-scope').textContent = scope;
   $('h-left').textContent = money(left);
+  const compact = $('h-spending-compact');
+  if (compact) {
+    compact.innerHTML = `<span class="${totRem < 0 ? 'neg' : ''}">Осталось по плану: ${esc(money(totRem))}</span>${over > 0 ? ' · <span class="neg">Перерасход ' + esc(money(over)) + '</span>' : ''}`;
+  }
   $('h-spending-explanation').textContent = `По плану: ${money(totPlan)} − ${money(totActual)} = ${money(totRem)}. Перерасход по отдельным тратам: ${money(over)}. Остаток выделенного — сумма остатков по тратам, где план ещё не исчерпан.`;
   renderBudgetChart('h-spending-ring', 'h-spending-legend', [
     { label: 'Потрачено', value: totActual, color: 'var(--viz-actual)' },
@@ -180,10 +189,10 @@ function cloudRenderMandatory() {
       <div class="row r-mand ${isPaid(e) ? 'is-paid' : ''}" data-eid="${e.id}">
         <label class="paid" title="Оплачено"><input aria-label="Оплачено: ${esc(e.name || 'Без названия')}" type="checkbox" ${isPaid(e) ? 'checked' : ''} onchange="runSaveAction(() => setPaid(${id},this.checked))"></label>
         ${catDot(e.category, `cycleEntryCat(${id},this.value)`, e.name)}
-        <div class="name-cell">
+        <label class="name-cell">
           <input class="ci" aria-label="Название: ${esc(e.name || 'Без названия')}" data-f="name" value="${esc(e.name)}" placeholder="Название"
             onblur="runSaveAction(() => saveEntry(${id}))" onkeydown="enterBlur(event)">
-        </div>
+        </label>
         <input class="ci r" ${padAttrs()} aria-label="План: ${esc(e.name || 'Без названия')}" data-f="planned" value="${paymentPlan(e) || ''}" placeholder="0">
         <button class="mini-btn del" aria-label="Удалить: ${esc(e.name || 'Без названия')}" onclick="deleteEntry(${id})">×</button>
       </div>
@@ -254,12 +263,12 @@ function cloudRenderPlanned() {
     <div class="row-wrap${isFullySpent(e) ? ' is-fully-spent' : ''}">
       <div class="row r-plan" data-eid="${e.id}">
         <span class="expense-category-picker">${expenseCategoryIcon(catById(e.category))}${catDot(e.category, `cycleEntryCat(${id},this.value)`, e.name)}</span>
-        <label class="name-cell">
+        <div class="name-cell">
           <input class="ci" aria-label="Название: ${esc(e.name || 'Без названия')}" title="${esc(e.name)}" data-f="name" value="${esc(e.name)}" placeholder="Название"
             oninput="this.nextElementSibling.textContent = this.value" onblur="runSaveAction(() => saveEntry(${id}))" onkeydown="enterBlur(event)">
           <span class="expense-name-display" aria-hidden="true">${esc(e.name || 'Без названия')}</span>
           <span class="badge ${offPlan(e) ? '' : 'hidden'}">вне плана</span>
-        </label>
+        </div>
         <input class="ci r" ${padAttrs()} aria-label="План: ${esc(e.name || 'Без названия')}" data-f="planned" value="${e.planned || ''}" placeholder="0">
         <input class="ci r" ${padAttrs()} aria-label="Факт: ${esc(e.name || 'Без названия')}" data-f="actual" value="${e.actual || ''}" placeholder="0">
         <button type="button" class="rem ${r.cls}" title="Осталось: ${r.text}" aria-label="Остаток: ${esc(e.name || 'Без названия')}. ${esc(r.text)}${e.actual > e.planned ? '. Покрыть перерасход' : ''}" ${e.actual > e.planned ? '' : 'disabled'} onclick="openCover(${id})">${r.text}</button>
@@ -283,11 +292,14 @@ function cloudPatchPlannedRow(eid) {
   const title = e.name || 'Без названия';
   name.title = title;
   name.setAttribute('aria-label', 'Название: ' + title);
+  row.querySelector('[data-f=planned]')?.setAttribute('aria-label','План: '+title);
+  row.querySelector('[data-f=actual]')?.setAttribute('aria-label','Факт: '+title);
+  row.querySelector('.cloud-category')?.setAttribute('aria-label','Категория: '+title);
   row.querySelector('.expense-name-display').textContent = title;
   rem.title = `Осталось: ${r.text}`;
   rem.disabled = e.actual <= e.planned;
   rem.setAttribute('aria-label', `Остаток: ${e.name || 'Без названия'}. ${r.text}${rem.disabled ? '' : '. Покрыть перерасход'}`);
-  row.querySelector('.expense-actions summary')?.setAttribute('aria-label','Действия: '+title);
+  row.querySelector('.expense-actions summary, .expense-actions-icons')?.setAttribute('aria-label','Действия: '+title);
   row.querySelector('.expense-actions .back')?.setAttribute('aria-label','В будущие покупки: '+title);
   row.querySelector('.expense-actions .del')?.setAttribute('aria-label','Удалить: '+title);
   row.querySelector('.badge').classList.toggle('hidden', !offPlan(e));
@@ -500,9 +512,10 @@ function purchaseEntry() {
     && String(entry.id) === $('q-entry').value);
 }
 
-function setQuickMode(purchase) {
+function setQuickMode(purchase, outsidePlan) {
   if (quickSaving) return;
   quickPurchase = !!purchaseAttempt || (purchase && !$('q-mode-purchase').disabled);
+  if (outsidePlan !== undefined && !purchaseAttempt) $('q-offplan').checked = outsidePlan;
   clearQuickError();
   updateQuickSource();
   (quickPurchase ? $('q-entry') : $('q-name')).focus();
@@ -513,7 +526,13 @@ function updateQuickSource() {
     $('q-new-entry').classList.toggle('hidden', quickPurchase);
     $('q-purchase-fields').classList.toggle('hidden', !quickPurchase);
     $('q-mode-purchase').setAttribute('aria-pressed', String(quickPurchase));
-    $('q-mode-new').setAttribute('aria-pressed', String(!quickPurchase));
+    const outsideMode = $('q-mode-outside');
+    const outsideActive = !quickPurchase && $('q-offplan').checked;
+    $('q-mode-new').setAttribute('aria-pressed', String(!quickPurchase && (!outsideMode?.dataset?.enabled || !outsideActive)));
+    if (outsideMode) {
+      outsideMode.setAttribute('aria-pressed', String(outsideActive));
+      outsideMode.disabled = !!purchaseAttempt;
+    }
     $('q-mode-new').disabled = !!purchaseAttempt;
   }
   if (quickPurchase) {
@@ -569,6 +588,7 @@ function openQuick(outsidePlan = false, preferPurchase = false) {
   $('q-purchase-sum').value = purchaseAttempt?.amount || '';
   $('q-mode-purchase').disabled = !purchaseAttempt && !entries.length;
   quickPurchase = !!purchaseAttempt || (preferPurchase && entries.length > 0);
+  if (preferPurchase && !entries.length && $('q-mode-outside')?.dataset?.enabled) $('q-offplan').checked = true;
   updateQuickSource();
   renderWho();
   openModal($('sheet-overlay'));

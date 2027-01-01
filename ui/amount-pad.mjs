@@ -119,7 +119,7 @@ function renderPad() {
   $('pad-display').innerHTML = pad.expr === ''
     ? `<span class="pad-ph">${old ? fmtAbs(old) : '0 ₽'}</span>`
     : esc(pad.expr.replace(/([+\-])/g, ' $1 ').trim());
-  $('pad-preview').textContent = pad.expr === '' || v === null ? ''
+  $('pad-preview').textContent = pad.expr === '' ? (isPlan && pad.field === 'actual' ? '+ сумма — добавить покупку; сумма — новый итог' : '') : v === null ? ''
     : v < 0 ? ''
     : `было ${fmtAbs(old)} → станет ${fmtAbs(v)}`;
   const error = v < 0 ? 'Сумма не может быть меньше нуля.' : '';

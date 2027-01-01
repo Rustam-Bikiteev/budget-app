@@ -32,3 +32,55 @@
       .close-sprint-preview summary{padding:13px 20px}.close-sprint-content{padding:0 20px 16px}
     }
 .close-sprint-subedit{display:block;color:var(--muted);background:none;border:0;text-decoration:underline;text-underline-offset:3px;font:inherit;font-size:12px;padding:4px 0 8px;cursor:pointer;min-height:32px}
+
+.close-sprint-zero{display:block;margin:0 0 6px auto;min-height:44px;color:var(--text);text-align:right}
+.close-sprint-flag{display:inline-grid;place-items:center;min-width:16px;height:16px;border-radius:99px;background:var(--red);color:var(--surface);font-size:11px;font-weight:700}
+.close-sprint-flag[hidden]{display:none}
+/* Scenario first, reconciliation second, one explicit final confirmation. */
+.close-sprint-simple{max-width:none;display:grid;gap:12px;padding-top:12px}
+.close-sprint-simple [hidden]{display:none!important}
+.close-sprint-simple h3{margin:0;font:inherit;font-weight:650}
+.close-sprint-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.close-sprint-modes button{min-width:0;min-height:64px;display:grid;align-content:center;gap:3px;margin:0;padding:9px 5px;text-align:center;border:1px solid var(--border);border-radius:11px;background:var(--bg);color:var(--text);font:inherit;font-size:.84rem;font-weight:650;cursor:pointer}
+.close-sprint-modes button[aria-pressed=true]{background:var(--blue-light);border-color:var(--focus-color)}
+[data-palette=ember] .close-sprint-modes button[aria-pressed=true]{border-color:var(--ember-accent);background:var(--amber-light)}
+.close-sprint-modes button small{font-size:.72rem;font-weight:400;margin:0}
+.close-sprint-modes button:disabled{opacity:.45}
+.close-sprint-reconcile,.close-sprint-result{display:grid;gap:7px;border:1px solid var(--border);border-radius:12px;padding:10px 12px;min-width:0}
+.close-sprint-pending{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.close-sprint-pending>div{flex:1}
+.close-sprint-pending select{min-width:0;max-width:100%;font:inherit;font-size:16px;min-height:44px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:5px 8px}
+.close-sprint-unpaid{border-bottom:1px solid var(--border)}
+.close-sprint-unpaid summary{padding:0 0 8px;min-height:40px;color:var(--muted);font-size:.82rem;text-decoration:underline;text-underline-offset:3px}
+.close-sprint-unpaid[open] summary{color:var(--text)}
+.close-sprint-whole{display:block;color:var(--muted);margin:0 0 4px auto;min-height:44px;font:inherit;text-decoration:underline;text-underline-offset:3px}
+.close-sprint-outcome{font-size:.85rem;line-height:1.4;margin:0;color:var(--text);overflow-wrap:anywhere}
+.close-sprint-simple .close-sprint-error{margin:0}
+.close-sprint-simple .close-sprint-subedit{padding:0;justify-self:start}
+@media(min-width:1100px) and (hover:hover) and (pointer:fine){
+ .close-sprint-simple{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}
+ .close-sprint-simple>h3,.close-sprint-modes,.close-sprint-simple>.close-sprint-error{grid-column:1/-1}
+ .close-sprint-simple>.close-sprint-subedit{grid-column:1;align-self:center}
+ .close-sprint-simple>.close-sprint-submit{grid-column:2}
+}
+.close-sprint-simple [data-destination-row] select{width:62%;max-width:62%;text-align:left}
+@media(max-width:480px){.close-sprint-simple [data-destination-row],.close-sprint-simple [data-category-row]{display:grid;gap:4px}.close-sprint-simple [data-destination-row] select,.close-sprint-simple [data-category-row] select{width:100%;max-width:none;text-align:left}}
+
+html[data-lilac-page=home]:has(.close-sprint-preview[open]:not([hidden])) #expense-fab{display:none}
+
+/* Money first; reconciliations and editing controls stay explicit. */
+.close-sprint-book,.close-sprint-cash-field,.close-sprint-gap{display:grid;gap:5px;align-content:start;min-width:0;padding:12px;border:1px solid var(--border);border-radius:11px;background:var(--bg)}
+.close-sprint-book>span,.close-sprint-cash-field>span,.close-sprint-gap>span{font-size:.8rem;color:var(--muted)}
+.close-sprint-book strong,.close-sprint-gap b,.close-sprint-cash-field input{font-size:1.45rem;font-weight:650;line-height:1.2;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.close-sprint-cash-field input{min-height:44px;width:100%;min-width:0;padding:4px 0;border:0;background:transparent;color:var(--text);font-family:inherit;text-decoration:underline dotted;text-underline-offset:4px;cursor:pointer}
+.close-sprint-simple .close-sprint-gap{background:var(--amber-light)}
+.close-sprint-simple .close-sprint-cash-field small{margin:0}
+
+.close-sprint-balances{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:7px}
+.close-sprint-balances:has(.close-sprint-cash[hidden]){grid-template-columns:1fr}
+.close-sprint-book,.close-sprint-cash-field{min-height:87px}
+@media(min-width:1100px) and (hover:hover) and (pointer:fine){
+ .close-sprint-simple:has(.close-sprint-result[hidden]) .close-sprint-reconcile{grid-column:1/-1}
+ .close-sprint-simple:has(.close-sprint-result[hidden]) .close-sprint-balances{max-width:560px}
+}
+@media(max-width:360px){.close-sprint-balances{grid-template-columns:1fr}}

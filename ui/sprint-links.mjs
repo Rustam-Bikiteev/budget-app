@@ -1,7 +1,7 @@
 import {amountField,prepareAmounts,goalCaption,goalFields,bindGoalClear} from './amount-fields.mjs?v=4';
-import {esc} from '../shared/core.js';
-import {businessDate,periodRange} from '../shared/domain.mjs';
-import {installForecastView,currentSprintSummary,sprintOverview} from './forecast-view.mjs?v=17';
+import {esc,inlineHandlers} from '../shared/core.js';
+import {businessDate,periodRange,initialPeriod} from '../shared/domain.mjs';
+import {installForecastView,currentSprintSummary,sprintOverview,installSavingsTabs,renderActualPotGoals,contributionTile} from './forecast-view.mjs?v=17';
 
 const rubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2,minimumFractionDigits:0});
 const money=n=>rubles.format(Number(n)||0);
@@ -23,7 +23,8 @@ export function installSprintLinks({state,storage,refresh,flash}) {
   const savedTile=legacySaved.closest('.budget-field');
   const savedLabel=savedTile.querySelector('label');
   legacySaved.after(toSavings);
-  let dialogContext, forecastView, forecastGeneration;
+  let dialogContext, forecastView, forecastGeneration, tabs, actualGoals=[];
+  const showActualGoals=live=>renderActualPotGoals(live,actualGoals);
   function rows(){
     const data=state.sprintLinks?.funding;
     const pots=Array.isArray(data?.pots)?data.pots:[];
@@ -132,9 +133,10 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     if(!live){live=document.createElement('div');live.id='linked-savings';parent.prepend(live);}
     let forecastPanel=parent.querySelector('#linked-forecast');
     if(!forecastPanel){forecastPanel=document.createElement('section');forecastPanel.id='linked-forecast';live.after(forecastPanel);}
+    if(!tabs)tabs=installSavingsTabs(parent,live,forecastPanel);
     const generation=storage.getContext().generation;
     if(forecastGeneration!==generation){
-      forecastView?.close();forecastGeneration=generation;
+      forecastView?.close();forecastGeneration=generation;actualGoals=[];tabs.show('now');
     }
     const {pots}=rows();
     const planned=sprintTargets();
@@ -142,19 +144,18 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     // Do not disable the legacy experience on a host that lacks the new writer.
     const active=pots.length>0&&!!recorded;
     if(!active)forecastView?.close();
-    live.hidden=!active;
-    forecastPanel.hidden=!active;
-    for(const node of parent.children)if(node!==live&&node!==forecastPanel)node.hidden=active;
+    tabs.show(undefined,active);
+    for(const node of parent.children)if(node!==live&&node!==forecastPanel&&node!==tabs.nav)node.hidden=active;
     if(!active)return false;
     if(!forecastView)forecastView=installForecastView({panel:forecastPanel,request:storage.forecastRequest,
-      afterApply:refresh,flash});
+      afterApply:refresh,flash,goalCursor:true,onGoalProgress:goals=>{actualGoals=goals;showActualGoals(live);}});
     void forecastView.open();
     const values=recorded.contributions??[];
     const allocations=pots.map(p=>({...p,plan:Number(planned.find(x=>x.id===p.id)?.amount??0),
       actual:total(values.filter(x=>x.pot_id===p.id))}));
     const visiblePots=allocations.filter(p=>p.id!==1||p.title!=='Без цели'||pots.length===1||
       Number(p.balance)!==0||p.target>0||p.due||p.plan||p.actual);
-    const currentOpen=live.querySelector('.forecast-goal-disclosure')?.open;
+    const currentOpen=live.querySelector('.forecast-goal-disclosure')?.open??true;
     const {start,end}=periodRange(state.year,state.month,state.half);
     const period=sprintDate.formatRange(start,end),future=start>businessDate();
     const plannedTotal=total(planned),actualTotal=Number(recorded.actual??0);
@@ -164,32 +165,28 @@ export function installSprintLinks({state,storage,refresh,flash}) {
     live.innerHTML=`<div class="linked-pots-total"><span>Всего накоплено</span>
       <strong>${money(pots.reduce((sum,p)=>sum+Number(p.balance),0))}</strong>
       </div><details class="forecast-goal-disclosure" ${currentOpen?'open':''}><summary class="linked-current-title"><span class="linked-current-caption">Кубышки сейчас</span><span class="linked-sprint-date" title="${future?'План выбранного спринта':'Спринт'}: ${period}" aria-label="Спринт: ${period}"><span class="linked-date-short">${shortPeriod}</span><span class="linked-date-full">${period}</span></span></summary>
-      <div class="linked-current-body">${future?'<p class="forecast-meta">Остатки ниже — факт. Сводка и взносы — план выбранного спринта.</p>':''}<div class="linked-current-head"><div class="linked-pot-tools"><button type="button" class="pots-quiet" data-manage="create">+ Кубышка</button>
+      <div class="linked-current-body">${future?'<p class="forecast-meta">Остатки — факт. Для взносов перейдите к текущему спринту.</p><button type="button" class="confirm-cancel" data-current-sprint>Текущий спринт</button>':''}<div class="linked-current-head"><div class="linked-pot-tools"><button type="button" class="pots-quiet" data-manage="create">+ Кубышка</button>
       ${pots.length>1?`<button type="button" class="pots-quiet" data-manage="transfer"><span aria-hidden="true">⇄ </span>Перенести</button>`:''}</div>
-      ${currentSprintSummary(state,total(planned),state.sprintLinks?.projection)}</div>
-      ${future?'':`<section class="linked-contribution-progress" aria-label="Прогресс взносов за спринт">
-        <div class="linked-contribution-body"><span class="forecast-meta">Взносы · факт / план</span>
-          <strong>${plannedTotal?money(actualTotal).replace(/\s*₽$/u,'')+' / '+money(plannedTotal):money(actualTotal)+' · без плана'}${allCompleted?' <span class="pots-status done" aria-label="Все взносы по плану выполнены">✓</span>':''}</strong>
-          ${plannedTotal>0?`<progress value="${Math.min(actualTotal,plannedTotal)}" max="${plannedTotal}" aria-label="Внесено за спринт"></progress>`:''}
-          ${plannedTotal>0&&actualTotal>=plannedTotal&&!allCompleted?'<small class="forecast-meta">Есть невыполненные взносы</small>':''}
-        </div>
-        ${recorded.can_batch?`<button type="button" class="confirm-cancel" data-batch>Изменить взносы</button>`:''}
-      </section>`}
+      ${future?'':currentSprintSummary(state,total(planned),state.sprintLinks?.projection)}</div>
+      ${future?'':contributionTile(actualTotal,plannedTotal,allCompleted,recorded.can_batch)}
       <div class="linked-pots-list">${visiblePots.map(p=>{
         const caption=goalCaption(p);
-        const sprint=future?(p.plan?'План спринта: '+money(p.plan):''):
+        const sprint=future?'':
           p.plan?`Спринт: ${money(p.actual).replace(/\s*₽$/u,'')} / ${money(p.plan)}${completed(p)?' <span class="pots-status done" aria-label="План взноса выполнен">✓</span>':''}`:
           p.actual?'Внесено вне плана: '+money(p.actual):'';
         return `<button type="button" class="lilac-plan-tile linked-pot" data-pot="${p.id}" aria-label="Открыть кубышку: ${esc(p.title)}">
-          <span><strong>${esc(p.title)}</strong><b>${money(p.balance)}</b></span>
+          <span class="pots-card-head"><strong>${esc(p.title)}</strong><b>${money(p.balance)}</b></span>
           ${p.target>0&&p.goal_mode!=='payments'?`<progress value="${Math.min(p.target,p.balance)}" max="${p.target}" aria-label="Цель ${esc(p.title)}"></progress>`:''}
+          ${p.target>0?`<span class="linked-goal-remaining forecast-meta" data-actual-goal="${p.id}" hidden></span>`:''}
           ${sprint||caption||canContribute?`<small class="forecast-meta linked-pot-meta">
+            ${caption?`<span class="linked-pot-caption">${esc(caption)}</span>`:''}
             ${sprint?`<span class="linked-pot-sprint">${sprint}</span>`:''}
-            ${caption?`<span>${esc(caption)}</span>`:''}
             ${canContribute?`<span class="linked-pot-action">${p.plan>p.actual||!p.actual?'Внести':'Изменить'} ›</span>`:''}</small>`:''}
           </button>`;
       }).join('')}</div></div></details>`;
+    showActualGoals(live);
     live.onclick=e=>{
+      if(e.target.closest('[data-current-sprint]')){const {year,month,half}=initialPeriod(businessDate(),'cloud');inlineHandlers.pickPeriod(year,month,half);return;}
       if(e.target.closest('[data-batch]')){openBatch(visiblePots,allocations,recorded.month_revision);return;}
       const manage=e.target.closest('[data-manage]');
       if(manage){

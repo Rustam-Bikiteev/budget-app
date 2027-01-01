@@ -127,3 +127,132 @@ for(const [width,theme] of [[320,'ember'],[390,'lilac'],[1440,'ember']]){
     await expect(page.locator('#lilac-analytics-free')).toHaveText(before);
   });
 }
+
+test('combined expenses: inline rename, single calculator and direct actions',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/design/preview.html?theme=ember&cashback=1');
+  await page.locator('.lilac-bottom-nav').getByRole('button',{name:'Траты',exact:true}).click();
+  const summary=page.locator('#spending-disclosure');
+  await expect(summary).not.toHaveAttribute('open','');
+  await expect(page.locator('#h-spending-compact')).toContainText('Перерасход');
+  const first=page.locator('#planned-body .row').first();
+  expect((await first.boundingBox()).y).toBeLessThan(600);
+  const row=page.locator('.row[data-eid="21"]');
+  await expect(row.locator('.expense-actions summary')).toHaveCount(0);
+  await expect(row.getByRole('button',{name:'В будущие покупки: Продукты'})).toBeVisible();
+  await expect(row.getByRole('button',{name:'Удалить: Продукты'})).toBeVisible();
+  await row.locator('[data-f=name]').click();
+  await expect(row.locator('[data-f=name]')).toBeFocused();
+  await expect(page.locator('#pad-overlay')).toBeHidden();
+  await row.locator('[data-f=name]').fill('Продукты домой');
+  await row.locator('[data-f=name]').press('Enter');
+  await expect(row.locator('.expense-name-display')).toHaveText('Продукты домой');
+  await row.locator('[data-f=actual]').click();
+  await expect(page.locator('#pad-overlay')).toBeVisible();
+  await expect(page.locator('#sheet-overlay')).toBeHidden();
+  await page.keyboard.type('+500');
+  await page.getByRole('button',{name:'Сохранить сумму'}).click();
+  await expect(page.locator('#pad-overlay')).toBeHidden();
+  await expect(page.locator('#sheet-overlay')).toBeHidden();
+  await expect(row.locator('[data-f=actual]')).toHaveValue('12950');
+  await expect(row.locator('[data-f=planned]')).toHaveValue('18000');
+  await expect(row.locator('.rem')).toHaveCSS('background-color','rgb(41, 51, 38)');
+  await row.getByRole('button',{name:'Удалить: Продукты домой'}).click();
+  await expect(page.locator('#confirm-overlay')).toBeVisible();
+  await page.locator('#confirm-overlay').getByRole('button',{name:'Отмена'}).click();
+  await page.locator('#expense-fab').click();
+  await expect(page.locator('#q-entry')).toHaveValue('');
+  await page.getByRole('button',{name:'Вне плана',exact:true}).click();
+  await expect(page.locator('#q-source')).toBeVisible();
+  await expect(page.locator('#q-sum-label')).toHaveText('Сумма, ₽');
+  await page.locator('#q-mode-new').click();
+  await expect(page.locator('#q-mode-new')).toHaveText('Запланировать');
+  await expect(page.locator('#q-offplan')).toBeHidden();
+  await expect(page.locator('#q-source')).toBeHidden();
+  await expect(page.locator('#q-sum-label')).toHaveText('План, ₽');
+  await page.locator('#q-name').fill('Новая плановая трата');
+  await page.locator('#q-sum').click();
+  await page.keyboard.type('1200');
+  await page.getByRole('button',{name:'Сохранить сумму'}).click();
+  await page.getByRole('button',{name:'Записать',exact:true}).click();
+  const added=page.locator('#planned-body .row').filter({has:page.getByRole('textbox',{name:'Название: Новая плановая трата'})});
+  await expect(added.locator('[data-f=planned]')).toHaveValue('1200');
+  await expect(added.locator('[data-f=actual]')).toHaveValue('');
+  await expect(page.getByRole('button',{name:'+ Запланировать',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Потратил вне плана',exact:true})).toBeVisible();
+});
+
+test('bank view category search compares matching offers immediately',async({page})=>{
+  await page.goto('/design/preview.html?theme=ember&cashback=1');
+  await page.locator('.lilac-bottom-nav [data-page=cashback]').click();
+  const search=page.getByRole('searchbox',{name:'Поиск по кэшбэку'});
+  await search.fill('АЗС');
+  const group=page.locator('.cashback-card').filter({has:page.getByRole('heading',{name:'АЗС',exact:true})});
+  await expect(group.locator('.cashback-rate')).toHaveCount(2);
+  await expect(group.locator('.is-max b')).toHaveText('5%');
+  await expect(page.locator('.cashback-bank-card')).toHaveCount(0);
+  await search.fill('');
+  await expect(page.locator('.cashback-bank-card')).toHaveCount(8);
+});
+
+test('savings tabs separate fact and date forecast without editing the plan',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/design/preview.html?theme=ember&pots=1&annual=1&cashback=1');
+  await page.getByRole('button',{name:'Накопления',exact:true}).click();
+  const tabs=page.getByRole('group',{name:'Раздел накоплений'});
+  await expect(tabs.getByRole('button',{name:'Сейчас'})).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#demo-current-pots')).toBeVisible();
+  await expect(page.locator('#linked-forecast')).toBeHidden();
+  await tabs.getByRole('button',{name:'План',exact:true}).click();
+  await expect(page.locator('#demo-current-pots')).toBeHidden();
+  const cursor=page.getByLabel('Прогноз целей на конец спринта');
+  await expect(cursor).toBeVisible();
+  const before=await page.locator('.forecast-goal-grid').innerText();
+  await cursor.selectOption({index:2});
+  await expect(page.locator('.forecast-goal-grid')).not.toHaveText(before);
+  await expect(page.locator('.pots-dialog[open]')).toHaveCount(0);
+  await tabs.getByRole('button',{name:'Сейчас'}).click();
+  await expect(page.locator('#demo-current-pots')).toBeVisible();
+});
+
+test('compact tiles keep one savings link and readable actual goal details',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-27T12:00:00Z'));
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/design/preview.html?theme=ember&pots=1&cashback=1&annual=1');
+  await expect(page.locator('#saved-inp')).toBeHidden();
+  await expect(page.locator('#lilac-stat-pills #pots-home')).toBeVisible();
+  await expect(page.locator('#lilac-stat-pills .budget-field label').filter({hasText:'Отложено'})).toHaveCount(1);
+  await page.locator('#pots-home').click();
+  await expect(page.locator('.forecast-summary-current .forecast-metric')).toHaveCount(5);
+  await expect(page.locator('.linked-goal-values').first()).toBeVisible();
+  await expect(page.locator('.linked-goal-values').first()).toContainText('Ещё накопить');
+  await expect(page.locator('.linked-contribution-progress progress')).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.locator('[data-savings-view=plan]').click();
+  await expect(page.locator('.forecast-goal-cursor-host')).toBeVisible();
+});
+
+test('adjacent tile labels, amounts and progress stay aligned when payment details expand',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-27T12:00:00Z'));
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/design/preview.html?theme=ember&pots=1&cashback=1&annual=1');
+  const aligned=async selector=>{
+    const ys=await page.locator(selector).evaluateAll(els=>els.map(el=>el.getBoundingClientRect().top));
+    expect(ys.length).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...ys)-Math.min(...ys)).toBeLessThan(1);
+  };
+  await expect(page.locator('.lilac-plan-tiles .lilac-plan-track')).toHaveCount(2);
+  await aligned('.lilac-plan-tiles .lilac-plan-track');
+  await page.getByRole('button',{name:'Накопления',exact:true}).click();
+  await aligned('.linked-pots-list .linked-pot:nth-child(-n+2) progress');
+  await page.getByRole('button',{name:'План',exact:true}).click();
+  await page.getByLabel('Прогноз целей на конец спринта').selectOption({index:2});
+  await expect(page.locator('.forecast-goal-grid .replan-goal-meter')).toHaveCount(3);
+  await aligned('.forecast-goal-grid .replan-goal-head');
+  await aligned('.forecast-goal-grid .replan-goal-primary>strong');
+  await aligned('.forecast-goal-grid .replan-goal-meter');
+  await page.locator('.forecast-goal-grid .replan-payment-list>summary').click();
+  await aligned('.forecast-goal-grid .replan-goal-meter');
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

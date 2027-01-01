@@ -21,6 +21,11 @@ test('closure reconciles actual cash and distinguishes carry from salary and pot
  assert.equal(reconcileClosure(review,1000,{1:'paid'},{1:'move'},'next',false).ready,false);
  assert.equal(reconcileClosure(review,100,{1:'paid'},{1:'move'},'pot-1',false).ready,false);
  assert.equal(cloudSummary({income:500,saved:0,entries:[],carry_in:100}).remaining,600);
+ const planned={...review,planEntries:[{id:7,revision:2,planned:150,actual:200,title:'Продукты'}]};
+ assert.equal(reconcileClosure(planned,100,{1:'paid'},{1:'move'},'next-entry-7-2',false).ready,true);
+ assert.equal(reconcileClosure(planned,100,{1:'paid'},{1:'move'},'next-entry-7-1',false).ready,false);
+ assert.equal(reconcileClosure(planned,100,{1:'paid'},{1:'move'},'next-plan',false).ready,true);
+
 });
 
 test('PostgreSQL closure atomically resolves payments and goals, carries once, rejects stale, foreign and invalid writes',async t=>{
@@ -104,5 +109,34 @@ test('PostgreSQL closure atomically resolves payments and goals, carries once, r
  assert.equal(await v("SELECT actual::int v FROM public.entries WHERE id=$1",[payC]),800);
  assert.equal((await v("SELECT public.budget_pots_contribution_summary($1,$2) v",[C,pastC])).actual,500);
  assert.equal(await v("SELECT count(*)::int v FROM public.entries WHERE month_id=$1",[nowC]),0);
+
+ // Allocate real residual to a specific planned row; stale and cross-family
+ // destination revisions fail atomically, and retries must never add twice.
+ await db.exec('RESET ROLE');
+ const D=randomUUID();await q("INSERT INTO households(id,name) VALUES($1,'D')",[D]);
+ await q("INSERT INTO household_members VALUES($1,$2,'owner')",[D,user]);
+ const pastD=await make(D,period.prev,2300),nowD=await make(D,period.curr,5000);
+ const food=await v("INSERT INTO entries(household_id,month_id,type,category,name,planned,actual) VALUES($1,$2,'planned','general','Food',1000,1200) RETURNING id v",[D,nowD]);
+ const foreignRow=await v("INSERT INTO entries(household_id,month_id,type,category,name,planned) VALUES($1,$2,'planned','general','Foreign',500) RETURNING id v",[B,foreign]);
+ await as(user);
+ const planPayload={...payload,previous_id:pastD,next_id:nowD,remaining:1000,payments:{},pots:{},destination:'next-entry-'+food+'-1'};
+ await assert.rejects(close(D,{...planPayload,destination:'next-entry-'+foreignRow+'-1'}),{code:'PT409'});
+ await assert.rejects(close(D,{...planPayload,destination:'next-entry-'+food+'-2'}),{code:'PT409'});
+ assert.equal(await v('SELECT carry_in v FROM months WHERE id=$1',[nowD]),null);
+ const planKey=randomUUID(),allocation=await close(D,planPayload,planKey);
+ assert.equal(allocation.carried,1000);assert.equal(allocation.missing,1300);
+ assert.equal(allocation.month.income,5000);assert.equal(allocation.month.carry_in,1000);
+ assert.equal(await v('SELECT planned::int v FROM entries WHERE id=$1',[food]),2200);
+ assert.equal(await v('SELECT actual::int v FROM entries WHERE id=$1',[food]),1200);
+ const carriedRows=await v("SELECT jsonb_agg(to_jsonb(e)) v FROM entries e WHERE month_id=$1",[nowD]);
+ assert.equal(cloudSummary({...allocation.month,entries:carriedRows}).free,3800);
+ assert.deepEqual(await close(D,planPayload,planKey),allocation);
+ assert.equal(await v('SELECT planned::int v FROM entries WHERE id=$1',[food]),2200);
+ // A later old-period correction can be carried to a new planned article.
+ await db.exec('RESET ROLE');await q('UPDATE months SET income=income+100,revision=revision+1 WHERE id=$1',[pastD]);await as(user);
+ const fresh=await close(D,{...planPayload,previous_revision:allocation.previous.revision+1,next_revision:allocation.month.revision,remaining:100,destination:'next-plan'});
+ const created=await v("SELECT jsonb_build_object('planned',planned,'actual',actual) v FROM entries WHERE month_id=$1 AND name='Перенос прошлого спринта'",[nowD]);
+ assert.deepEqual(created,{planned:100,actual:0});
+ assert.equal(fresh.month.carry_in,1100);
 
 });

@@ -41,7 +41,7 @@
 .pots-actions button[type=submit]{background:var(--blue);color:var(--on-action,#fff)}
 .pots-error{color:var(--red)}
 .pots-purchase-source{display:grid;gap:5px;margin-top:8px}
-[data-pots][data-theme=lilac] .lilac-stat-pills{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-pots][data-theme=lilac]:not([data-unified-expenses]) .lilac-stat-pills{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-pots][data-theme=lilac] .pots-home{display:grid;grid-template-rows:1fr auto;gap:3px;min-width:0;text-align:left;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:18px;padding:8px 10px;cursor:pointer;font:inherit;font-size:var(--metric-label-size)}
 [data-pots][data-theme=lilac] .pots-home span{text-decoration:underline;text-underline-offset:3px}
 [data-pots][data-theme=lilac][data-lilac-page=savings] .lilac-top-actions{display:flex}
@@ -132,13 +132,14 @@ html[data-pots] .pots-sprint thead{color:var(--muted)}
 .forecast-review{display:flex!important;align-items:center;gap:8px}
 .forecast-review input{width:20px!important;min-height:20px!important;flex-shrink:0}
 
-/* Two compact rows of plan metrics; values are the edit entry points. */
-.forecast-summary{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.95fr);align-items:end;gap:5px 0;padding:4px 0 9px;margin-bottom:8px;border-bottom:1px solid var(--border)}
-.forecast-metric{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;min-width:0;text-align:right;background:none;border:0;padding:0 3px;color:var(--text);font:inherit}
-.forecast-metric:nth-child(4){grid-column:2}
-.forecast-metric:nth-child(5){grid-column:3}
-.forecast-metric span{min-width:0;overflow-wrap:anywhere;font-size:.77rem;color:var(--muted);line-height:1.2}
-.forecast-metric b{font-size:.91rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+/* Compact metric tiles; repeated comparisons remain tables. */
+.forecast-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:6px;margin:4px 0 10px}
+.forecast-metric{display:grid;align-content:space-between;gap:5px;min-width:0;text-align:left;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px;color:var(--text);font:inherit;min-height:54px}
+.forecast-metric:nth-child(5){grid-column:span 2}
+.forecast-metric.is-surplus{background:var(--green-light);color:var(--green)}
+.forecast-metric.is-deficit{background:var(--red-light);color:var(--red)}
+.forecast-metric span{min-width:0;overflow-wrap:anywhere;font-size:.77rem;line-height:1.2;color:var(--muted)}
+.forecast-metric b{font-size:clamp(.94rem,1.4vw,1.10rem);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .forecast-metric.is-deficit b{color:var(--red)}
 button.forecast-metric,button.forecast-movement-edit{cursor:pointer}
 button.forecast-metric b,button.forecast-movement-edit{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
@@ -159,7 +160,7 @@ html[data-lilac-page=savings]:has(.forecast-periods):not(:has(.forecast-goal-dis
   .forecast-body .forecast-ledger{font-size:.82rem}
   .forecast-body .forecast-ledger>:nth-child(-n+3){white-space:nowrap;font-size:.81rem}
   .forecast-metric span{font-size:.70rem}
-  .forecast-metric b{font-size:.85rem}
+  .forecast-metric b{font-size:.9rem}
 }
 .forecast-alert summary{cursor:pointer;overflow-wrap:anywhere;line-height:1.5}
 .forecast-alert summary span{text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
@@ -218,10 +219,10 @@ html[data-lilac-page=savings]:has(.forecast-periods):not(:has(.forecast-goal-dis
 /* One primary amount, one composition bar, no competing before/after numbers. */
 .replan-edit-fields{display:grid;gap:7px;min-width:0}
 .replan-goal-list{display:grid;gap:8px;margin-top:8px}
-.replan-goal{border:1px solid var(--border);border-radius:11px;background:var(--bg);padding:12px;display:grid;gap:7px;min-width:0}
+.replan-goal{border:1px solid var(--border);border-radius:11px;background:var(--bg);padding:12px;display:grid;gap:7px;min-width:0;align-content:start;align-items:start}
 .replan-goal-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .replan-goal-head>b{font-size:1rem;overflow-wrap:anywhere}
-.replan-goal-head small{color:var(--muted);font-size:.79rem;text-align:right;white-space:nowrap}
+.replan-goal-head small{color:var(--muted);font-size:.79rem;text-align:right;overflow-wrap:anywhere;min-width:0}
 .replan-goal-primary{display:grid;gap:1px}
 .replan-goal-primary>span{font-size:.78rem;color:var(--muted)}
 .replan-goal-primary>strong{font-size:1.55rem;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -230,14 +231,15 @@ html[data-lilac-page=savings]:has(.forecast-periods):not(:has(.forecast-goal-dis
 .replan-meter-paid{background:var(--viz-left,var(--green))}
 .replan-meter-saved{background:var(--viz-saved,var(--blue))}
 .replan-meter-excluded{background:var(--muted)}
+.replan-goal-details{display:grid;align-content:start;gap:7px;min-width:0}
 .replan-goal-legend{display:grid;gap:5px;font-size:.80rem}
 .replan-goal-legend-item{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .replan-goal-legend-item span{display:flex;gap:6px;align-items:center;color:var(--muted)}
 .replan-goal-legend-item i{width:7px;height:7px;border-radius:100%;flex-shrink:0}
 .replan-goal-legend-item b{font-weight:550;font-variant-numeric:tabular-nums;text-align:right}
-.replan-goal>small{font-size:.76rem;color:var(--muted);line-height:1.3}
-.replan-goal>small.replan-warn{color:var(--red)}
-.replan-goal>small.replan-ok{color:var(--green)}
+.replan-goal-details>small{font-size:.76rem;color:var(--muted);line-height:1.3}
+.replan-goal-details>small.replan-warn{color:var(--red)}
+.replan-goal-details>small.replan-ok{color:var(--green)}
 .replan-projection{margin:0 0 7px}
 .replan-projection .replan-segments span{min-height:34px}
 @media(max-width:759px){.replan-goal{padding:10px}.replan-goal-primary>strong{font-size:1.45rem}}
@@ -298,3 +300,40 @@ html[data-lilac-page=savings]:has(.forecast-periods):not(:has(.forecast-goal-dis
 .replan-goal-cursor [data-now]{min-height:44px;padding:5px 10px;border:1px solid var(--border);border-radius:8px;font-size:.86rem}
 .replan-goal-cursor [data-now][aria-pressed=true]{background:var(--blue-light);font-weight:700;color:var(--text)}
 .replan-goal-cursor select{width:100%;min-width:0;min-height:44px;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:16px}
+
+.savings-tabs{display:flex;gap:6px;padding:4px;border:1px solid var(--border);border-radius:16px;margin-bottom:10px;background:var(--surface)}
+.savings-tabs[hidden]{display:none}
+.savings-tabs button{flex:1;min-height:44px;background:transparent;color:var(--muted);border-radius:12px}
+.savings-tabs button[aria-pressed=true]{background:var(--blue-light);color:var(--text);font-weight:700}
+.forecast-goal-cursor-host{margin:8px 0}
+.forecast-goal-date{display:block;width:100%;min-height:44px;border:1px solid var(--border);border-radius:9px;padding:6px 10px;background:var(--surface);color:var(--text);font:inherit;font-size:16px;margin-top:4px}
+@media(min-width:900px){.forecast-goal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+[data-palette=ember] .savings-tabs button[aria-pressed=true]{background:var(--ember-accent);color:var(--bg)}
+.forecast-goals-disclosure{border:1px solid var(--border);border-radius:14px;padding:0 12px;background:var(--surface)}
+.forecast-goals-disclosure[open]{padding-bottom:12px}
+.forecast-goals-disclosure summary{font-weight:650;cursor:pointer;min-height:44px;line-height:44px}
+html[data-lilac-page=savings]:has(.savings-tabs[data-mode=plan]:not([hidden])) .expense-fab{display:none}
+
+@media(min-width:1000px){.savings-tabs{max-width:420px}.forecast-goal-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+@media (max-width:480px){
+ .forecast-summary{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+ .forecast-metric{grid-column:span 2;min-height:50px;padding:7px 5px}
+ .forecast-metric:first-child{grid-row:1;grid-column:1/4}
+ .forecast-metric:nth-child(5){grid-row:1;grid-column:4/7}
+ .forecast-metric span{font-size:.72rem}
+}
+
+/* Equal-height cards share the top tracks; optional details never shift the meter. */
+@supports (grid-template-rows: subgrid){
+ @media(min-width:900px){
+  .forecast-goal-grid>.replan-goal{grid-row:span 5;grid-template-rows:subgrid;align-content:normal}
+  .forecast-goal-grid .replan-goal-head{grid-row:1}
+  .forecast-goal-grid .replan-goal-primary{display:contents}
+  .forecast-goal-grid .replan-goal-primary>span{grid-row:2}
+  .forecast-goal-grid .replan-goal-primary>strong{grid-row:3}
+  .forecast-goal-grid .replan-goal-meter{grid-row:4}
+  .forecast-goal-grid .replan-goal-details{grid-row:5}
+ }
+}
